@@ -406,3 +406,36 @@ export const Constants = {
     },
   },
 } as const
+
+// Convenience table & enum helper types
+export type Profile = Tables<"profiles">
+export type ProfileInsert = TablesInsert<"profiles">
+export type ProfileUpdate = TablesUpdate<"profiles">
+
+export type Club = Tables<"clubs">
+export type ClubInsert = TablesInsert<"clubs">
+export type ClubUpdate = TablesUpdate<"clubs">
+
+export type ClubMembership = Tables<"club_memberships">
+export type ClubMembershipInsert = TablesInsert<"club_memberships">
+export type ClubMembershipUpdate = TablesUpdate<"club_memberships">
+
+export type Notice = Tables<"notices">
+export type NoticeInsert = TablesInsert<"notices">
+export type NoticeUpdate = TablesUpdate<"notices">
+
+export type ComplianceForm = Tables<"compliance_forms">
+export type ComplianceFormInsert = TablesInsert<"compliance_forms">
+export type ComplianceFormUpdate = TablesUpdate<"compliance_forms">
+
+export type UserFormSubmission = Tables<"user_form_submissions">
+export type UserFormSubmissionInsert = TablesInsert<"user_form_submissions">
+export type UserFormSubmissionUpdate = TablesUpdate<"user_form_submissions">
+
+export type UserSection = Enums<"user_section">
+export type SystemRole = Enums<"system_role">
+export type ClubRole = Enums<"club_role">
+export type TargetAudience = Enums<"target_audience">
+export type PostStatus = Enums<"post_status">
+export type FormStatus = Enums<"form_status">
+

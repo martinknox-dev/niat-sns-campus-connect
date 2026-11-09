@@ -1,0 +1,205 @@
+'use client'
+
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react'
+import type { User } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase/client'
+import type { Profile, ClubMembership } from '@/types/database.types'
+import { MOCK_STUDENT } from '@/data/mockCampusData'
+
+export interface AuthContextType {
+  user: Profile | null
+  authUser: User | null
+  memberships: ClubMembership[]
+  isFaculty: boolean
+  isDeveloper: boolean
+  canManageClub: (clubId: string) => boolean
+  isLoading: boolean
+  signOut: () => Promise<void>
+  refreshProfile: () => Promise<void>
+}
+
+const fallbackDefaultProfile: Profile = {
+  id: MOCK_STUDENT.id,
+  full_name: MOCK_STUDENT.fullName,
+  roll_no: MOCK_STUDENT.rollNo,
+  section: (MOCK_STUDENT.section as 'A' | 'B') || 'A',
+  system_role: 'student',
+  avatar_url: MOCK_STUDENT.avatarUrl || null,
+  created_at: new Date().toISOString(),
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [supabase] = useState(() => createClient())
+  const [authUser, setAuthUser] = useState<User | null>(null)
+  const [user, setUser] = useState<Profile | null>(fallbackDefaultProfile)
+  const [memberships, setMemberships] = useState<ClubMembership[]>([])
+  const [isLoading, setIsLoading] = useState<boolean>(true)
+
+  const fetchUserData = useCallback(async (sessionUser: User | null) => {
+    if (!sessionUser) {
+      setAuthUser(null)
+      setUser(fallbackDefaultProfile)
+      setMemberships([])
+      setIsLoading(false)
+      return
+    }
+
+    try {
+      setAuthUser(sessionUser)
+
+      // Query public.profiles (never query auth.users directly)
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', sessionUser.id)
+        .maybeSingle()
+
+      if (profileData && !profileError) {
+        setUser(profileData)
+      } else {
+        // Fallback to metadata if profile record hasn't completed triggering
+        setUser({
+          id: sessionUser.id,
+          full_name:
+            (sessionUser.user_metadata?.full_name as string) ||
+            fallbackDefaultProfile.full_name,
+          roll_no:
+            (sessionUser.user_metadata?.roll_no as string) ||
+            fallbackDefaultProfile.roll_no,
+          section:
+            (sessionUser.user_metadata?.section as 'A' | 'B') ||
+            fallbackDefaultProfile.section,
+          system_role:
+            (sessionUser.user_metadata?.system_role as 'student' | 'faculty' | 'developer') ||
+            'student',
+          avatar_url:
+            (sessionUser.user_metadata?.avatar_url as string) ||
+            fallbackDefaultProfile.avatar_url,
+          created_at: sessionUser.created_at || new Date().toISOString(),
+        })
+      }
+
+      // Query public.club_memberships
+      const { data: membershipData, error: membershipError } = await supabase
+        .from('club_memberships')
+        .select('*')
+        .eq('user_id', sessionUser.id)
+
+      if (membershipData && !membershipError) {
+        setMemberships(membershipData)
+      } else {
+        setMemberships([])
+      }
+    } catch (err) {
+      console.error('Error fetching Supabase auth profile:', err)
+      setUser(fallbackDefaultProfile)
+      setMemberships([])
+    } finally {
+      setIsLoading(false)
+    }
+  }, [supabase])
+
+  const refreshProfile = useCallback(async () => {
+    setIsLoading(true)
+    const {
+      data: { user: currentUser },
+    } = await supabase.auth.getUser()
+    await fetchUserData(currentUser)
+  }, [supabase, fetchUserData])
+
+  const signOut = useCallback(async () => {
+    try {
+      await supabase.auth.signOut()
+    } catch (err) {
+      console.error('Sign out error:', err)
+    } finally {
+      setAuthUser(null)
+      setUser(null)
+      setMemberships([])
+    }
+  }, [supabase])
+
+  useEffect(() => {
+    let isMounted = true
+
+    // Initial session load
+    supabase.auth.getUser().then(({ data: { user: initialUser } }) => {
+      if (isMounted) {
+        fetchUserData(initialUser)
+      }
+    })
+
+    // Listen to auth state changes
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (isMounted) {
+        fetchUserData(session?.user ?? null)
+      }
+    })
+
+    return () => {
+      isMounted = false
+      subscription.unsubscribe()
+    }
+  }, [supabase, fetchUserData])
+
+  const isFaculty = user?.system_role === 'faculty'
+  const isDeveloper = user?.system_role === 'developer'
+
+  const canManageClub = useCallback(
+    (clubId: string): boolean => {
+      if (!user) return false
+      if (user.system_role === 'developer') return true
+
+      const membership = memberships.find((m) => m.club_id === clubId)
+      if (membership) {
+        return (
+          membership.role === 'president' ||
+          membership.role === 'vice_president' ||
+          membership.role === 'core_lead'
+        )
+      }
+
+      return false
+    },
+    [user, memberships]
+  )
+
+  const value = useMemo(
+    () => ({
+      user,
+      authUser,
+      memberships,
+      isFaculty,
+      isDeveloper,
+      canManageClub,
+      isLoading,
+      signOut,
+      refreshProfile,
+    }),
+    [
+      user,
+      authUser,
+      memberships,
+      isFaculty,
+      isDeveloper,
+      canManageClub,
+      isLoading,
+      signOut,
+      refreshProfile,
+    ]
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth(): AuthContextType {
+  const context = useContext(AuthContext)
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
+  return context
+}
