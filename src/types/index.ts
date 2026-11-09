@@ -1,0 +1,108 @@
+export type Section = 'A' | 'B';
+export type TargetAudience = 'ALL' | 'A' | 'B';
+export type FormStatus = 'pending' | 'draft' | 'completed';
+export type FormType = 'spreadsheet' | 'google-form';
+export type DashboardView = 'feed' | 'forms';
+
+export interface StudentProfile {
+  id: string;
+  fullName: string;
+  rollNo: string;
+  section: Section;
+  email: string;
+  githubHandle?: string;
+  avatarUrl?: string;
+  activeDevicesCount?: number;
+}
+
+export interface NoticeProtocols {
+  venueCheckIn?: string;
+  teamLimits?: string;
+  hardwareRequisites?: string;
+}
+
+export interface NoticeActionLinks {
+  registerUrl?: string;
+  calendarUrl?: string;
+  rulebookPdfUrl?: string;
+  prerequisiteRepoUrl?: string;
+}
+
+export interface NoticeKitStatus {
+  remaining: number;
+  total: number;
+  labVenue: string;
+}
+
+export interface Notice {
+  id: string;
+  title: string;
+  issuerClub: string;
+  issuerClubCode?: string;
+  advisorName?: string;
+  leaderTitle?: string;
+  authorName?: string;
+  authorRole?: string;
+  authorAvatarUrl?: string;
+  circularNo?: string;
+  summary: string;
+  protocols?: NoticeProtocols;
+  targetSection: TargetAudience; // Internal filtering key
+  isPinned?: boolean;
+  createdAt: string;
+  category?: 'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions';
+  department?: string;
+  actionLinks?: NoticeActionLinks;
+  questionsCount?: number;
+  imagePosterUrl?: string;
+  kitStatus?: NoticeKitStatus;
+  tags?: string[];
+  spotsOpen?: number;
+  closesAt?: string;
+}
+
+export interface ComplianceForm {
+  id: string;
+  title: string;
+  issuer: string;
+  deadline: string;
+  urgencyText?: string;
+  description?: string;
+  category?: 'Academic & LMS' | 'Club Events' | 'Administrative';
+  formType: FormType; // 'spreadsheet' | 'google-form'
+  targetSection: TargetAudience;
+  prefillBaseUrl: string;
+  customTsvPayload?: string;
+  status: FormStatus;
+  submittedAt?: string;
+}
+
+export interface SubmittedFormRecord {
+  id: string;
+  formId: string;
+  title: string;
+  issuer: string;
+  category: 'Academic & LMS' | 'Club Events' | 'Administrative';
+  formType: FormType;
+  description?: string;
+  deadline?: string;
+  prefillBaseUrl?: string;
+  customTsvPayload?: string;
+  submittedAt: string;
+  status: 'Verified Submitted';
+}
+
+export interface EventPass {
+  id: string;
+  title: string;
+  club: string;
+  venue: string;
+  time: string;
+  attendeeName: string;
+  attendeeRollNo: string;
+  attendeeSection: string;
+  passCode: string;
+  slotsInfo?: string;
+  entryType?: string;
+  actionLabel?: string;
+}
