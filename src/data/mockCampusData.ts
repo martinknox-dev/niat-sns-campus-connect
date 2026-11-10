@@ -14,22 +14,20 @@ export const MOCK_STUDENT: StudentProfile = {
   section: 'A',
   email: '21cs042@snsct.ac.in',
   githubHandle: 'github.com/arun-k',
-  avatarUrl:
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuAXppqK4qZDPpyPzrR7AnJR5sdXYwJJYkJcrtp-iyDmZ4ksNya6mv4F_bt9zrVJfmJUWNMgDt1EQqlGkkCkYxmue38JBcWO3oJX3tQJN9QYR3rJA3O8MVIrArwr-geiTsv1rgRyq86t4pldeai3F2Ee0aHKXmQPNYmAeGWZv3eF7eHScz1BJMrEYK0m56nfAYVl10_ttHWOCanXghiLd5sFNibeyZ3rU7rReMEN38EN',
+  avatarUrl: undefined,
   activeDevicesCount: 1,
 };
 
 // 2. Notices: 3 notices (General, Section A specific, and Section B specific which is hidden for Sec A)
 export const MOCK_NOTICES: Notice[] = [
   {
-    id: 'notice-acm-hacktoberfest',
+    id: 'd1f85f82-22fd-4eed-bb4b-7fffdf72a489',
     title: 'Hacktoberfest Project Registration & Cloud Credits Distribution',
     issuerClub: 'ACM Student Chapter',
     issuerClubCode: 'ACM',
     authorName: 'Dr. R. Sundaram',
     authorRole: 'Faculty Advisor & Head of Systems Lab',
-    authorAvatarUrl:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&h=120&fit=crop&crop=face',
+    authorAvatarUrl: undefined,
     circularNo: 'Circular #ACM-24-089',
     summary:
       'All registered student contributors and team leads for Hacktoberfest 2025 must complete repository verification. Individual cloud vouchers and student repository approvals will be processed directly before the campus showcase kickoff.',
@@ -50,14 +48,13 @@ export const MOCK_NOTICES: Notice[] = [
     questionsCount: 18,
   },
   {
-    id: 'notice-rac-nxtwave',
+    id: 'b22c3f39-c2f2-49d2-b954-f9e2ed34876b',
     title: 'NxtWave LMS Full Stack Workshop & Milestone Submission',
     issuerClub: 'Robotics & Automation Club (NIAT)',
     issuerClubCode: 'RAC',
     authorName: 'K. Sanjay',
     authorRole: 'Club President (Final Year Mechatronics)',
-    authorAvatarUrl:
-      'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=120&h=120&fit=crop&crop=face',
+    authorAvatarUrl: undefined,
     department: 'Mechatronics Wing',
     summary:
       'In conjunction with the Department of Computer Science, the next hands-on sprint for Full Stack Node/React milestone deployment is open. Review the project criteria, pull the template repository, and submit progress prior to Wednesday.',
@@ -83,14 +80,13 @@ export const MOCK_NOTICES: Notice[] = [
     },
   },
   {
-    id: 'notice-dig-transit-sec-b',
+    id: 'af2c796a-bef7-4ff7-ba08-dc1582aecc38',
     title: 'Call for UI/UX & Frontend Contributors: Campus Transit App Redesign',
     issuerClub: 'Design & Innovation Guild',
     issuerClubCode: 'DIG',
     authorName: 'Ananya M.',
     authorRole: 'Design Core Lead',
-    authorAvatarUrl:
-      'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=120&h=120&fit=crop&crop=face',
+    authorAvatarUrl: undefined,
     department: 'Collegiate Project Sprint',
     summary:
       'DIG is leading the student-faculty initiative to revamp the real-time shuttle tracker for the NIAT-SNSCT campus corridor. Exclusively recruiting design system apprentices from Section B.',

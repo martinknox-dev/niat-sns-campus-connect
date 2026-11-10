@@ -20,7 +20,11 @@ import {
   Award,
   Building2,
   Mail,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
 } from 'lucide-react'
+import { UserAvatar } from '@/components/ui/user-avatar'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
 import {
@@ -92,6 +96,11 @@ export function AccountManagementView() {
   const [formRollNo, setFormRollNo] = useState('')
   const [formSection, setFormSection] = useState<'A' | 'B' | 'none'>('A')
   const [formClubId, setFormClubId] = useState<string>('')
+  const [formAvatarUrl, setFormAvatarUrl] = useState('')
+
+  // Password visibility states
+  const [showCreatePassword, setShowCreatePassword] = useState(false)
+  const [showEditPassword, setShowEditPassword] = useState(false)
 
   // Edit Form fields
   const [editRole, setEditRole] = useState<SystemRole>('student')
@@ -101,6 +110,7 @@ export function AccountManagementView() {
   const [editNewEmail, setEditNewEmail] = useState('')
   const [editNewPassword, setEditNewPassword] = useState('')
   const [editClubId, setEditClubId] = useState<string>('')
+  const [editAvatarUrl, setEditAvatarUrl] = useState('')
 
   const fetchAccounts = useCallback(async () => {
     try {
@@ -157,6 +167,8 @@ export function AccountManagementView() {
     setFormRollNo('')
     setFormSection('A')
     setFormClubId('')
+    setFormAvatarUrl('')
+    setShowCreatePassword(false)
     setErrorMessage(null)
     setSuccessMessage(null)
     setIsCreateOpen(true)
@@ -204,6 +216,7 @@ export function AccountManagementView() {
         p_section: formSection === 'none' ? null : formSection,
         p_system_role: formRole,
         p_club_id: formClubId || null,
+        p_avatar_url: formAvatarUrl.trim() || null,
       })
 
       if (error) {
@@ -228,7 +241,9 @@ export function AccountManagementView() {
     setEditSection((acc.section as 'A' | 'B') || 'none')
     setEditNewEmail(acc.email || '')
     setEditNewPassword('')
+    setShowEditPassword(false)
     setEditClubId(acc.club_id || '')
+    setEditAvatarUrl(acc.avatar_url || '')
     setErrorMessage(null)
     setSuccessMessage(null)
     setIsEditOpen(true)
@@ -268,6 +283,7 @@ export function AccountManagementView() {
         p_new_password: editNewPassword.trim() || null,
         p_new_email: editNewEmail.trim() || null,
         p_club_id: editClubId || null,
+        p_avatar_url: editAvatarUrl.trim() || null,
       })
 
       if (error) {
@@ -487,13 +503,10 @@ export function AccountManagementView() {
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <img
-                            src={
-                              acc.avatar_url ||
-                              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&h=80&fit=crop'
-                            }
-                            alt={acc.full_name}
-                            className="w-9 h-9 rounded-full object-cover ring-1 ring-outline-variant shrink-0"
+                          <UserAvatar
+                            name={acc.full_name}
+                            avatarUrl={acc.avatar_url}
+                            size="lg"
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -704,14 +717,28 @@ export function AccountManagementView() {
               <Label className="text-xs font-semibold text-on-surface">
                 Account Password <span className="text-rose-500">*</span>
               </Label>
-              <Input
-                type="password"
-                value={formPassword}
-                onChange={(e) => setFormPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                required
-                className="rounded-xl border-outline-variant"
-              />
+              <div className="relative">
+                <Input
+                  type={showCreatePassword ? 'text' : 'password'}
+                  value={formPassword}
+                  onChange={(e) => setFormPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  required
+                  className="rounded-xl border-outline-variant pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePassword(!showCreatePassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface transition-colors p-1"
+                  aria-label={showCreatePassword ? 'Hide password' : 'Show password'}
+                >
+                  {showCreatePassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Roll Number (Mandatory for Student, President, Vice President) */}
@@ -776,6 +803,23 @@ export function AccountManagementView() {
                   <SelectItem value="B">Section B</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            {/* Profile Image URL */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-primary" />
+                  <span>Profile Image URL</span>
+                </Label>
+                <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
+              </div>
+              <Input
+                value={formAvatarUrl}
+                onChange={(e) => setFormAvatarUrl(e.target.value)}
+                placeholder="https://... (leave blank for letter avatar fallback)"
+                className="rounded-xl border-outline-variant text-xs"
+              />
             </div>
 
             <DialogFooter className="pt-3">
@@ -929,6 +973,23 @@ export function AccountManagementView() {
               </Select>
             </div>
 
+            {/* Profile Image URL */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5 text-primary" />
+                  <span>Profile Image URL</span>
+                </Label>
+                <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
+              </div>
+              <Input
+                value={editAvatarUrl}
+                onChange={(e) => setEditAvatarUrl(e.target.value)}
+                placeholder="https://... (leave blank for letter avatar fallback)"
+                className="rounded-xl border-outline-variant text-xs"
+              />
+            </div>
+
             {/* Optional Email Change & Password Reset below separator line */}
             <div className="pt-3 border-t border-surface-container space-y-3">
               {/* Optional Email Change (Placed between separator and Password Reset) */}
@@ -952,13 +1013,27 @@ export function AccountManagementView() {
                   <KeyRound className="w-3.5 h-3.5 text-amber-500" />
                   <span>Reset Account Password (Optional)</span>
                 </div>
-                <Input
-                  type="password"
-                  value={editNewPassword}
-                  onChange={(e) => setEditNewPassword(e.target.value)}
-                  placeholder="Leave blank to keep existing password"
-                  className="rounded-xl border-outline-variant text-sm"
-                />
+                <div className="relative">
+                  <Input
+                    type={showEditPassword ? 'text' : 'password'}
+                    value={editNewPassword}
+                    onChange={(e) => setEditNewPassword(e.target.value)}
+                    placeholder="Leave blank to keep existing password"
+                    className="rounded-xl border-outline-variant text-sm pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowEditPassword(!showEditPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface transition-colors p-1"
+                    aria-label={showEditPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showEditPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
 

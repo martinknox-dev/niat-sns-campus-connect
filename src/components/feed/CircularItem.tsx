@@ -56,6 +56,9 @@ interface CircularItemProps {
   defaultExpanded?: boolean;
 }
 
+const isValidUuid = (id?: string) =>
+  Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+
 export function CircularItem({
   notice,
   defaultExpanded = false,
@@ -131,6 +134,8 @@ export function CircularItem({
     const nextPinned = !isPinnedState;
     setIsPinnedState(nextPinned);
 
+    if (!isValidUuid(notice.id)) return;
+
     try {
       await supabase
         .from('notices')
@@ -167,6 +172,16 @@ export function CircularItem({
 
     setActionLoading(true);
     setModalError(null);
+
+    if (!isValidUuid(notice.id)) {
+      notice.title = editTitle.trim();
+      notice.summary = editContent.trim();
+      notice.circularNo = editCircularNo.trim() || undefined;
+      notice.targetSection = editTargetSection;
+      setIsEditOpen(false);
+      setActionLoading(false);
+      return;
+    }
 
     try {
       const { error } = await supabase
@@ -212,6 +227,15 @@ export function CircularItem({
     setActionLoading(true);
     setModalError(null);
 
+    if (!isValidUuid(notice.id)) {
+      setCurrentStatus('pending_faculty_review');
+      notice.status = 'pending_faculty_review';
+      setReviewMessage('Forwarded to Faculty Review successfully!');
+      setTimeout(() => setReviewMessage(null), 4000);
+      setActionLoading(false);
+      return;
+    }
+
     try {
       const { error } = await supabase
         .from('notices')
@@ -248,6 +272,15 @@ export function CircularItem({
     if (e) e.stopPropagation();
     setActionLoading(true);
     setModalError(null);
+
+    if (!isValidUuid(notice.id)) {
+      setCurrentStatus('published');
+      notice.status = 'published';
+      setReviewMessage('Circular approved and published live to student feeds!');
+      setTimeout(() => setReviewMessage(null), 4000);
+      setActionLoading(false);
+      return;
+    }
 
     try {
       const { error } = await supabase
@@ -290,6 +323,13 @@ export function CircularItem({
   const handleConfirmDelete = async () => {
     setActionLoading(true);
     setModalError(null);
+
+    if (!isValidUuid(notice.id)) {
+      setIsDeleteOpen(false);
+      setIsDeleted(true);
+      setActionLoading(false);
+      return;
+    }
 
     try {
       const { error } = await supabase

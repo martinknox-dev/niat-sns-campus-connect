@@ -122,7 +122,7 @@ export function useCampusData(student: StudentProfile) {
             authorAvatarUrl:
               specs.author_avatar_url ||
               row.author?.avatar_url ||
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&h=120&fit=crop&crop=face',
+              undefined,
             circularNo: row.circular_no || undefined,
             summary: row.content,
             protocols: specs.protocols,

@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
 import { useAuth } from '@/context/AuthContext'
 import {
-  MOCK_STUDENT,
   MOCK_NOTICES,
   MOCK_COMPLIANCE_FORMS,
   MOCK_SUBMISSION_HISTORY,
@@ -41,32 +40,32 @@ export default function HomePage() {
   }
 
   const activeStudent: StudentProfile = {
-    id: user?.id || authUser?.id || MOCK_STUDENT.id,
+    id: user?.id || authUser?.id || '',
     fullName:
       user?.full_name ||
       (authUser?.user_metadata?.full_name as string) ||
-      MOCK_STUDENT.fullName,
+      (authUser?.email ? authUser.email.split('@')[0] : 'Campus User'),
     rollNo:
       user?.roll_no ||
       (authUser?.user_metadata?.roll_no as string) ||
-      MOCK_STUDENT.rollNo,
+      '',
     section:
       user?.section ||
       (authUser?.user_metadata?.section as any) ||
-      MOCK_STUDENT.section,
+      'A',
     email:
       authUser?.email ||
       user?.email ||
       (user?.roll_no
         ? `${user.roll_no.toLowerCase()}@snsct.org`
-        : MOCK_STUDENT.email),
+        : 'student@snsct.org'),
     githubHandle: user?.roll_no
       ? `github.com/${user.roll_no.toLowerCase()}`
-      : MOCK_STUDENT.githubHandle,
+      : undefined,
     avatarUrl:
       user?.avatar_url ||
       (authUser?.user_metadata?.avatar_url as string) ||
-      MOCK_STUDENT.avatarUrl,
+      undefined,
     activeDevicesCount: 1,
   }
 

@@ -43,10 +43,10 @@ export function DashboardShell({
     isLoading,
   } = useCampusData(student);
 
-  // Use live Supabase records as primary source with initial data as fallback
-  const activeNotices = notices.length > 0 ? notices : initialNotices;
-  const activeForms = forms.length > 0 ? forms : initialForms;
-  const activeHistory = history.length > 0 ? history : initialHistory;
+  // Use live Supabase records as primary source
+  const activeNotices = isLoading && notices.length === 0 ? initialNotices : notices;
+  const activeForms = isLoading && forms.length === 0 ? initialForms : forms;
+  const activeHistory = isLoading && history.length === 0 ? initialHistory : history;
 
   // Dynamic count of pending forms relevant to student's section
   const pendingFormsCount = activeForms.filter(

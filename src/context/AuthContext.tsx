@@ -4,7 +4,6 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, ClubMembership } from '@/types/database.types'
-import { MOCK_STUDENT } from '@/data/mockCampusData'
 
 export type UserProfile = Profile & {
   email?: string
@@ -26,12 +25,12 @@ export interface AuthContextType {
 }
 
 const fallbackDefaultProfile: Profile = {
-  id: MOCK_STUDENT.id,
-  full_name: MOCK_STUDENT.fullName,
-  roll_no: MOCK_STUDENT.rollNo,
-  section: (MOCK_STUDENT.section as 'A' | 'B') || 'A',
+  id: '',
+  full_name: 'Campus User',
+  roll_no: null,
+  section: null,
   system_role: 'student',
-  avatar_url: MOCK_STUDENT.avatarUrl || null,
+  avatar_url: null,
   created_at: new Date().toISOString(),
 }
 

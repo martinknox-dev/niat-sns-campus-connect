@@ -14,6 +14,7 @@ import { StudentProfile } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { UserAvatar } from '@/components/ui/user-avatar';
 
 interface UserProfileMenuProps {
   student: StudentProfile;
@@ -42,7 +43,7 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
     authProfile?.avatar_url ||
     (authUser?.user_metadata?.avatar_url as string) ||
     student.avatarUrl ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&h=120&fit=crop&crop=face';
+    null;
 
   const email =
     authUser?.email ||
@@ -77,19 +78,17 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
           aria-label="User Profile Menu"
           className="relative flex items-center gap-space-sm pl-1.5 pr-2.5 py-1 cursor-pointer group outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full transition-colors hover:bg-surface-container"
         >
-          <img
-            alt={fullName}
-            className="w-8 h-8 rounded-full object-cover ring-2 ring-primary/20 shrink-0"
-            src={avatarUrl}
-          />
+          <UserAvatar name={fullName} avatarUrl={avatarUrl} size="md" />
           <div className="hidden xl:flex flex-col text-left">
             <div className="flex items-center gap-space-xs whitespace-nowrap">
               <span className="font-sans text-label-md text-on-surface font-semibold">
-                {fullName} ({rollNo})
+                {fullName}
               </span>
-              <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
-                Sec {section}
-              </span>
+              {section && section !== 'none' && (
+                <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
+                  Sec {section}
+                </span>
+              )}
             </div>
           </div>
           <ChevronDown className="w-4 h-4 text-on-surface-variant transition-transform duration-200 group-data-[state=open]:rotate-180 shrink-0" />
@@ -101,13 +100,16 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
         align="end"
         className="w-72 bg-surface-container-lowest rounded-2xl shadow-xl p-2 text-on-surface text-body-sm space-y-1 border border-outline-variant/60"
       >
-        <div className="px-3 py-2 border-b border-surface-container mb-1">
-          <span className="block font-semibold text-primary font-sans text-label-md truncate">
-            {fullName}
-          </span>
-          <span className="block font-mono text-label-code-sm text-on-surface-variant truncate">
-            {email}
-          </span>
+        <div className="px-3 py-2 border-b border-surface-container mb-1 flex items-center gap-2.5">
+          <UserAvatar name={fullName} avatarUrl={avatarUrl} size="md" />
+          <div className="min-w-0 flex-1">
+            <span className="block font-semibold text-primary font-sans text-label-md truncate">
+              {fullName}
+            </span>
+            <span className="block font-mono text-label-code-sm text-on-surface-variant truncate">
+              {email}
+            </span>
+          </div>
         </div>
 
         <DropdownMenuItem className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap">
