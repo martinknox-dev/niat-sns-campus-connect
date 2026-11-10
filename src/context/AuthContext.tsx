@@ -16,6 +16,9 @@ export interface AuthContextType {
   memberships: ClubMembership[]
   isFaculty: boolean
   isDeveloper: boolean
+  isPresident: boolean
+  isVicePresident: boolean
+  isGeneralPresident: boolean
   canManageClub: (clubId: string) => boolean
   isLoading: boolean
   signOut: () => Promise<void>
@@ -91,14 +94,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         })
       }
 
-      // Query public.club_memberships
+      // Query public.club_memberships with joined club details
       const { data: membershipData, error: membershipError } = await supabase
         .from('club_memberships')
-        .select('*')
+        .select(`
+          id,
+          club_id,
+          user_id,
+          role,
+          joined_at,
+          club:clubs (
+            id,
+            name,
+            slug
+          )
+        `)
         .eq('user_id', sessionUser.id)
 
       if (membershipData && !membershipError) {
-        setMemberships(membershipData)
+        setMemberships(membershipData as any)
       } else {
         setMemberships([])
       }
@@ -160,6 +174,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isFaculty = user?.system_role === 'faculty'
   const isDeveloper = user?.system_role === 'developer'
+  const isPresident =
+    user?.system_role === 'president' ||
+    memberships.some((m) => m.role === 'president')
+  const isVicePresident =
+    user?.system_role === 'vice_president' ||
+    memberships.some((m) => m.role === 'vice_president')
+
+  const isGeneralPresident = useMemo(() => {
+    if (!user) return false
+    if (user.system_role === 'developer') return true
+    return memberships.some(
+      (m: any) =>
+        (m.role === 'president' || m.role === 'vice_president' || user.system_role === 'president') &&
+        (m.club?.slug === 'general-council' || m.club_id === '8ddd22aa-3549-4bc9-99e0-5ad2805d81be')
+    )
+  }, [user, memberships])
 
   const canManageClub = useCallback(
     (clubId: string): boolean => {
@@ -187,6 +217,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       memberships,
       isFaculty,
       isDeveloper,
+      isPresident,
+      isVicePresident,
+      isGeneralPresident,
       canManageClub,
       isLoading,
       signOut,
@@ -198,6 +231,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       memberships,
       isFaculty,
       isDeveloper,
+      isPresident,
+      isVicePresident,
+      isGeneralPresident,
       canManageClub,
       isLoading,
       signOut,

@@ -61,7 +61,9 @@ export type Database = {
           id: string
           logo_url: string | null
           name: string
+          president_id: string | null
           slug: string
+          vice_president_id: string | null
         }
         Insert: {
           created_at?: string
@@ -70,7 +72,9 @@ export type Database = {
           id?: string
           logo_url?: string | null
           name: string
+          president_id?: string | null
           slug: string
+          vice_president_id?: string | null
         }
         Update: {
           created_at?: string
@@ -79,12 +83,28 @@ export type Database = {
           id?: string
           logo_url?: string | null
           name?: string
+          president_id?: string | null
           slug?: string
+          vice_president_id?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "clubs_faculty_advisor_id_fkey"
             columns: ["faculty_advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clubs_president_id_fkey"
+            columns: ["president_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clubs_vice_president_id_fkey"
+            columns: ["vice_president_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -196,8 +216,8 @@ export type Database = {
           created_at: string
           full_name: string
           id: string
-          roll_no: string
-          section: Database["public"]["Enums"]["user_section"]
+          roll_no: string | null
+          section: Database["public"]["Enums"]["user_section"] | null
           system_role: Database["public"]["Enums"]["system_role"]
         }
         Insert: {
@@ -205,8 +225,8 @@ export type Database = {
           created_at?: string
           full_name: string
           id: string
-          roll_no: string
-          section: Database["public"]["Enums"]["user_section"]
+          roll_no?: string | null
+          section?: Database["public"]["Enums"]["user_section"] | null
           system_role?: Database["public"]["Enums"]["system_role"]
         }
         Update: {
@@ -214,11 +234,58 @@ export type Database = {
           created_at?: string
           full_name?: string
           id?: string
-          roll_no?: string
-          section?: Database["public"]["Enums"]["user_section"]
+          roll_no?: string | null
+          section?: Database["public"]["Enums"]["user_section"] | null
           system_role?: Database["public"]["Enums"]["system_role"]
         }
         Relationships: []
+      }
+      system_audit_logs: {
+        Row: {
+          action_type: string
+          actor_email: string | null
+          actor_id: string | null
+          actor_name: string
+          actor_role: Database["public"]["Enums"]["system_role"]
+          category: string
+          created_at: string
+          description: string
+          id: string
+          metadata: Json
+        }
+        Insert: {
+          action_type: string
+          actor_email?: string | null
+          actor_id?: string | null
+          actor_name: string
+          actor_role?: Database["public"]["Enums"]["system_role"]
+          category: string
+          created_at?: string
+          description: string
+          id?: string
+          metadata?: Json
+        }
+        Update: {
+          action_type?: string
+          actor_email?: string | null
+          actor_id?: string | null
+          actor_name?: string
+          actor_role?: Database["public"]["Enums"]["system_role"]
+          category?: string
+          created_at?: string
+          description?: string
+          id?: string
+          metadata?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "system_audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_form_submissions: {
         Row: {
@@ -261,6 +328,52 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_create_account: {
+        Args: {
+          p_club_id?: string | null
+          p_email: string
+          p_full_name: string
+          p_password: string
+          p_roll_no?: string | null
+          p_section?: string | null
+          p_system_role?: string
+        }
+        Returns: string
+      }
+      admin_delete_account: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: boolean
+      }
+      admin_get_accounts: {
+        Args: never
+        Returns: {
+          avatar_url: string | null
+          club_id: string | null
+          club_name: string | null
+          created_at: string
+          email: string | null
+          full_name: string
+          id: string
+          roll_no: string | null
+          section: Database["public"]["Enums"]["user_section"] | null
+          system_role: Database["public"]["Enums"]["system_role"]
+        }[]
+      }
+      admin_update_account: {
+        Args: {
+          p_club_id?: string | null
+          p_full_name: string
+          p_new_email?: string | null
+          p_new_password?: string | null
+          p_roll_no?: string | null
+          p_section?: string | null
+          p_system_role?: string
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       get_email_by_roll_no: { Args: { p_roll_no: string }; Returns: string }
       get_my_section: {
         Args: never
@@ -275,12 +388,21 @@ export type Database = {
         Returns: boolean
       }
       is_developer: { Args: never; Returns: boolean }
+      log_audit_event: {
+        Args: {
+          p_action_type: string
+          p_category: string
+          p_description: string
+          p_metadata?: Json
+        }
+        Returns: string
+      }
     }
     Enums: {
       club_role: "member" | "core_lead" | "vice_president" | "president"
       form_status: "pending" | "submitted"
-      post_status: "pending_faculty_review" | "published" | "archived"
-      system_role: "student" | "faculty" | "developer"
+      post_status: "pending_general_review" | "pending_faculty_review" | "published" | "archived"
+      system_role: "student" | "faculty" | "developer" | "president" | "vice_president"
       target_audience: "ALL" | "A" | "B"
       user_section: "A" | "B"
     }
@@ -412,8 +534,19 @@ export const Constants = {
     Enums: {
       club_role: ["member", "core_lead", "vice_president", "president"],
       form_status: ["pending", "submitted"],
-      post_status: ["pending_faculty_review", "published", "archived"],
-      system_role: ["student", "faculty", "developer"],
+      post_status: [
+        "pending_general_review",
+        "pending_faculty_review",
+        "published",
+        "archived",
+      ],
+      system_role: [
+        "student",
+        "faculty",
+        "developer",
+        "president",
+        "vice_president",
+      ],
       target_audience: ["ALL", "A", "B"],
       user_section: ["A", "B"],
     },
@@ -444,6 +577,10 @@ export type ComplianceFormUpdate = TablesUpdate<"compliance_forms">
 export type UserFormSubmission = Tables<"user_form_submissions">
 export type UserFormSubmissionInsert = TablesInsert<"user_form_submissions">
 export type UserFormSubmissionUpdate = TablesUpdate<"user_form_submissions">
+
+export type SystemAuditLogRow = Tables<"system_audit_logs">
+export type SystemAuditLogInsert = TablesInsert<"system_audit_logs">
+export type SystemAuditLogUpdate = TablesUpdate<"system_audit_logs">
 
 export type UserSection = Enums<"user_section">
 export type SystemRole = Enums<"system_role">

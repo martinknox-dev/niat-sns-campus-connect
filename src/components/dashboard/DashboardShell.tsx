@@ -13,6 +13,9 @@ import { TopNavbar } from '../layout/TopNavbar';
 import { SidebarNav } from '../layout/SidebarNav';
 import { FeedContainer } from '../feed/FeedContainer';
 import { FormsComplianceView } from '../forms/FormsComplianceView';
+import { AccountManagementView } from '../dev/AccountManagementView';
+import { ClubManagementView } from '../dev/ClubManagementView';
+import { SystemLogsView } from '../dev/SystemLogsView';
 import { useCampusData } from '@/hooks/useCampusData';
 
 interface DashboardShellProps {
@@ -67,7 +70,7 @@ export function DashboardShell({
       {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 and header h-16) */}
       <div className="pl-72">
         <main className="w-full pt-16 bg-surface min-h-screen">
-          {currentView === 'feed' ? (
+          {currentView === 'feed' && (
             <FeedContainer
               student={student}
               initialNotices={activeNotices}
@@ -78,7 +81,9 @@ export function DashboardShell({
               )}
               eventPasses={initialEventPasses}
             />
-          ) : (
+          )}
+
+          {currentView === 'forms' && (
             <FormsComplianceView
               student={student}
               forms={activeForms}
@@ -86,6 +91,24 @@ export function DashboardShell({
               onCompleteForm={completeForm}
               onUndoComplete={undoCompleteForm}
             />
+          )}
+
+          {currentView === 'dev-accounts' && (
+            <div className="max-w-7xl mx-auto px-6 py-8">
+              <AccountManagementView />
+            </div>
+          )}
+
+          {currentView === 'dev-clubs' && (
+            <div className="max-w-7xl mx-auto px-6 py-8">
+              <ClubManagementView />
+            </div>
+          )}
+
+          {currentView === 'dev-logs' && (
+            <div className="max-w-7xl mx-auto px-6 py-8">
+              <SystemLogsView />
+            </div>
           )}
         </main>
       </div>

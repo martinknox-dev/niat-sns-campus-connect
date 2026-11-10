@@ -57,6 +57,7 @@ export function useCampusData(student: StudentProfile) {
           content,
           target_section,
           is_pinned,
+          status,
           session_specs,
           created_at,
           club:clubs (
@@ -130,6 +131,8 @@ export function useCampusData(student: StudentProfile) {
             createdAt: formatRelativeTime(row.created_at),
             category: specs.category || 'priority',
             department: specs.department,
+            clubId: row.club?.id,
+            status: row.status || 'published',
             actionLinks: specs.action_links,
             questionsCount: specs.questions_count,
             imagePosterUrl: specs.image_poster_url,

@@ -60,7 +60,7 @@ export default function HomePage() {
       (user?.roll_no
         ? `${user.roll_no.toLowerCase()}@snsct.org`
         : MOCK_STUDENT.email),
-    githubHandle: user
+    githubHandle: user?.roll_no
       ? `github.com/${user.roll_no.toLowerCase()}`
       : MOCK_STUDENT.githubHandle,
     avatarUrl:

@@ -1,0 +1,1028 @@
+'use client'
+
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import {
+  Users,
+  UserPlus,
+  Search,
+  Settings2,
+  Trash2,
+  Shield,
+  GraduationCap,
+  Terminal,
+  Loader2,
+  KeyRound,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+  X,
+  Crown,
+  Award,
+  Building2,
+  Mail,
+} from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { useAuth } from '@/context/AuthContext'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { formatDateWithTime } from '@/lib/dateUtils'
+import type { SystemRole } from '@/types/database.types'
+
+export interface ManagedAccount {
+  id: string
+  full_name: string
+  email: string | null
+  roll_no: string | null
+  section: 'A' | 'B' | null
+  system_role: SystemRole
+  avatar_url: string | null
+  created_at: string
+  club_id?: string | null
+  club_name?: string | null
+}
+
+interface ClubOption {
+  id: string
+  name: string
+  slug: string
+}
+
+export function AccountManagementView() {
+  const [supabase] = useState(() => createClient())
+  const { user: currentProfile, authUser } = useAuth()
+
+  const [accounts, setAccounts] = useState<ManagedAccount[]>([])
+  const [clubsList, setClubsList] = useState<ClubOption[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [roleFilter, setRoleFilter] = useState<string>('all')
+
+  // Modals state
+  const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const [isEditOpen, setIsEditOpen] = useState(false)
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  const [selectedAccount, setSelectedAccount] = useState<ManagedAccount | null>(null)
+
+  // Form states
+  const [actionLoading, setActionLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+
+  // Create Form fields
+  const [formRole, setFormRole] = useState<SystemRole>('student')
+  const [formName, setFormName] = useState('')
+  const [formEmail, setFormEmail] = useState('')
+  const [formPassword, setFormPassword] = useState('')
+  const [formRollNo, setFormRollNo] = useState('')
+  const [formSection, setFormSection] = useState<'A' | 'B' | 'none'>('A')
+  const [formClubId, setFormClubId] = useState<string>('')
+
+  // Edit Form fields
+  const [editRole, setEditRole] = useState<SystemRole>('student')
+  const [editName, setEditName] = useState('')
+  const [editRollNo, setEditRollNo] = useState('')
+  const [editSection, setEditSection] = useState<'A' | 'B' | 'none'>('A')
+  const [editNewEmail, setEditNewEmail] = useState('')
+  const [editNewPassword, setEditNewPassword] = useState('')
+  const [editClubId, setEditClubId] = useState<string>('')
+
+  const fetchAccounts = useCallback(async () => {
+    try {
+      setIsLoading(true)
+      setErrorMessage(null)
+      const { data, error } = await supabase.rpc('admin_get_accounts')
+      if (error) {
+        console.error('Error fetching accounts:', error)
+        setErrorMessage(error.message)
+      } else if (data) {
+        setAccounts(data as ManagedAccount[])
+      }
+
+      // Fetch clubs list for assignment dropdown
+      const { data: clubsData } = await supabase
+        .from('clubs')
+        .select('id, name, slug')
+        .order('name', { ascending: true })
+
+      if (clubsData) {
+        setClubsList(clubsData)
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to load accounts')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [supabase])
+
+  useEffect(() => {
+    fetchAccounts()
+  }, [fetchAccounts])
+
+  // Filter accounts
+  const filteredAccounts = useMemo(() => {
+    return accounts.filter((acc) => {
+      const matchesRole = roleFilter === 'all' || acc.system_role === roleFilter
+      const query = searchTerm.toLowerCase().trim()
+      const matchesSearch =
+        !query ||
+        acc.full_name?.toLowerCase().includes(query) ||
+        acc.email?.toLowerCase().includes(query) ||
+        acc.roll_no?.toLowerCase().includes(query) ||
+        acc.club_name?.toLowerCase().includes(query)
+      return matchesRole && matchesSearch
+    })
+  }, [accounts, roleFilter, searchTerm])
+
+  const handleOpenCreate = () => {
+    setFormRole('student')
+    setFormName('')
+    setFormEmail('')
+    setFormPassword('')
+    setFormRollNo('')
+    setFormSection('A')
+    setFormClubId('')
+    setErrorMessage(null)
+    setSuccessMessage(null)
+    setIsCreateOpen(true)
+  }
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErrorMessage(null)
+
+    if (!formName.trim() || !formEmail.trim() || !formPassword.trim()) {
+      setErrorMessage('Full name, email, and password are required.')
+      return
+    }
+
+    if (formPassword.length < 6) {
+      setErrorMessage('Password must be at least 6 characters long.')
+      return
+    }
+
+    const isStudentOrLeader =
+      formRole === 'student' || formRole === 'president' || formRole === 'vice_president'
+
+    if (isStudentOrLeader && !formRollNo.trim()) {
+      setErrorMessage('Roll number is mandatory for students and club leaders.')
+      return
+    }
+
+    if (isStudentOrLeader && formSection === 'none') {
+      setErrorMessage('Section is mandatory for students and club leaders.')
+      return
+    }
+
+    if (formRole === 'president' && !formClubId) {
+      setErrorMessage('Club assignment is mandatory for a President.')
+      return
+    }
+
+    setActionLoading(true)
+    try {
+      const { error } = await supabase.rpc('admin_create_account', {
+        p_email: formEmail.trim(),
+        p_password: formPassword,
+        p_full_name: formName.trim(),
+        p_roll_no: formRollNo.trim() || null,
+        p_section: formSection === 'none' ? null : formSection,
+        p_system_role: formRole,
+        p_club_id: formClubId || null,
+      })
+
+      if (error) {
+        setErrorMessage(error.message)
+      } else {
+        setSuccessMessage(`Account for ${formName} successfully created!`)
+        setIsCreateOpen(false)
+        await fetchAccounts()
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to create account.')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleOpenEdit = (acc: ManagedAccount) => {
+    setSelectedAccount(acc)
+    setEditRole(acc.system_role)
+    setEditName(acc.full_name)
+    setEditRollNo(acc.roll_no || '')
+    setEditSection((acc.section as 'A' | 'B') || 'none')
+    setEditNewEmail(acc.email || '')
+    setEditNewPassword('')
+    setEditClubId(acc.club_id || '')
+    setErrorMessage(null)
+    setSuccessMessage(null)
+    setIsEditOpen(true)
+  }
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedAccount) return
+    setErrorMessage(null)
+
+    if (!editName.trim()) {
+      setErrorMessage('Full name is required.')
+      return
+    }
+
+    const isStudentOrLeader =
+      editRole === 'student' || editRole === 'president' || editRole === 'vice_president'
+
+    if (isStudentOrLeader && !editRollNo.trim()) {
+      setErrorMessage('Roll number is mandatory for students and club leaders.')
+      return
+    }
+
+    if (editRole === 'president' && !editClubId) {
+      setErrorMessage('Club assignment is mandatory for a President.')
+      return
+    }
+
+    setActionLoading(true)
+    try {
+      const { error } = await supabase.rpc('admin_update_account', {
+        p_user_id: selectedAccount.id,
+        p_full_name: editName.trim(),
+        p_roll_no: editRollNo.trim() || null,
+        p_section: editSection === 'none' ? null : editSection,
+        p_system_role: editRole,
+        p_new_password: editNewPassword.trim() || null,
+        p_new_email: editNewEmail.trim() || null,
+        p_club_id: editClubId || null,
+      })
+
+      if (error) {
+        setErrorMessage(error.message)
+      } else {
+        setSuccessMessage(`Account updated successfully!`)
+        setIsEditOpen(false)
+        await fetchAccounts()
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to update account.')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleOpenDelete = (acc: ManagedAccount) => {
+    setSelectedAccount(acc)
+    setErrorMessage(null)
+    setIsDeleteOpen(true)
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!selectedAccount) return
+    if (selectedAccount.id === authUser?.id || selectedAccount.id === currentProfile?.id) {
+      setErrorMessage('You cannot delete your own active developer account.')
+      return
+    }
+
+    setActionLoading(true)
+    try {
+      const { error } = await supabase.rpc('admin_delete_account', {
+        p_user_id: selectedAccount.id,
+      })
+
+      if (error) {
+        setErrorMessage(error.message)
+      } else {
+        setSuccessMessage(`Account removed successfully.`)
+        setIsDeleteOpen(false)
+        await fetchAccounts()
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to delete account.')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Top Header Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/60 shadow-xs">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold font-sans text-on-surface">Account Management</h2>
+              <p className="text-sm text-on-surface-variant font-sans">
+                Manage authorized campus identities, club leadership, and access roles
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchAccounts}
+            disabled={isLoading}
+            className="rounded-xl border-outline-variant"
+          >
+            <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+
+          <Button
+            onClick={handleOpenCreate}
+            size="sm"
+            className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
+          >
+            <UserPlus className="w-4 h-4 mr-1.5" />
+            Create Account
+          </Button>
+        </div>
+      </div>
+
+      {/* Notifications */}
+      {successMessage && (
+        <div className="flex items-center justify-between px-4 py-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-800 dark:text-emerald-200 text-sm">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>{successMessage}</span>
+          </div>
+          <button onClick={() => setSuccessMessage(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="flex items-center justify-between px-4 py-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-rose-800 dark:text-rose-200 text-sm">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <span>{errorMessage}</span>
+          </div>
+          <button onClick={() => setErrorMessage(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Filter and Search Bar */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        {/* Role Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+          {[
+            { id: 'all', label: 'All Accounts', count: accounts.length },
+            {
+              id: 'student',
+              label: 'Students',
+              count: accounts.filter((a) => a.system_role === 'student').length,
+            },
+            {
+              id: 'president',
+              label: 'Presidents',
+              count: accounts.filter((a) => a.system_role === 'president').length,
+            },
+            {
+              id: 'vice_president',
+              label: 'Vice Presidents',
+              count: accounts.filter((a) => a.system_role === 'vice_president').length,
+            },
+            {
+              id: 'faculty',
+              label: 'Faculty',
+              count: accounts.filter((a) => a.system_role === 'faculty').length,
+            },
+            {
+              id: 'developer',
+              label: 'Developers',
+              count: accounts.filter((a) => a.system_role === 'developer').length,
+            },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              onClick={() => setRoleFilter(pill.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                roleFilter === pill.id
+                  ? 'bg-primary text-on-primary shadow-xs'
+                  : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+              }`}
+            >
+              <span>{pill.label}</span>
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full ${
+                  roleFilter === pill.id
+                    ? 'bg-white/20 text-white'
+                    : 'bg-surface-container-highest text-on-surface'
+                }`}
+              >
+                {pill.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Search input */}
+        <div className="relative w-full md:w-72">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+          <Input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search name, email, roll no, club..."
+            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
+          />
+        </div>
+      </div>
+
+      {/* Accounts List / Table */}
+      <div className="bg-surface-container-lowest rounded-2xl border border-outline-variant/60 shadow-xs overflow-hidden">
+        {isLoading ? (
+          <div className="py-20 flex flex-col items-center justify-center gap-3">
+            <Loader2 className="w-7 h-7 text-primary animate-spin" />
+            <span className="text-xs font-mono text-on-surface-variant">
+              Loading authorized identities...
+            </span>
+          </div>
+        ) : filteredAccounts.length === 0 ? (
+          <div className="py-16 text-center text-on-surface-variant">
+            <Users className="w-10 h-10 mx-auto text-outline mb-2" />
+            <p className="text-sm font-medium">No accounts found matching criteria</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm border-collapse">
+              <thead>
+                <tr className="border-b border-surface-container bg-surface-container-low text-on-surface-variant font-medium text-xs">
+                  <th className="py-3 px-4">User</th>
+                  <th className="py-3 px-4">Role &amp; Assignment</th>
+                  <th className="py-3 px-4">Roll Number</th>
+                  <th className="py-3 px-4">Section</th>
+                  <th className="py-3 px-4">Created</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-container">
+                {filteredAccounts.map((acc) => {
+                  const isCurrent = acc.id === authUser?.id || acc.id === currentProfile?.id
+                  return (
+                    <tr
+                      key={acc.id}
+                      className="hover:bg-surface-container-low/60 transition-colors"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={
+                              acc.avatar_url ||
+                              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&h=80&fit=crop'
+                            }
+                            alt={acc.full_name}
+                            className="w-9 h-9 rounded-full object-cover ring-1 ring-outline-variant shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-on-surface truncate">
+                                {acc.full_name}
+                              </span>
+                              {isCurrent && (
+                                <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-bold">
+                                  YOU
+                                </span>
+                              )}
+                            </div>
+                            <span className="block font-mono text-xs text-on-surface-variant truncate">
+                              {acc.email || 'No institutional email'}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-4">
+                        <div className="flex flex-col gap-1 items-start">
+                          {acc.system_role === 'student' && (
+                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                              <GraduationCap className="w-3 h-3" />
+                              Student
+                            </span>
+                          )}
+                          {acc.system_role === 'president' && (
+                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                              <Crown className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                              President
+                            </span>
+                          )}
+                          {acc.system_role === 'vice_president' && (
+                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                              <Award className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                              Vice President
+                            </span>
+                          )}
+                          {acc.system_role === 'faculty' && (
+                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                              <Shield className="w-3 h-3" />
+                              Faculty
+                            </span>
+                          )}
+                          {acc.system_role === 'developer' && (
+                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                              <Terminal className="w-3 h-3" />
+                              Developer
+                            </span>
+                          )}
+
+                          {acc.club_name && (
+                            <span className="font-sans text-[11px] text-on-surface-variant flex items-center gap-1">
+                              <Building2 className="w-3 h-3 text-secondary shrink-0" />
+                              <span className="truncate max-w-[150px]">{acc.club_name}</span>
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-4 font-mono text-xs text-on-surface">
+                        {acc.roll_no ? acc.roll_no : <span className="text-outline">None</span>}
+                      </td>
+
+                      <td className="py-3 px-4">
+                        {acc.section ? (
+                          <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
+                            Sec {acc.section}
+                          </span>
+                        ) : (
+                          <span className="font-mono text-xs text-outline">N/A</span>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 font-mono text-xs text-on-surface-variant">
+                        {formatDateWithTime(acc.created_at)}
+                      </td>
+
+                      <td className="py-3 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenEdit(acc)}
+                            className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
+                            title="Edit Account Details"
+                          >
+                            <Settings2 className="w-4 h-4" />
+                          </Button>
+
+                          {!isCurrent && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleOpenDelete(acc)}
+                              className="h-8 w-8 p-0 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              title="Delete Account"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* CREATE ACCOUNT DIALOG */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-on-surface">
+              Create Campus Account
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Provision a verified student, club president, faculty, or developer identity
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
+            {/* System Role Selector */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Access Role <span className="text-rose-500">*</span>
+              </Label>
+              <Select
+                value={formRole}
+                onValueChange={(val: any) => setFormRole(val)}
+              >
+                <SelectTrigger className="rounded-xl border-outline-variant">
+                  <SelectValue placeholder="Select system role" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="student">Student</SelectItem>
+                  <SelectItem value="president">President</SelectItem>
+                  <SelectItem value="vice_president">Vice President</SelectItem>
+                  <SelectItem value="faculty">Faculty</SelectItem>
+                  <SelectItem value="developer">Developer</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Club Assignment if President or Vice President */}
+            {(formRole === 'president' || formRole === 'vice_president') && (
+              <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
+                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-primary" />
+                  Assigned Club {formRole === 'president' && <span className="text-rose-500">*</span>}
+                </Label>
+                <select
+                  value={formClubId}
+                  onChange={(e) => setFormClubId(e.target.value)}
+                  required={formRole === 'president'}
+                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="">Select a Club to Lead...</option>
+                  {clubsList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-on-surface-variant">
+                  {formRole === 'president'
+                    ? 'A President must be assigned to an active club or General Council.'
+                    : 'Vice President assignment is optional but recommended.'}
+                </p>
+              </div>
+            )}
+
+            {/* Full Name */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Full Name <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder="e.g. Arun Kumar"
+                required
+                className="rounded-xl border-outline-variant"
+              />
+            </div>
+
+            {/* Email */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Institutional Email <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                type="email"
+                value={formEmail}
+                onChange={(e) => setFormEmail(e.target.value)}
+                placeholder="student@snsct.org"
+                required
+                className="rounded-xl border-outline-variant"
+              />
+            </div>
+
+            {/* Password */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Account Password <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                type="password"
+                value={formPassword}
+                onChange={(e) => setFormPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                required
+                className="rounded-xl border-outline-variant"
+              />
+            </div>
+
+            {/* Roll Number (Mandatory for Student, President, Vice President) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Roll Number{' '}
+                  {(formRole === 'student' ||
+                    formRole === 'president' ||
+                    formRole === 'vice_president') && <span className="text-rose-500">*</span>}
+                </Label>
+                {formRole !== 'student' &&
+                  formRole !== 'president' &&
+                  formRole !== 'vice_president' && (
+                    <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
+                  )}
+              </div>
+              <Input
+                value={formRollNo}
+                onChange={(e) => setFormRollNo(e.target.value)}
+                placeholder={
+                  formRole === 'student' ||
+                  formRole === 'president' ||
+                  formRole === 'vice_president'
+                    ? 'e.g. 21CS042'
+                    : 'Optional staff / dev code'
+                }
+                required={
+                  formRole === 'student' ||
+                  formRole === 'president' ||
+                  formRole === 'vice_president'
+                }
+                className="rounded-xl border-outline-variant"
+              />
+            </div>
+
+            {/* Section (Mandatory for Student / President / VP, Optional for Developer / Faculty) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Section{' '}
+                  {(formRole === 'student' ||
+                    formRole === 'president' ||
+                    formRole === 'vice_president') && <span className="text-rose-500">*</span>}
+                </Label>
+                {(formRole === 'developer' || formRole === 'faculty') && (
+                  <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
+                )}
+              </div>
+              <Select
+                value={formSection}
+                onValueChange={(val: any) => setFormSection(val)}
+              >
+                <SelectTrigger className="rounded-xl border-outline-variant">
+                  <SelectValue placeholder="Select section" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  {(formRole === 'developer' || formRole === 'faculty') && (
+                    <SelectItem value="none">No Specific Section</SelectItem>
+                  )}
+                  <SelectItem value="A">Section A</SelectItem>
+                  <SelectItem value="B">Section B</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <DialogFooter className="pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCreateOpen(false)}
+                className="rounded-xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={actionLoading}
+                className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl"
+              >
+                {actionLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                Create Account
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* EDIT ACCOUNT DIALOG */}
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-on-surface">
+              Edit Account Details
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Modify identity attributes, leadership assignment, email, and credentials
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleEditSubmit} className="space-y-4 py-2">
+            {/* Full Name */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Full Name <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+                className="rounded-xl border-outline-variant"
+              />
+            </div>
+
+            {/* Access Role */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Access Role <span className="text-rose-500">*</span>
+              </Label>
+              <Select
+                value={editRole}
+                onValueChange={(val: any) => setEditRole(val)}
+              >
+                <SelectTrigger className="rounded-xl border-outline-variant">
+                  <SelectValue placeholder="Select role" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="student">Student</SelectItem>
+                  <SelectItem value="president">President</SelectItem>
+                  <SelectItem value="vice_president">Vice President</SelectItem>
+                  <SelectItem value="faculty">Faculty</SelectItem>
+                  <SelectItem value="developer">Developer</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Club Assignment if President or Vice President */}
+            {(editRole === 'president' || editRole === 'vice_president') && (
+              <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
+                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-primary" />
+                  Assigned Club {editRole === 'president' && <span className="text-rose-500">*</span>}
+                </Label>
+                <select
+                  value={editClubId}
+                  onChange={(e) => setEditClubId(e.target.value)}
+                  required={editRole === 'president'}
+                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="">Select a Club to Lead...</option>
+                  {clubsList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Roll Number */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Roll Number{' '}
+                  {(editRole === 'student' ||
+                    editRole === 'president' ||
+                    editRole === 'vice_president') && <span className="text-rose-500">*</span>}
+                </Label>
+                {editRole !== 'student' &&
+                  editRole !== 'president' &&
+                  editRole !== 'vice_president' && (
+                    <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
+                  )}
+              </div>
+              <Input
+                value={editRollNo}
+                onChange={(e) => setEditRollNo(e.target.value)}
+                placeholder="21CS042"
+                required={
+                  editRole === 'student' ||
+                  editRole === 'president' ||
+                  editRole === 'vice_president'
+                }
+                className="rounded-xl border-outline-variant"
+              />
+            </div>
+
+            {/* Section */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Section{' '}
+                  {(editRole === 'student' ||
+                    editRole === 'president' ||
+                    editRole === 'vice_president') && <span className="text-rose-500">*</span>}
+                </Label>
+                {(editRole === 'developer' || editRole === 'faculty') && (
+                  <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
+                )}
+              </div>
+              <Select
+                value={editSection}
+                onValueChange={(val: any) => setEditSection(val)}
+              >
+                <SelectTrigger className="rounded-xl border-outline-variant">
+                  <SelectValue placeholder="Select section" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  {(editRole === 'developer' || editRole === 'faculty') && (
+                    <SelectItem value="none">No Specific Section</SelectItem>
+                  )}
+                  <SelectItem value="A">Section A</SelectItem>
+                  <SelectItem value="B">Section B</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Optional Email Change & Password Reset below separator line */}
+            <div className="pt-3 border-t border-surface-container space-y-3">
+              {/* Optional Email Change (Placed between separator and Password Reset) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                  <Mail className="w-3.5 h-3.5 text-primary" />
+                  <span>Update Institutional Email (Optional)</span>
+                </div>
+                <Input
+                  type="email"
+                  value={editNewEmail}
+                  onChange={(e) => setEditNewEmail(e.target.value)}
+                  placeholder="Enter new email (e.g. student@snsct.org)"
+                  className="rounded-xl border-outline-variant text-sm"
+                />
+              </div>
+
+              {/* Optional Password Reset */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Reset Account Password (Optional)</span>
+                </div>
+                <Input
+                  type="password"
+                  value={editNewPassword}
+                  onChange={(e) => setEditNewPassword(e.target.value)}
+                  placeholder="Leave blank to keep existing password"
+                  className="rounded-xl border-outline-variant text-sm"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditOpen(false)}
+                className="rounded-xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={actionLoading}
+                className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl"
+              >
+                {actionLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE CONFIRMATION DIALOG */}
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold font-sans text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5" />
+              Delete Account
+            </DialogTitle>
+            <DialogDescription className="text-sm text-on-surface-variant pt-2">
+              Are you sure you want to permanently delete the account for{' '}
+              <strong className="text-on-surface">{selectedAccount?.full_name}</strong> (
+              <span className="font-mono">{selectedAccount?.email}</span>)?
+              <br />
+              <br />
+              This action cascades to delete their profile, leadership assignments, and credentials immediately.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsDeleteOpen(false)}
+              className="rounded-xl"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleDeleteConfirm}
+              disabled={actionLoading}
+              className="bg-rose-600 hover:bg-rose-700 text-white rounded-xl"
+            >
+              {actionLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Delete Permanently
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

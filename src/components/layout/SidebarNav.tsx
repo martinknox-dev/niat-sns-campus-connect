@@ -8,8 +8,12 @@ import {
   Users,
   Archive,
   Compass,
+  UserCheck,
+  Building2,
+  ScrollText,
 } from 'lucide-react';
 import { DashboardView } from '@/types';
+import { useAuth } from '@/context/AuthContext';
 
 interface SidebarNavProps {
   currentView: DashboardView;
@@ -22,6 +26,7 @@ export function SidebarNav({
   onSelectView,
   pendingFormsCount,
 }: SidebarNavProps) {
+  const { isDeveloper } = useAuth();
   return (
     <aside className="fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest z-30 flex flex-col justify-between py-space-md shadow-[0_1px_8px_rgba(0,0,0,0.02)] border-r border-surface-container">
       <div className="flex flex-col px-3">
@@ -129,6 +134,61 @@ export function SidebarNav({
             </div>
           </button>
         </nav>
+
+        {/* Developer Portal Section */}
+        {isDeveloper && (
+          <div className="mt-4 pt-3 border-t border-surface-container">
+            <span className="px-3.5 pb-2 block font-mono text-[10px] font-bold text-primary tracking-wider uppercase">
+              Developer Portal
+            </span>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => onSelectView('dev-accounts')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'dev-accounts'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <UserCheck className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">Account Management</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectView('dev-clubs')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'dev-clubs'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <Building2 className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">Club Management</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectView('dev-logs')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'dev-logs'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <ScrollText className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">System Audit Logs</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="my-space-md px-2">
           <div className="h-px bg-surface-container-high" />

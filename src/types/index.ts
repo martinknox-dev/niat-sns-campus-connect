@@ -2,7 +2,7 @@ export type Section = 'A' | 'B';
 export type TargetAudience = 'ALL' | 'A' | 'B';
 export type FormStatus = 'pending' | 'draft' | 'completed';
 export type FormType = 'spreadsheet' | 'google-form';
-export type DashboardView = 'feed' | 'forms';
+export type DashboardView = 'feed' | 'forms' | 'dev-accounts' | 'dev-clubs' | 'dev-logs';
 
 export interface StudentProfile {
   id: string;
@@ -52,6 +52,8 @@ export interface Notice {
   createdAt: string;
   category?: 'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions';
   department?: string;
+  clubId?: string;
+  status?: 'pending_general_review' | 'pending_faculty_review' | 'published' | 'archived';
   actionLinks?: NoticeActionLinks;
   questionsCount?: number;
   imagePosterUrl?: string;

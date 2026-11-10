@@ -7,6 +7,7 @@ import { FeedControlBar, FeedCategoryTab } from './FeedControlBar';
 import { CircularItem } from './CircularItem';
 import { RightUtilityRail } from '../dashboard/RightUtilityRail';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
+import { useAuth } from '@/context/AuthContext';
 
 interface FeedContainerProps {
   student: StudentProfile;
@@ -21,16 +22,36 @@ export function FeedContainer({
   complianceForms,
   eventPasses,
 }: FeedContainerProps) {
+  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub } = useAuth();
   const [activeTab, setActiveTab] = useState<FeedCategoryTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPass, setSelectedPass] = useState<EventPass | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // 1. Strict Internal Section Filtering (Only 'ALL' or student's own section)
+  // 1. Strict Internal Section & Review Workflow Status Filtering
   const visibleNotices = useMemo(() => {
     return initialNotices.filter((notice) => {
+      // Status visibility guard:
+      if (notice.status === 'pending_general_review') {
+        const canSee =
+          isDeveloper ||
+          isGeneralPresident ||
+          Boolean(notice.clubId && canManageClub(notice.clubId));
+        if (!canSee) return false;
+      } else if (notice.status === 'pending_faculty_review') {
+        const canSee =
+          isDeveloper ||
+          isFaculty ||
+          Boolean(notice.clubId && canManageClub(notice.clubId));
+        if (!canSee) return false;
+      } else if (notice.status === 'archived') {
+        if (!isDeveloper) return false;
+      }
+
       const audienceMatch =
-        notice.targetSection === 'ALL' || notice.targetSection === student.section;
+        isDeveloper ||
+        notice.targetSection === 'ALL' ||
+        notice.targetSection === student.section;
 
       if (!audienceMatch) return false;
 
@@ -72,7 +93,16 @@ export function FeedContainer({
 
       return true;
     });
-  }, [initialNotices, activeTab, searchQuery, student.section]);
+  }, [
+    initialNotices,
+    activeTab,
+    searchQuery,
+    student.section,
+    isDeveloper,
+    isFaculty,
+    isGeneralPresident,
+    canManageClub,
+  ]);
 
   const handleOpenPass = (pass: EventPass) => {
     setSelectedPass(pass);

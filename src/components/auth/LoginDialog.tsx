@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
+import { logClientAction } from '@/lib/auditLogger'
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
 
@@ -121,6 +122,17 @@ export function LoginDialog() {
       }
 
       if (data?.user) {
+        logClientAction(supabase, {
+          actionType: 'auth.login',
+          category: 'auth',
+          description: `${data.user.user_metadata?.full_name || data.user.email} signed into campus portal`,
+          metadata: {
+            identifier: trimmedIdentifier,
+            user_id: data.user.id,
+            email: data.user.email,
+          },
+        })
+
         await refreshProfile()
         router.push('/')
         router.refresh()

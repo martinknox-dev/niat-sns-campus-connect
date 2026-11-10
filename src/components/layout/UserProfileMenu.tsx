@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { StudentProfile } from '@/types';
 import { useAuth } from '@/context/AuthContext';
+import { createClient } from '@/lib/supabase/client';
+import { logClientAction } from '@/lib/auditLogger';
 
 interface UserProfileMenuProps {
   student: StudentProfile;
@@ -49,6 +51,20 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
     (rollNo ? `${rollNo.toLowerCase()}@snsct.org` : 'student@snsct.org');
 
   const handleSignOut = async () => {
+    try {
+      const supabase = createClient();
+      await logClientAction(supabase, {
+        actionType: 'auth.logout',
+        category: 'auth',
+        description: `${fullName} signed out of campus portal`,
+        metadata: {
+          user_id: authProfile?.id,
+          email,
+        },
+      });
+    } catch {
+      // Ignore logger error on logout
+    }
     await signOut();
     router.push('/login');
   };
