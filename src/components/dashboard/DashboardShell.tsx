@@ -13,80 +13,44 @@ import { TopNavbar } from '../layout/TopNavbar';
 import { SidebarNav } from '../layout/SidebarNav';
 import { FeedContainer } from '../feed/FeedContainer';
 import { FormsComplianceView } from '../forms/FormsComplianceView';
+import { useCampusData } from '@/hooks/useCampusData';
 
 interface DashboardShellProps {
   student: StudentProfile;
-  initialNotices: Notice[];
-  initialForms: ComplianceForm[];
-  initialHistory: SubmittedFormRecord[];
-  initialEventPasses: EventPass[];
+  initialNotices?: Notice[];
+  initialForms?: ComplianceForm[];
+  initialHistory?: SubmittedFormRecord[];
+  initialEventPasses?: EventPass[];
 }
 
 export function DashboardShell({
   student,
-  initialNotices,
-  initialForms,
-  initialHistory,
-  initialEventPasses,
+  initialNotices = [],
+  initialForms = [],
+  initialHistory = [],
+  initialEventPasses = [],
 }: DashboardShellProps) {
   const [currentView, setCurrentView] = useState<DashboardView>('feed');
-  const [forms, setForms] = useState<ComplianceForm[]>(initialForms);
-  const [history, setHistory] = useState<SubmittedFormRecord[]>(initialHistory);
+  const {
+    notices,
+    forms,
+    history,
+    completeForm,
+    undoCompleteForm,
+    isLoading,
+  } = useCampusData(student);
+
+  // Use live Supabase records as primary source with initial data as fallback
+  const activeNotices = notices.length > 0 ? notices : initialNotices;
+  const activeForms = forms.length > 0 ? forms : initialForms;
+  const activeHistory = history.length > 0 ? history : initialHistory;
 
   // Dynamic count of pending forms relevant to student's section
-  const pendingFormsCount = forms.filter(
+  const pendingFormsCount = activeForms.filter(
     (f) =>
       f.status === 'pending' &&
       (f.targetSection === 'ALL' || f.targetSection === student.section)
   ).length;
-
-  // Handle marking a form as submitted/completed
-  const handleCompleteForm = (formId: string) => {
-    const targetForm = forms.find((f) => f.id === formId);
-    if (!targetForm) return;
-
-    // 1. Update form status in active forms list
-    setForms((prevForms) =>
-      prevForms.map((f) =>
-        f.id === formId
-          ? { ...f, status: 'completed' as const, submittedAt: 'Just now' }
-          : f
-      )
-    );
-
-    // 2. Append new record to submission history without "• Verified" (strictly "Just now")
-    const newRecord: SubmittedFormRecord = {
-      id: `sub-${Date.now()}`,
-      formId: targetForm.id,
-      title: targetForm.title,
-      issuer: targetForm.issuer,
-      category: targetForm.category || 'Academic & LMS',
-      formType: targetForm.formType,
-      description: targetForm.description,
-      deadline: targetForm.deadline,
-      prefillBaseUrl: targetForm.prefillBaseUrl,
-      customTsvPayload: targetForm.customTsvPayload,
-      submittedAt: 'Just now', // Strictly "Just now" (No "• Verified")
-      status: 'Verified Submitted',
-    };
-
-    setHistory((prev) => [newRecord, ...prev]);
-  };
-
-  // Handle undoing a completed submission
-  const handleUndoComplete = (formId: string) => {
-    // 1. Restore form status back to pending
-    setForms((prevForms) =>
-      prevForms.map((f) =>
-        f.id === formId ? { ...f, status: 'pending' as const, submittedAt: undefined } : f
-      )
-    );
-
-    // 2. Remove from submission history
-    setHistory((prevHistory) =>
-      prevHistory.filter((item) => item.formId !== formId)
-    );
-  };
 
   return (
     <div className="min-h-screen bg-surface">
@@ -106,8 +70,8 @@ export function DashboardShell({
           {currentView === 'feed' ? (
             <FeedContainer
               student={student}
-              initialNotices={initialNotices}
-              complianceForms={forms.filter(
+              initialNotices={activeNotices}
+              complianceForms={activeForms.filter(
                 (f) =>
                   f.status === 'pending' &&
                   (f.targetSection === 'ALL' || f.targetSection === student.section)
@@ -117,10 +81,10 @@ export function DashboardShell({
           ) : (
             <FormsComplianceView
               student={student}
-              forms={forms}
-              completedHistory={history}
-              onCompleteForm={handleCompleteForm}
-              onUndoComplete={handleUndoComplete}
+              forms={activeForms}
+              completedHistory={activeHistory}
+              onCompleteForm={completeForm}
+              onUndoComplete={undoCompleteForm}
             />
           )}
         </main>

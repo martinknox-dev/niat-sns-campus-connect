@@ -41,13 +41,32 @@ export default function HomePage() {
   }
 
   const activeStudent: StudentProfile = {
-    id: user?.id || MOCK_STUDENT.id,
-    fullName: user?.full_name || MOCK_STUDENT.fullName,
-    rollNo: user?.roll_no || MOCK_STUDENT.rollNo,
-    section: user?.section || MOCK_STUDENT.section,
-    email: user ? `${user.roll_no.toLowerCase()}@snsct.org` : MOCK_STUDENT.email,
-    githubHandle: user ? `github.com/${user.roll_no.toLowerCase()}` : MOCK_STUDENT.githubHandle,
-    avatarUrl: user?.avatar_url || MOCK_STUDENT.avatarUrl,
+    id: user?.id || authUser?.id || MOCK_STUDENT.id,
+    fullName:
+      user?.full_name ||
+      (authUser?.user_metadata?.full_name as string) ||
+      MOCK_STUDENT.fullName,
+    rollNo:
+      user?.roll_no ||
+      (authUser?.user_metadata?.roll_no as string) ||
+      MOCK_STUDENT.rollNo,
+    section:
+      user?.section ||
+      (authUser?.user_metadata?.section as any) ||
+      MOCK_STUDENT.section,
+    email:
+      authUser?.email ||
+      user?.email ||
+      (user?.roll_no
+        ? `${user.roll_no.toLowerCase()}@snsct.org`
+        : MOCK_STUDENT.email),
+    githubHandle: user
+      ? `github.com/${user.roll_no.toLowerCase()}`
+      : MOCK_STUDENT.githubHandle,
+    avatarUrl:
+      user?.avatar_url ||
+      (authUser?.user_metadata?.avatar_url as string) ||
+      MOCK_STUDENT.avatarUrl,
     activeDevicesCount: 1,
   }
 

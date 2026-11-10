@@ -19,13 +19,34 @@ interface UserProfileMenuProps {
 
 export function UserProfileMenu({ student }: UserProfileMenuProps) {
   const router = useRouter();
-  const { user: authProfile, signOut } = useAuth();
+  const { user: authProfile, authUser, signOut } = useAuth();
 
-  const fullName = authProfile?.full_name || student.fullName;
-  const rollNo = authProfile?.roll_no || student.rollNo;
-  const section = authProfile?.section || student.section;
-  const avatarUrl = authProfile?.avatar_url || student.avatarUrl;
-  const email = student.email || `${rollNo.toLowerCase()}@snsct.org`;
+  const fullName =
+    authProfile?.full_name ||
+    (authUser?.user_metadata?.full_name as string) ||
+    student.fullName;
+
+  const rollNo =
+    authProfile?.roll_no ||
+    (authUser?.user_metadata?.roll_no as string) ||
+    student.rollNo;
+
+  const section =
+    authProfile?.section ||
+    (authUser?.user_metadata?.section as any) ||
+    student.section;
+
+  const avatarUrl =
+    authProfile?.avatar_url ||
+    (authUser?.user_metadata?.avatar_url as string) ||
+    student.avatarUrl ||
+    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&h=120&fit=crop&crop=face';
+
+  const email =
+    authUser?.email ||
+    authProfile?.email ||
+    student.email ||
+    (rollNo ? `${rollNo.toLowerCase()}@snsct.org` : 'student@snsct.org');
 
   const handleSignOut = async () => {
     await signOut();

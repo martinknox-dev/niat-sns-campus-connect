@@ -93,8 +93,12 @@ export type Database = {
       }
       compliance_forms: {
         Row: {
+          category: string | null
           created_at: string
+          custom_tsv_payload: string | null
           deadline: string
+          description: string | null
+          form_type: string | null
           id: string
           issuer_name: string
           prefill_url: string
@@ -102,8 +106,12 @@ export type Database = {
           title: string
         }
         Insert: {
+          category?: string | null
           created_at?: string
+          custom_tsv_payload?: string | null
           deadline: string
+          description?: string | null
+          form_type?: string | null
           id?: string
           issuer_name: string
           prefill_url: string
@@ -111,8 +119,12 @@ export type Database = {
           title: string
         }
         Update: {
+          category?: string | null
           created_at?: string
+          custom_tsv_payload?: string | null
           deadline?: string
+          description?: string | null
+          form_type?: string | null
           id?: string
           issuer_name?: string
           prefill_url?: string
@@ -249,10 +261,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      get_email_by_roll_no: {
-        Args: { p_roll_no: string }
-        Returns: string | null
-      }
+      get_email_by_roll_no: { Args: { p_roll_no: string }; Returns: string }
       get_my_section: {
         Args: never
         Returns: Database["public"]["Enums"]["user_section"]
@@ -424,11 +433,11 @@ export type ClubMembership = Tables<"club_memberships">
 export type ClubMembershipInsert = TablesInsert<"club_memberships">
 export type ClubMembershipUpdate = TablesUpdate<"club_memberships">
 
-export type Notice = Tables<"notices">
+export type NoticeRow = Tables<"notices">
 export type NoticeInsert = TablesInsert<"notices">
 export type NoticeUpdate = TablesUpdate<"notices">
 
-export type ComplianceForm = Tables<"compliance_forms">
+export type ComplianceFormRow = Tables<"compliance_forms">
 export type ComplianceFormInsert = TablesInsert<"compliance_forms">
 export type ComplianceFormUpdate = TablesUpdate<"compliance_forms">
 
@@ -442,4 +451,3 @@ export type ClubRole = Enums<"club_role">
 export type TargetAudience = Enums<"target_audience">
 export type PostStatus = Enums<"post_status">
 export type FormStatus = Enums<"form_status">
-

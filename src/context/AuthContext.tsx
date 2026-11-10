@@ -6,8 +6,12 @@ import { createClient } from '@/lib/supabase/client'
 import type { Profile, ClubMembership } from '@/types/database.types'
 import { MOCK_STUDENT } from '@/data/mockCampusData'
 
+export type UserProfile = Profile & {
+  email?: string
+}
+
 export interface AuthContextType {
-  user: Profile | null
+  user: UserProfile | null
   authUser: User | null
   memberships: ClubMembership[]
   isFaculty: boolean
@@ -33,7 +37,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [supabase] = useState(() => createClient())
   const [authUser, setAuthUser] = useState<User | null>(null)
-  const [user, setUser] = useState<Profile | null>(null)
+  const [user, setUser] = useState<UserProfile | null>(null)
   const [memberships, setMemberships] = useState<ClubMembership[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
@@ -57,13 +61,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .maybeSingle()
 
       if (profileData && !profileError) {
-        setUser(profileData)
+        setUser({
+          ...profileData,
+          email: sessionUser.email || undefined,
+        })
       } else {
         // Fallback to metadata if profile record hasn't completed triggering
         setUser({
           id: sessionUser.id,
           full_name:
             (sessionUser.user_metadata?.full_name as string) ||
+            (sessionUser.user_metadata?.name as string) ||
+            sessionUser.email?.split('@')[0] ||
             fallbackDefaultProfile.full_name,
           roll_no:
             (sessionUser.user_metadata?.roll_no as string) ||
@@ -78,6 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             (sessionUser.user_metadata?.avatar_url as string) ||
             fallbackDefaultProfile.avatar_url,
           created_at: sessionUser.created_at || new Date().toISOString(),
+          email: sessionUser.email || undefined,
         })
       }
 
