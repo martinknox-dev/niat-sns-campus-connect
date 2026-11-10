@@ -14,13 +14,34 @@ import {
   Search,
   RotateCcw,
   FileSpreadsheet,
+  Flag,
+  Edit3,
+  Trash2,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/AuthContext';
+import { createClient } from '@/lib/supabase/client';
+import { logClientAction } from '@/lib/auditLogger';
 import { StudentProfile, ComplianceForm, SubmittedFormRecord } from '@/types';
 
 interface ToastItem {
@@ -46,6 +67,15 @@ export function FormsComplianceView({
   onCompleteForm,
   onUndoComplete,
 }: FormsComplianceViewProps) {
+  const { user } = useAuth();
+  const isStudent = !user || user.system_role === 'student';
+  const [supabase] = useState(() => createClient());
+
+  const [localForms, setLocalForms] = useState<ComplianceForm[]>(forms);
+  useEffect(() => {
+    setLocalForms(forms);
+  }, [forms]);
+
   const [activeTab, setActiveTab] = useState<string>('active');
   const [copiedTsvQuick, setCopiedTsvQuick] = useState(false);
   const [copiedFormId, setCopiedFormId] = useState<string | null>(null);
@@ -61,8 +91,26 @@ export function FormsComplianceView({
   const [selectedHistoryForm, setSelectedHistoryForm] =
     useState<SubmittedFormRecord | null>(null);
 
+  // Form Management Modals State
+  const [editingForm, setEditingForm] = useState<ComplianceForm | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [deletingForm, setDeletingForm] = useState<ComplianceForm | null>(null);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  // Edit form fields
+  const [editTitle, setEditTitle] = useState('');
+  const [editIssuer, setEditIssuer] = useState('');
+  const [editDeadline, setEditDeadline] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editCategory, setEditCategory] = useState<string>('Academic & LMS');
+  const [editTargetSection, setEditTargetSection] = useState<'ALL' | 'A' | 'B'>('ALL');
+  const [editPrefillUrl, setEditPrefillUrl] = useState('');
+  const [editFormType, setEditFormType] = useState<'google-form' | 'spreadsheet'>('google-form');
+
   // Active pending forms filtered by student section internally
-  const visibleActiveForms = forms.filter(
+  const visibleActiveForms = localForms.filter(
     (f) =>
       f.status === 'pending' &&
       (f.targetSection === 'ALL' || f.targetSection === student.section)
@@ -140,6 +188,162 @@ export function FormsComplianceView({
   // Remove a toast by ID
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const showNotificationToast = (message: string) => {
+    const toastId = `notification-${Date.now()}`;
+    const newToast: ToastItem = {
+      id: toastId,
+      formId: 'system',
+      formTitle: 'Notice',
+      message,
+      duration: 5000,
+    };
+    setToasts((prev) => [newToast, ...prev]);
+    setTimeout(() => {
+      removeToast(toastId);
+    }, 5000);
+  };
+
+  const isValidUuid = (id?: string) =>
+    Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+
+  const handleReportForm = async (formId: string, formTitle: string) => {
+    try {
+      await logClientAction(supabase, {
+        actionType: 'form.report',
+        category: 'compliance',
+        description: `Student reported compliance form: "${formTitle}"`,
+        metadata: { form_id: formId, title: formTitle },
+      });
+    } catch {
+      // ignore
+    }
+    showNotificationToast(`Report submitted for "${formTitle}". Campus admins will review.`);
+  };
+
+  const handleOpenEdit = (form: ComplianceForm) => {
+    setEditingForm(form);
+    setEditTitle(form.title);
+    setEditIssuer(form.issuer);
+    setEditDeadline(form.deadline || '');
+    setEditDescription(form.description || '');
+    setEditCategory(form.category || 'Academic & LMS');
+    setEditTargetSection((form.targetSection as any) || 'ALL');
+    setEditPrefillUrl(form.prefillBaseUrl || '');
+    setEditFormType(form.formType);
+    setModalError(null);
+    setIsEditOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingForm) return;
+
+    if (!editTitle.trim() || !editIssuer.trim()) {
+      setModalError('Title and Issuer are required.');
+      return;
+    }
+
+    setActionLoading(true);
+    setModalError(null);
+
+    try {
+      if (isValidUuid(editingForm.id)) {
+        const { error } = await supabase
+          .from('compliance_forms')
+          .update({
+            title: editTitle.trim(),
+            issuer_name: editIssuer.trim(),
+            description: editDescription.trim(),
+            category: editCategory,
+            target_section: editTargetSection,
+            prefill_url: editPrefillUrl.trim(),
+            form_type: editFormType,
+          })
+          .eq('id', editingForm.id);
+
+        if (error) {
+          setModalError(error.message);
+          setActionLoading(false);
+          return;
+        }
+
+        await logClientAction(supabase, {
+          actionType: 'form.update',
+          category: 'compliance',
+          description: `Updated compliance form: "${editTitle.trim()}"`,
+          metadata: { form_id: editingForm.id, title: editTitle.trim() },
+        });
+      }
+
+      setLocalForms((prev) =>
+        prev.map((f) =>
+          f.id === editingForm.id
+            ? {
+                ...f,
+                title: editTitle.trim(),
+                issuer: editIssuer.trim(),
+                description: editDescription.trim(),
+                category: editCategory as any,
+                targetSection: editTargetSection,
+                prefillBaseUrl: editPrefillUrl.trim(),
+                formType: editFormType,
+              }
+            : f
+        )
+      );
+
+      setIsEditOpen(false);
+      showNotificationToast(`Form "${editTitle.trim()}" updated successfully.`);
+    } catch (err: any) {
+      setModalError(err.message || 'Failed to update form.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleOpenDelete = (form: ComplianceForm) => {
+    setDeletingForm(form);
+    setModalError(null);
+    setIsDeleteOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingForm) return;
+
+    setActionLoading(true);
+    setModalError(null);
+
+    try {
+      if (isValidUuid(deletingForm.id)) {
+        const { error } = await supabase
+          .from('compliance_forms')
+          .delete()
+          .eq('id', deletingForm.id);
+
+        if (error) {
+          setModalError(error.message);
+          setActionLoading(false);
+          return;
+        }
+
+        await logClientAction(supabase, {
+          actionType: 'form.delete',
+          category: 'compliance',
+          description: `Deleted compliance form: "${deletingForm.title}"`,
+          metadata: { form_id: deletingForm.id, title: deletingForm.title },
+        });
+      }
+
+      setLocalForms((prev) => prev.filter((f) => f.id !== deletingForm.id));
+      setIsDeleteOpen(false);
+      showNotificationToast(`Form "${deletingForm.title}" deleted successfully.`);
+    } catch (err: any) {
+      setModalError(err.message || 'Failed to delete form.');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   // Toggle Mark as completed with smooth circular tick button and stacked toast
@@ -492,27 +696,64 @@ export function FormsComplianceView({
                         )}
                       </div>
 
-                      {/* Circular To-Do Tick Button */}
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-sans text-xs text-on-surface-variant hidden sm:inline select-none whitespace-nowrap">
-                          {isDone ? 'Done' : 'Mark Done'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleComplete(form.id, form.title)}
-                          title={isDone ? 'Completed (Click to unmark)' : 'Mark as completed'}
-                          className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-300 active:scale-90 shrink-0 ${
-                            isDone
-                              ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs scale-105'
-                              : 'border-outline-variant hover:border-emerald-500 hover:bg-emerald-50 text-transparent hover:text-emerald-400'
-                          }`}
-                        >
-                          <Check
-                            className={`w-4 h-4 stroke-[2.5] transition-transform duration-200 ${
-                              isDone ? 'scale-100' : 'scale-75'
+                      {/* Action buttons: [report], [delete], [edit], [mark as completed] */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {isStudent ? (
+                          <button
+                            type="button"
+                            onClick={() => handleReportForm(form.id, form.title)}
+                            title="Report this form to campus administration"
+                            className="px-3 py-1.5 rounded-full border border-amber-300/80 bg-amber-50 hover:bg-amber-100 text-amber-800 font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 shadow-2xs"
+                          >
+                            <Flag className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Report</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDelete(form)}
+                              title="Delete this form"
+                              className="px-3 py-1.5 rounded-full border border-rose-300/80 bg-rose-50 hover:bg-rose-100 text-rose-800 font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 shadow-2xs"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                              <span>Delete</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(form)}
+                              title="Edit form details"
+                              className="px-3 py-1.5 rounded-full border border-blue-300/80 bg-blue-50 hover:bg-blue-100 text-blue-800 font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 shadow-2xs"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-blue-600" />
+                              <span>Edit</span>
+                            </button>
+                          </>
+                        )}
+
+                        {/* Circular To-Do Tick Button */}
+                        <div className="flex items-center gap-2 pl-1 border-l border-surface-container">
+                          <span className="font-sans text-xs text-on-surface-variant hidden sm:inline select-none whitespace-nowrap">
+                            {isDone ? 'Done' : 'Mark Done'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleComplete(form.id, form.title)}
+                            title={isDone ? 'Completed (Click to unmark)' : 'Mark as completed'}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-300 active:scale-90 shrink-0 ${
+                              isDone
+                                ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs scale-105'
+                                : 'border-outline-variant hover:border-emerald-500 hover:bg-emerald-50 text-transparent hover:text-emerald-400'
                             }`}
-                          />
-                        </button>
+                          >
+                            <Check
+                              className={`w-4 h-4 stroke-[2.5] transition-transform duration-200 ${
+                                isDone ? 'scale-100' : 'scale-75'
+                              }`}
+                            />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -773,6 +1014,214 @@ export function FormsComplianceView({
           </DialogContent>
         </Dialog>
       )}
+
+      {/* EDIT COMPLIANCE FORM DIALOG */}
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
+              <Edit3 className="w-5 h-5 text-blue-600" />
+              <span>Edit Compliance Form</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Update form parameters, deadlines, target student sections, and URLs.
+            </DialogDescription>
+          </DialogHeader>
+
+          {modalError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{modalError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveEdit} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Form Title <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder="e.g. Odd Sem Mid-Term Showcase Undertaking"
+                className="rounded-xl border-outline-variant"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Issuer Name <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  value={editIssuer}
+                  onChange={(e) => setEditIssuer(e.target.value)}
+                  placeholder="e.g. Dean of Academics"
+                  className="rounded-xl border-outline-variant"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
+                <Select
+                  value={editTargetSection}
+                  onValueChange={(val: any) => setEditTargetSection(val)}
+                >
+                  <SelectTrigger className="rounded-xl border-outline-variant">
+                    <SelectValue placeholder="Select section" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="ALL">All Sections (Campus Wide)</SelectItem>
+                    <SelectItem value="A">Section A Only</SelectItem>
+                    <SelectItem value="B">Section B Only</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">Category</Label>
+                <Select
+                  value={editCategory}
+                  onValueChange={(val) => setEditCategory(val)}
+                >
+                  <SelectTrigger className="rounded-xl border-outline-variant">
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
+                    <SelectItem value="Placement & Training">Placement & Training</SelectItem>
+                    <SelectItem value="Hostel & Campus Life">Hostel & Campus Life</SelectItem>
+                    <SelectItem value="Sports & Recreation">Sports & Recreation</SelectItem>
+                    <SelectItem value="Administrative">Administrative</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">Form Type</Label>
+                <Select
+                  value={editFormType}
+                  onValueChange={(val: any) => setEditFormType(val)}
+                >
+                  <SelectTrigger className="rounded-xl border-outline-variant">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="google-form">Google Form</SelectItem>
+                    <SelectItem value="spreadsheet">Shared Spreadsheet</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
+              <Input
+                value={editPrefillUrl}
+                onChange={(e) => setEditPrefillUrl(e.target.value)}
+                placeholder="https://docs.google.com/..."
+                className="rounded-xl border-outline-variant text-xs font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Deadline Notice</Label>
+              <Input
+                value={editDeadline}
+                onChange={(e) => setEditDeadline(e.target.value)}
+                placeholder="e.g. Aug 15, 2026 • 06:27 PM"
+                className="rounded-xl border-outline-variant text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Description (Optional)</Label>
+              <Textarea
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder="Brief summary or guidelines for students..."
+                className="rounded-xl border-outline-variant text-xs"
+                rows={3}
+              />
+            </div>
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditOpen(false)}
+                className="rounded-xl"
+                disabled={actionLoading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={actionLoading}
+                className="rounded-xl bg-primary hover:bg-primary/90 text-on-primary flex items-center gap-1.5"
+              >
+                {actionLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Save Changes</span>
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE COMPLIANCE FORM DIALOG */}
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" />
+              <span>Delete Compliance Form</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Are you sure you want to delete this compliance form? It will no longer be visible to students in their due list.
+            </DialogDescription>
+          </DialogHeader>
+
+          {modalError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{modalError}</span>
+            </div>
+          )}
+
+          {deletingForm && (
+            <div className="p-3.5 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
+              <p className="font-semibold text-on-surface">{deletingForm.title}</p>
+              <p className="text-on-surface-variant font-mono">Issuer: {deletingForm.issuer}</p>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsDeleteOpen(false)}
+              className="rounded-xl"
+              disabled={actionLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={actionLoading}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
+            >
+              {actionLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Delete Form</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
