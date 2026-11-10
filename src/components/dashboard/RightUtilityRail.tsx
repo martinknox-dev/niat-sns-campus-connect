@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Copy, Check, Table, CalendarCheck2, Eye, ChevronRight } from 'lucide-react';
+import React from 'react';
+import { CalendarCheck2, Eye } from 'lucide-react';
 import { EventPass, StudentProfile, ComplianceForm } from '@/types';
 import { ComplianceFormsWidget } from '../sidebar-rail/ComplianceFormsWidget';
 
@@ -14,24 +14,11 @@ interface RightUtilityRailProps {
 }
 
 export function RightUtilityRail({
-  student,
   events,
   forms,
   onViewPass,
   showFormsWidget = true,
 }: RightUtilityRailProps) {
-  const [copiedTsv, setCopiedTsv] = useState(false);
-
-  const handleCopyTsv = () => {
-    const tsvData = `${student.rollNo}\t${student.fullName}\tSec-${student.section}\t${student.githubHandle || ''}`;
-    if (navigator?.clipboard) {
-      navigator.clipboard.writeText(tsvData).then(() => {
-        setCopiedTsv(true);
-        setTimeout(() => setCopiedTsv(false), 2000);
-      });
-    }
-  };
-
   const hasEvents = events && events.length > 0;
   const hasForms = showFormsWidget && forms && forms.length > 0;
 
@@ -40,40 +27,11 @@ export function RightUtilityRail({
   }
 
   return (
-    <aside
+    <div
       aria-label="Auxiliary Utilities"
-      className="w-full lg:float-right lg:w-[360px] xl:w-[380px] lg:ml-8 lg:mb-8 space-y-space-lg mb-space-lg"
+      className="w-full space-y-space-lg"
     >
-      {/* 1. Spreadsheet Quick Tool / TSV Clipboard Widget */}
-      <div className="bg-surface-container-lowest rounded-2xl shadow-sm p- space-y-3 p-4 border border-surface-container">
-        <div className="flex items-center gap-2 text-primary font-semibold text-sm">
-          <Table className="w-4 h-4 text-secondary" />
-          <span>Faculty Spreadsheet Helper</span>
-        </div>
-        <p className="font-sans text-xs text-on-surface-variant">
-          Instantly copy your tab-separated student record formatted for Google Sheets &amp; Excel rosters.
-        </p>
-
-        <button
-          type="button"
-          onClick={handleCopyTsv}
-          className="w-full py-2 px-3 bg-surface-container-low hover:bg-surface-container text-primary font-mono text-xs rounded-xl border border-outline-variant/40 transition-all flex items-center justify-center gap-2 active:scale-98 font-medium"
-        >
-          {copiedTsv ? (
-            <>
-              <Check className="w-4 h-4 text-emerald-600" />
-              <span className="text-emerald-700 font-semibold">Copied TSV to Clipboard!</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-4 h-4 text-secondary" />
-              <span>Copy TSV Row for Sheets</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* 2. Upcoming Calendar Timeline & Digital Pass */}
+      {/* 1. Upcoming Calendar Timeline & Digital Pass */}
       {hasEvents && (
         <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-space-md space-y-space-md border border-surface-container">
           <div className="flex items-center justify-between">
@@ -139,8 +97,8 @@ export function RightUtilityRail({
         </div>
       )}
 
-      {/* 3. Unfilled Forms Widget (if in feed mode) */}
+      {/* 2. Unfilled Forms Widget (if in feed mode) */}
       {hasForms && forms && <ComplianceFormsWidget forms={forms} />}
-    </aside>
+    </div>
   );
 }

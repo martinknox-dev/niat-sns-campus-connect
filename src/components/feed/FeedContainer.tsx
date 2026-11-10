@@ -1,6 +1,14 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Sparkles,
+  Rocket,
+  Coffee,
+  CheckCircle2,
+  PartyPopper,
+  SearchX,
+} from 'lucide-react';
 import { StudentProfile, Notice, ComplianceForm, EventPass } from '@/types';
 import { AdvisoryBanner } from './AdvisoryBanner';
 import { FeedControlBar, FeedCategoryTab } from './FeedControlBar';
@@ -8,6 +16,39 @@ import { CircularItem } from './CircularItem';
 import { RightUtilityRail } from '../dashboard/RightUtilityRail';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
 import { useAuth } from '@/context/AuthContext';
+
+const CASUAL_EMPTY_MESSAGES = [
+  {
+    title: "You're all caught up! ✨",
+    subtitle: "Everything is quiet on the campus front. Enjoy your break or grab a coffee!",
+    icon: Sparkles,
+    color: 'text-amber-500 bg-amber-500/10 border-amber-500/20',
+  },
+  {
+    title: "All clear for now! 🚀",
+    subtitle: "Zero pending notices in your section. Great time to focus on your personal projects.",
+    icon: Rocket,
+    color: 'text-blue-500 bg-blue-500/10 border-blue-500/20',
+  },
+  {
+    title: "Inbox Zero! ☕",
+    subtitle: "No new circulars right now. Club leaders and faculty will post updates when ready.",
+    icon: Coffee,
+    color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
+  },
+  {
+    title: "Smooth Sailing! ⛵",
+    subtitle: "You've viewed all recent announcements. Check out upcoming workshops in the calendar!",
+    icon: CheckCircle2,
+    color: 'text-primary bg-primary/10 border-primary/20',
+  },
+  {
+    title: "Nothing to report! 🎉",
+    subtitle: "No unread circulars on your radar today. Keep up the great work!",
+    icon: PartyPopper,
+    color: 'text-purple-500 bg-purple-500/10 border-purple-500/20',
+  },
+];
 
 interface FeedContainerProps {
   student: StudentProfile;
@@ -27,6 +68,9 @@ export function FeedContainer({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPass, setSelectedPass] = useState<EventPass | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [emptyIndex, setEmptyIndex] = useState(0);
+
+  const isFiltering = activeTab !== 'all' || searchQuery.trim().length > 0;
 
   // 1. Strict Internal Section & Review Workflow Status Filtering
   const visibleNotices = useMemo(() => {
@@ -104,6 +148,10 @@ export function FeedContainer({
     canManageClub,
   ]);
 
+  useEffect(() => {
+    setEmptyIndex(Math.floor(Math.random() * CASUAL_EMPTY_MESSAGES.length));
+  }, [visibleNotices.length, activeTab]);
+
   const handleOpenPass = (pass: EventPass) => {
     setSelectedPass(pass);
     setIsModalOpen(true);
@@ -128,38 +176,33 @@ export function FeedContainer({
         noticeCount={visibleNotices.length}
       />
 
-      {/* 3. Responsive Collapsible Content Layout:
-          - Uses RightUtilityRail (floats right on desktop when items exist).
-          - Notice cards / Circular items flow beside it and expand to full width once past the rail!
-      */}
-      <div className="w-full clearfix">
-        {hasRightRail && (
-          <RightUtilityRail
-            student={student}
-            events={eventPasses}
-            forms={complianceForms}
-            onViewPass={handleOpenPass}
-            showFormsWidget={true}
-          />
-        )}
-
+      {/* 3. Responsive Non-Overlapping Feed & Auxiliary Rail Layout */}
+      <div
+        className={`w-full flex flex-col ${
+          hasRightRail ? 'lg:flex-row gap-6 lg:gap-8 items-start' : ''
+        }`}
+      >
         {/* Central Content Feed Area: Compact Expandable Circulars */}
-        <section aria-label="Notices Feed" className="space-y-3">
+        <section aria-label="Notices Feed" className="flex-1 min-w-0 w-full space-y-3">
           {visibleNotices.length > 0 ? (
             visibleNotices.map((notice, idx) => (
               <CircularItem
                 key={notice.id}
                 notice={notice}
-                defaultExpanded={idx === 0} // First item expanded by default for immediate context
+                defaultExpanded={idx === 0}
               />
             ))
-          ) : (
-            <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-12 text-center space-y-2 border border-surface-container">
-              <h3 className="font-sans text-headline-sm font-semibold text-primary">
+          ) : isFiltering ? (
+            /* Filtering empty state */
+            <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-10 text-center space-y-3 border border-surface-container animate-in fade-in duration-200">
+              <div className="w-12 h-12 rounded-2xl bg-surface-container flex items-center justify-center mx-auto text-on-surface-variant">
+                <SearchX className="w-6 h-6" />
+              </div>
+              <h3 className="font-sans text-headline-sm font-semibold text-on-surface">
                 No matching circulars found
               </h3>
-              <p className="font-sans text-body-md text-on-surface-variant">
-                Try clearing your search or switching to "All Announcements"
+              <p className="font-sans text-body-md text-on-surface-variant max-w-md mx-auto">
+                No announcements match your current filters. Try resetting or selecting another category.
               </p>
               <button
                 type="button"
@@ -167,13 +210,49 @@ export function FeedContainer({
                   setActiveTab('all');
                   setSearchQuery('');
                 }}
-                className="mt-4 px-5 py-2 bg-primary text-on-primary rounded-full font-sans text-label-md font-medium shadow-xs hover:bg-primary-container transition-all active:scale-95"
+                className="mt-2 px-5 py-2 bg-primary text-on-primary rounded-full font-sans text-label-md font-medium shadow-xs hover:bg-primary-container transition-all active:scale-95"
               >
                 Reset Filters
               </button>
             </div>
+          ) : (
+            /* Casual "You're all caught up" friendly random state */
+            (() => {
+              const emptyState =
+                CASUAL_EMPTY_MESSAGES[emptyIndex % CASUAL_EMPTY_MESSAGES.length] ||
+                CASUAL_EMPTY_MESSAGES[0];
+              const EmptyIcon = emptyState.icon;
+              return (
+                <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-12 text-center space-y-3 border border-surface-container animate-in fade-in duration-300">
+                  <div
+                    className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${emptyState.color}`}
+                  >
+                    <EmptyIcon className="w-7 h-7" />
+                  </div>
+                  <h3 className="font-sans text-headline-sm font-semibold text-on-surface">
+                    {emptyState.title}
+                  </h3>
+                  <p className="font-sans text-body-md text-on-surface-variant max-w-md mx-auto leading-relaxed">
+                    {emptyState.subtitle}
+                  </p>
+                </div>
+              );
+            })()
           )}
         </section>
+
+        {/* Auxiliary Right Utility Rail (only occupies right column if items exist) */}
+        {hasRightRail && (
+          <aside className="w-full lg:w-[350px] xl:w-[380px] shrink-0 space-y-space-lg">
+            <RightUtilityRail
+              student={student}
+              events={eventPasses}
+              forms={complianceForms}
+              onViewPass={handleOpenPass}
+              showFormsWidget={true}
+            />
+          </aside>
+        )}
       </div>
 
       {/* Micro Interaction Modal: Digital Event Pass Preview */}
