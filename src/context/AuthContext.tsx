@@ -33,14 +33,14 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [supabase] = useState(() => createClient())
   const [authUser, setAuthUser] = useState<User | null>(null)
-  const [user, setUser] = useState<Profile | null>(fallbackDefaultProfile)
+  const [user, setUser] = useState<Profile | null>(null)
   const [memberships, setMemberships] = useState<ClubMembership[]>([])
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
   const fetchUserData = useCallback(async (sessionUser: User | null) => {
     if (!sessionUser) {
       setAuthUser(null)
-      setUser(fallbackDefaultProfile)
+      setUser(null)
       setMemberships([])
       setIsLoading(false)
       return
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       console.error('Error fetching Supabase auth profile:', err)
-      setUser(fallbackDefaultProfile)
+      setUser(null)
       setMemberships([])
     } finally {
       setIsLoading(false)
@@ -111,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      setIsLoading(true)
       await supabase.auth.signOut()
     } catch (err) {
       console.error('Sign out error:', err)
@@ -118,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(null)
       setUser(null)
       setMemberships([])
+      setIsLoading(false)
     }
   }, [supabase])
 

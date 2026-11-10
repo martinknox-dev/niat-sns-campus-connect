@@ -154,6 +154,26 @@ AS $$
   );
 $$;
 
+CREATE OR REPLACE FUNCTION public.get_email_by_roll_no(p_roll_no TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_email TEXT;
+BEGIN
+  SELECT u.email INTO v_email
+  FROM public.profiles p
+  JOIN auth.users u ON u.id = p.id
+  WHERE LOWER(p.roll_no) = LOWER(TRIM(p_roll_no));
+
+  RETURN v_email;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_email_by_roll_no(TEXT) TO anon, authenticated;
+
 -- 4. Auto-Profile Creation Trigger from auth.users
 
 CREATE OR REPLACE FUNCTION public.handle_new_user()

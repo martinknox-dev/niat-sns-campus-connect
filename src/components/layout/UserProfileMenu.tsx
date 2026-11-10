@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import { ChevronDown, User, Smartphone, Sliders, LogOut } from 'lucide-react';
 import {
   DropdownMenu,
@@ -10,12 +11,27 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { StudentProfile } from '@/types';
+import { useAuth } from '@/context/AuthContext';
 
 interface UserProfileMenuProps {
   student: StudentProfile;
 }
 
 export function UserProfileMenu({ student }: UserProfileMenuProps) {
+  const router = useRouter();
+  const { user: authProfile, signOut } = useAuth();
+
+  const fullName = authProfile?.full_name || student.fullName;
+  const rollNo = authProfile?.roll_no || student.rollNo;
+  const section = authProfile?.section || student.section;
+  const avatarUrl = authProfile?.avatar_url || student.avatarUrl;
+  const email = student.email || `${rollNo.toLowerCase()}@snsct.org`;
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.push('/login');
+  };
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -25,17 +41,17 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
           className="relative flex items-center gap-space-sm pl-1.5 pr-2.5 py-1 cursor-pointer group outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full transition-colors hover:bg-surface-container"
         >
           <img
-            alt={student.fullName}
+            alt={fullName}
             className="w-8 h-8 rounded-full object-cover ring-2 ring-primary/20 shrink-0"
-            src={student.avatarUrl}
+            src={avatarUrl}
           />
           <div className="hidden xl:flex flex-col text-left">
             <div className="flex items-center gap-space-xs whitespace-nowrap">
               <span className="font-sans text-label-md text-on-surface font-semibold">
-                {student.fullName} ({student.rollNo})
+                {fullName} ({rollNo})
               </span>
               <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
-                Sec {student.section}
+                Sec {section}
               </span>
             </div>
           </div>
@@ -50,10 +66,10 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
       >
         <div className="px-3 py-2 border-b border-surface-container mb-1">
           <span className="block font-semibold text-primary font-sans text-label-md truncate">
-            {student.fullName}
+            {fullName}
           </span>
           <span className="block font-mono text-label-code-sm text-on-surface-variant truncate">
-            {student.email}
+            {email}
           </span>
         </div>
 
@@ -80,7 +96,10 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
 
         <DropdownMenuSeparator className="h-px bg-surface-container my-1" />
 
-        <DropdownMenuItem className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-error-container/30 text-error transition-colors cursor-pointer focus:bg-error-container/30 focus:text-error whitespace-nowrap">
+        <DropdownMenuItem
+          onClick={handleSignOut}
+          className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-error-container/30 text-error transition-colors cursor-pointer focus:bg-error-container/30 focus:text-error whitespace-nowrap"
+        >
           <LogOut className="w-4 h-4 shrink-0" />
           <span className="font-medium">Sign Out</span>
         </DropdownMenuItem>

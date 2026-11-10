@@ -249,6 +249,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_email_by_roll_no: {
+        Args: { p_roll_no: string }
+        Returns: string | null
+      }
       get_my_section: {
         Args: never
         Returns: Database["public"]["Enums"]["user_section"]
