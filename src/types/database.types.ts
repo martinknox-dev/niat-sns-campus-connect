@@ -14,6 +14,68 @@ export type Database = {
   }
   public: {
     Tables: {
+      campus_events: {
+        Row: {
+          id: string
+          title: string
+          club_name: string
+          venue: string
+          start_time: string
+          end_time: string | null
+          has_end_time: boolean
+          time_display: string | null
+          slots_capacity: number | null
+          registered_count: number
+          entry_type: string
+          description: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          title: string
+          club_name: string
+          venue: string
+          start_time: string
+          end_time?: string | null
+          has_end_time?: boolean
+          time_display?: string | null
+          slots_capacity?: number | null
+          registered_count?: number
+          entry_type?: string
+          description?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          club_name?: string
+          venue?: string
+          start_time?: string
+          end_time?: string | null
+          has_end_time?: boolean
+          time_display?: string | null
+          slots_capacity?: number | null
+          registered_count?: number
+          entry_type?: string
+          description?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_events_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       club_memberships: {
         Row: {
           club_id: string

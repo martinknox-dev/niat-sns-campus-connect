@@ -10,6 +10,7 @@ import type {
   NoticeProtocols,
   NoticeActionLinks,
   NoticeKitStatus,
+  EventPass,
 } from '@/types'
 import {
   formatRelativeTime,
@@ -35,12 +36,52 @@ interface SessionSpecs {
   closes_at?: string
 }
 
+let memoryCache: {
+  notices: Notice[]
+  forms: ComplianceForm[]
+  history: SubmittedFormRecord[]
+  events: EventPass[]
+} | null = null
+
+function formatEventDateTime(startIso: string, endIso?: string | null): string {
+  try {
+    const s = new Date(startIso);
+    if (isNaN(s.getTime())) return startIso;
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const month = monthNames[s.getMonth()];
+    const day = s.getDate();
+    let hours = s.getHours();
+    const minutes = String(s.getMinutes()).padStart(2, '0');
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    hours = hours % 12 || 12;
+    const startStr = `${month} ${day}, ${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
+
+    if (endIso) {
+      const e = new Date(endIso);
+      if (!isNaN(e.getTime())) {
+        let ehours = e.getHours();
+        const eminutes = String(e.getMinutes()).padStart(2, '0');
+        const eampm = ehours >= 12 ? 'PM' : 'AM';
+        ehours = ehours % 12 || 12;
+        return `${startStr} – ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`;
+      }
+    }
+    return startStr;
+  } catch {
+    return startIso;
+  }
+}
+
+const isValidUuid = (id?: string) =>
+  Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+
 export function useCampusData(student: StudentProfile) {
   const [supabase] = useState(() => createClient())
-  const [notices, setNotices] = useState<Notice[]>([])
-  const [forms, setForms] = useState<ComplianceForm[]>([])
-  const [history, setHistory] = useState<SubmittedFormRecord[]>([])
-  const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [notices, setNotices] = useState<Notice[]>(() => memoryCache?.notices || [])
+  const [forms, setForms] = useState<ComplianceForm[]>(() => memoryCache?.forms || [])
+  const [history, setHistory] = useState<SubmittedFormRecord[]>(() => memoryCache?.history || [])
+  const [events, setEvents] = useState<EventPass[]>(() => memoryCache?.events || [])
+  const [isLoading, setIsLoading] = useState<boolean>(() => !memoryCache)
   const [error, setError] = useState<string | null>(null)
 
   const fetchAllData = useCallback(async () => {
@@ -106,8 +147,9 @@ export function useCampusData(student: StudentProfile) {
       }
 
       // Transform notices
+      let mappedNotices: Notice[] = []
       if (noticesData) {
-        const mappedNotices: Notice[] = noticesData.map((row: any) => {
+        mappedNotices = noticesData.map((row: any) => {
           const specs = (row.session_specs || {}) as SessionSpecs
           return {
             id: row.id,
@@ -146,10 +188,9 @@ export function useCampusData(student: StudentProfile) {
       }
 
       // Transform forms and history
+      let mappedForms: ComplianceForm[] = []
+      let mappedHistory: SubmittedFormRecord[] = []
       if (formsData) {
-        const mappedForms: ComplianceForm[] = []
-        const mappedHistory: SubmittedFormRecord[] = []
-
         formsData.forEach((row: any) => {
           const userSubmissions = (row.user_form_submissions || []).filter(
             (s: any) => s.user_id === student.id
@@ -201,13 +242,69 @@ export function useCampusData(student: StudentProfile) {
         setForms(mappedForms)
         setHistory(mappedHistory)
       }
+
+      // 3. Fetch campus events from Supabase
+      const { data: eventsData, error: eventsErr } = await supabase
+        .from('campus_events')
+        .select('*')
+        .order('start_time', { ascending: true })
+
+      if (eventsErr) {
+        console.error('Error fetching campus events:', eventsErr)
+      }
+
+      let mappedEvents: EventPass[] = []
+      if (eventsData) {
+        mappedEvents = eventsData.map((row: any) => {
+          const isWaitlist = row.slots_capacity !== null && row.registered_count >= row.slots_capacity
+          let slotsInfo: string | undefined = undefined
+          if (row.slots_capacity === null) {
+            slotsInfo = 'Open Entry'
+          } else if (isWaitlist) {
+            slotsInfo = 'Waitlist'
+          } else {
+            slotsInfo = `${row.registered_count}/${row.slots_capacity} slots`
+          }
+
+          return {
+            id: row.id,
+            title: row.title,
+            club: row.club_name,
+            venue: row.venue,
+            time: row.time_display || formatEventDateTime(row.start_time, row.end_time),
+            startTime: row.start_time,
+            endTime: row.end_time,
+            hasEndTime: row.has_end_time,
+            slotsCapacity: row.slots_capacity,
+            registeredCount: row.registered_count,
+            slotsInfo,
+            entryType: row.entry_type || 'Digital Pass Required',
+            actionLabel: 'View',
+            description: row.description || '',
+            isWaitlist,
+            attendeeName: student.fullName,
+            attendeeRollNo: student.rollNo,
+            attendeeSection: `Sec-${student.section}`,
+            passCode: `SNSCT-PASS-${row.id.slice(0, 4).toUpperCase()}`,
+          }
+        })
+        setEvents(mappedEvents)
+      }
+
+      // Update in-memory cache for instant subsequent page renders
+      memoryCache = {
+        notices: mappedNotices,
+        forms: mappedForms,
+        history: mappedHistory,
+        events: mappedEvents,
+      }
     } catch (err: any) {
       console.error('Campus data fetch error:', err)
       setError(err?.message || 'Failed to sync campus records.')
     } finally {
       setIsLoading(false)
     }
-  }, [supabase, student.id])
+  }, [supabase, student.id, student.fullName, student.rollNo, student.section])
 
   // Realtime subscription & initial load
   useEffect(() => {
@@ -228,6 +325,11 @@ export function useCampusData(student: StudentProfile) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'user_form_submissions' },
+        () => fetchAllData()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_events' },
         () => fetchAllData()
       )
       .subscribe()
@@ -334,14 +436,146 @@ export function useCampusData(student: StudentProfile) {
     }
   }
 
+  // Event actions with Supabase persistence
+  const addEvent = async (event: Partial<EventPass>): Promise<EventPass | null> => {
+    try {
+      const { data, error: insertErr } = await supabase
+        .from('campus_events')
+        .insert({
+          title: event.title || 'Untitled Event',
+          club_name: event.club || 'Campus Chapter',
+          venue: event.venue || 'Campus Venue',
+          start_time: event.startTime || new Date().toISOString(),
+          end_time: event.endTime || null,
+          has_end_time: event.hasEndTime ?? true,
+          time_display: event.time || null,
+          slots_capacity: event.slotsCapacity ?? null,
+          registered_count: event.registeredCount ?? 0,
+          entry_type: event.entryType || 'Digital Pass Required',
+          description: event.description || '',
+        })
+        .select()
+        .single()
+
+      if (insertErr || !data) {
+        console.error('Failed to insert event in Supabase:', insertErr)
+        return null
+      }
+
+      const isWaitlist = data.slots_capacity !== null && data.registered_count >= data.slots_capacity
+      const created: EventPass = {
+        id: data.id,
+        title: data.title,
+        club: data.club_name,
+        venue: data.venue,
+        time: data.time_display || formatEventDateTime(data.start_time, data.end_time),
+        startTime: data.start_time,
+        endTime: data.end_time,
+        hasEndTime: data.has_end_time,
+        slotsCapacity: data.slots_capacity,
+        registeredCount: data.registered_count,
+        slotsInfo: data.slots_capacity === null ? 'Open Entry' : (isWaitlist ? 'Waitlist' : `${data.registered_count}/${data.slots_capacity} slots`),
+        entryType: data.entry_type || 'Digital Pass Required',
+        description: data.description || '',
+        isWaitlist,
+        attendeeName: student.fullName,
+        attendeeRollNo: student.rollNo,
+        attendeeSection: `Sec-${student.section}`,
+        passCode: `SNSCT-PASS-${data.id.slice(0, 4).toUpperCase()}`,
+      }
+
+      setEvents((prev) => {
+        const next = [created, ...prev]
+        if (memoryCache) memoryCache.events = next
+        return next
+      })
+
+      return created
+    } catch (err) {
+      console.error('Error inserting event:', err)
+      return null
+    }
+  }
+
+  const editEvent = async (updated: EventPass): Promise<boolean> => {
+    setEvents((prev) => {
+      const next = prev.map((e) => (e.id === updated.id ? updated : e))
+      if (memoryCache) memoryCache.events = next
+      return next
+    })
+
+    try {
+      if (isValidUuid(updated.id)) {
+        const { error: updErr } = await supabase
+          .from('campus_events')
+          .update({
+            title: updated.title,
+            club_name: updated.club,
+            venue: updated.venue,
+            start_time: updated.startTime || new Date().toISOString(),
+            end_time: updated.endTime || null,
+            has_end_time: updated.hasEndTime ?? true,
+            time_display: updated.time,
+            slots_capacity: updated.slotsCapacity ?? null,
+            entry_type: updated.entryType || 'Digital Pass Required',
+            description: updated.description || '',
+          })
+          .eq('id', updated.id)
+
+        if (updErr) {
+          console.error('Failed to update event in Supabase:', updErr)
+          fetchAllData()
+          return false
+        }
+      }
+      return true
+    } catch (err) {
+      console.error('Error updating event:', err)
+      fetchAllData()
+      return false
+    }
+  }
+
+  const deleteEvent = async (eventId: string): Promise<boolean> => {
+    setEvents((prev) => {
+      const next = prev.filter((e) => e.id !== eventId)
+      if (memoryCache) memoryCache.events = next
+      return next
+    })
+
+    try {
+      if (isValidUuid(eventId)) {
+        const { error: delErr } = await supabase
+          .from('campus_events')
+          .delete()
+          .eq('id', eventId)
+
+        if (delErr) {
+          console.error('Failed to delete event in Supabase:', delErr)
+          fetchAllData()
+          return false
+        }
+      }
+      return true
+    } catch (err) {
+      console.error('Error deleting event:', err)
+      fetchAllData()
+      return false
+    }
+  }
+
   return {
     notices,
     forms,
     history,
+    events,
     isLoading,
     error,
     completeForm,
     undoCompleteForm,
+    addEvent,
+    editEvent,
+    deleteEvent,
     refresh: fetchAllData,
   }
 }
