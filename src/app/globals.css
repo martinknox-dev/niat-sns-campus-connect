@@ -10,7 +10,6 @@
     --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
-    /* rgb(37, 99, 235) in HSL */
     --primary: 221.2 83.2% 53.3%;
     --primary-foreground: 0 0% 100%;
     --secondary: 217 91% 60%;
@@ -25,6 +24,62 @@
     --input: 214.3 31.8% 91.4%;
     --ring: 221.2 83.2% 53.3%;
     --radius: 0.75rem;
+
+    /* Semantic light theme surface tokens */
+    --surface: #faf8ff;
+    --surface-container: #eaedff;
+    --surface-container-low: #f2f3ff;
+    --surface-container-lowest: #ffffff;
+    --surface-container-high: #e2e7ff;
+    --surface-container-highest: #dae2fd;
+    --surface-variant: #dae2fd;
+    --surface-bright: #faf8ff;
+    --surface-dim: #d2d9f4;
+    --on-surface: #0f172a;
+    --on-surface-variant: #475569;
+    --outline: #94a3b8;
+    --outline-variant: #cbd5e1;
+    --secondary-fixed: #dbeafe;
+    --on-secondary-fixed: #1e3a8a;
+  }
+
+  .dark {
+    --background: 224 71% 4%;
+    --foreground: 210 40% 98%;
+    --card: 224 71% 7%;
+    --card-foreground: 210 40% 98%;
+    --popover: 224 71% 7%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217.2 91.2% 59.8%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217.2 91.2% 59.8%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 224.3 76.3% 48%;
+
+    /* Semantic sleek dark theme tokens */
+    --surface: #090d16;
+    --surface-container: #131a29;
+    --surface-container-low: #0f1422;
+    --surface-container-lowest: #0b0f1a;
+    --surface-container-high: #1a2337;
+    --surface-container-highest: #222d45;
+    --surface-variant: #1e293b;
+    --surface-bright: #1c263c;
+    --surface-dim: #070a11;
+    --on-surface: #f8fafc;
+    --on-surface-variant: #94a3b8;
+    --outline: #475569;
+    --outline-variant: #1e293b;
+    --secondary-fixed: #1e293b;
+    --on-secondary-fixed: #93c5fd;
   }
 
   html,
@@ -32,6 +87,8 @@
     margin: 0;
     padding: 0;
     min-height: 100%;
+    background-color: var(--surface);
+    color: var(--on-surface);
   }
 
   body {
@@ -48,7 +105,17 @@
   }
 }
 
-/* Clearfix utility for float-based responsive layout */
+/* Smooth theme transition */
+html.transition-theme *,
+html.transition-theme *::before,
+html.transition-theme *::after {
+  transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+              color 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  transition-delay: 0s !important;
+}
+
+/* Clearfix utility */
 .clearfix::after {
   content: "";
   display: table;
@@ -79,6 +146,23 @@
   }
 }
 
-.animate-shrink-progress {
-  animation: shrinkProgress var(--toast-duration, 5000ms) linear forwards;
+/* Double blink animation for highlighting referenced cards */
+@keyframes doubleBlink {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+    transform: scale(1);
+  }
+  15%, 55% {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.55);
+    background-color: var(--surface-container-high);
+    transform: scale(1.012);
+  }
+  35%, 75% {
+    box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.1);
+    transform: scale(1);
+  }
+}
+
+.animate-double-blink {
+  animation: doubleBlink 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
