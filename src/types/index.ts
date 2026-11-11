@@ -10,6 +10,7 @@ export type DashboardView =
   | 'clubs'
   | 'vault'
   | 'teams'
+  | 'reports'
   | 'dev-accounts'
   | 'dev-clubs'
   | 'dev-logs';
@@ -128,4 +129,26 @@ export interface EventPass {
   rawDateTime?: string;
   authorRole?: string;
   createdBy?: string;
+}
+
+export interface CampusReport {
+  id: string;
+  reporterId?: string | null;
+  reporterName: string;
+  reporterEmail?: string | null;
+  reporterRollNo?: string | null;
+  reporterSection?: string | null;
+  targetType: 'notice' | 'form' | 'event' | string;
+  targetId: string;
+  targetTitle: string;
+  targetIssuer?: string | null;
+  reason: string;
+  description: string;
+  status: 'pending' | 'investigating' | 'resolved' | 'dismissed';
+  priority?: 'low' | 'medium' | 'high';
+  resolutionNotes?: string | null;
+  resolvedBy?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

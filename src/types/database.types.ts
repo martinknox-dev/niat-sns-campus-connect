@@ -14,6 +14,87 @@ export type Database = {
   }
   public: {
     Tables: {
+      campus_reports: {
+        Row: {
+          id: string
+          reporter_id: string | null
+          reporter_name: string
+          reporter_email: string | null
+          reporter_roll_no: string | null
+          reporter_section: string | null
+          target_type: string
+          target_id: string
+          target_title: string
+          target_issuer: string | null
+          reason: string
+          description: string
+          status: string
+          priority: string
+          resolution_notes: string | null
+          resolved_by: string | null
+          resolved_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          reporter_id?: string | null
+          reporter_name: string
+          reporter_email?: string | null
+          reporter_roll_no?: string | null
+          reporter_section?: string | null
+          target_type: string
+          target_id: string
+          target_title: string
+          target_issuer?: string | null
+          reason: string
+          description: string
+          status?: string
+          priority?: string
+          resolution_notes?: string | null
+          resolved_by?: string | null
+          resolved_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          reporter_id?: string | null
+          reporter_name?: string
+          reporter_email?: string | null
+          reporter_roll_no?: string | null
+          reporter_section?: string | null
+          target_type?: string
+          target_id?: string
+          target_title?: string
+          target_issuer?: string | null
+          reason?: string
+          description?: string
+          status?: string
+          priority?: string
+          resolution_notes?: string | null
+          resolved_by?: string | null
+          resolved_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campus_reports_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       campus_events: {
         Row: {
           id: string

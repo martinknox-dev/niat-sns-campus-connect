@@ -46,6 +46,7 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { StudentProfile, ComplianceForm, SubmittedFormRecord } from '@/types';
 import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
+import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 
 interface ToastItem {
   id: string;
@@ -157,20 +158,32 @@ export function FormsComplianceView({
   // Highlight referenced card on hash change (e.g. #form-{id}) with double blink
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const hash = window.location.hash;
-    if (hash && hash.startsWith('#form-')) {
-      const el = document.getElementById(hash.slice(1));
-      if (el) {
+
+    const triggerHighlight = () => {
+      const hash = window.location.hash;
+      if (hash && hash.startsWith('#form-')) {
+        const formId = hash.replace('#form-', '');
+        const targetForm = localForms.find((f) => f.id === formId);
+        if (targetForm && activeTab !== 'active' && targetForm.category !== activeTab) {
+          setActiveTab('active');
+        }
         setTimeout(() => {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.classList.add('animate-double-blink');
-          setTimeout(() => {
-            el.classList.remove('animate-double-blink');
-          }, 1800);
-        }, 200);
+          const el = document.getElementById(hash.slice(1));
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('animate-double-blink');
+            setTimeout(() => {
+              el.classList.remove('animate-double-blink');
+            }, 1800);
+          }
+        }, 250);
       }
-    }
-  }, [localForms.length]);
+    };
+
+    triggerHighlight();
+    window.addEventListener('hashchange', triggerHighlight);
+    return () => window.removeEventListener('hashchange', triggerHighlight);
+  }, [localForms.length, activeTab]);
 
   // Active pending forms filtered by student section internally
   const visibleActiveForms = localForms.filter(
@@ -271,18 +284,10 @@ export function FormsComplianceView({
   const isValidUuid = (id?: string) =>
     Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
 
-  const handleReportForm = async (formId: string, formTitle: string) => {
-    try {
-      await logClientAction(supabase, {
-        actionType: 'form.report',
-        category: 'compliance',
-        description: `Student reported compliance form: "${formTitle}"`,
-        metadata: { form_id: formId, title: formTitle },
-      });
-    } catch {
-      // ignore
-    }
-    showNotificationToast(`Report submitted for "${formTitle}". Campus admins will review.`);
+  const [reportingForm, setReportingForm] = useState<ComplianceForm | null>(null);
+
+  const handleReportForm = (form: ComplianceForm) => {
+    setReportingForm(form);
   };
 
   const handleOpenCreate = () => {
@@ -853,7 +858,7 @@ export function FormsComplianceView({
                           {isStudent ? (
                             <button
                               type="button"
-                              onClick={() => handleReportForm(form.id, form.title)}
+                              onClick={() => handleReportForm(form)}
                               title="Report this form"
                               className="p-1.5 rounded-lg text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition-colors"
                             >
@@ -1616,6 +1621,23 @@ export function FormsComplianceView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Student Report Modal */}
+      {reportingForm && (
+        <ReportIssueDialog
+          open={Boolean(reportingForm)}
+          onOpenChange={(open) => {
+            if (!open) setReportingForm(null);
+          }}
+          targetType="form"
+          targetId={reportingForm.id}
+          targetTitle={reportingForm.title}
+          targetIssuer={reportingForm.issuer}
+          onSubmitSuccess={(msg) => {
+            showNotificationToast(msg);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -443,3 +443,70 @@ export function AppShellLoadingSkeleton() {
     </div>
   );
 }
+
+/**
+ * Skeleton for the reports management dashboard
+ */
+export function ReportsManagementSkeleton() {
+  return (
+    <div className="space-y-6 w-full animate-in fade-in duration-300">
+      {/* Metrics Row */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={`stat-${i}`} className="p-4 rounded-2xl bg-surface-container-lowest border border-surface-container space-y-2">
+            <Skeleton className="h-3.5 w-20 rounded bg-surface-container" />
+            <Skeleton className="h-7 w-12 rounded-lg bg-surface-container-high" />
+          </div>
+        ))}
+      </div>
+
+      {/* Filter Tabs & Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <Skeleton className="h-8 w-20 rounded-full bg-surface-container-high" />
+          <Skeleton className="h-8 w-24 rounded-full bg-surface-container" />
+          <Skeleton className="h-8 w-28 rounded-full bg-surface-container" />
+          <Skeleton className="h-8 w-20 rounded-full bg-surface-container" />
+        </div>
+        <Skeleton className="h-9 w-60 rounded-xl bg-surface-container" />
+      </div>
+
+      {/* Report Cards Skeleton */}
+      <div className="space-y-3.5">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div
+            key={`report-skel-${i}`}
+            className="p-5 rounded-2xl bg-surface-container-lowest border border-surface-container space-y-4 shadow-xs"
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-5 w-28 rounded-full bg-surface-container-high" />
+                <Skeleton className="h-5 w-24 rounded-full bg-surface-container" />
+                <Skeleton className="h-5 w-16 rounded-full bg-surface-container" />
+              </div>
+              <Skeleton className="h-4 w-28 rounded bg-surface-container" />
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-surface-container space-y-2">
+              <Skeleton className="h-4 w-1/3 rounded bg-surface-container-high" />
+              <Skeleton className="h-5 w-2/3 rounded-lg bg-surface-container-high" />
+            </div>
+
+            <div className="p-3 rounded-xl bg-surface-container-low space-y-1.5">
+              <Skeleton className="h-3.5 w-full rounded bg-surface-container" />
+              <Skeleton className="h-3.5 w-4/5 rounded bg-surface-container" />
+            </div>
+
+            <div className="pt-3 border-t border-surface-container flex items-center justify-between gap-2">
+              <Skeleton className="h-4 w-40 rounded bg-surface-container" />
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-8 w-24 rounded-xl bg-surface-container" />
+                <Skeleton className="h-8 w-24 rounded-xl bg-surface-container-high" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

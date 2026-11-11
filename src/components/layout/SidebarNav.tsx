@@ -12,6 +12,7 @@ import {
   UserCheck,
   Building2,
   ScrollText,
+  ShieldAlert,
 } from 'lucide-react';
 import { DashboardView } from '@/types';
 import { useAuth } from '@/context/AuthContext';
@@ -21,6 +22,7 @@ interface SidebarNavProps {
   onSelectView: (view: DashboardView) => void;
   pendingFormsCount: number;
   eventsCount?: number;
+  reportsCount?: number;
 }
 
 export function SidebarNav({
@@ -28,11 +30,13 @@ export function SidebarNav({
   onSelectView,
   pendingFormsCount,
   eventsCount = 0,
+  reportsCount = 0,
 }: SidebarNavProps) {
-  const { isDeveloper } = useAuth();
+  const { isDeveloper, canAccessReports } = useAuth();
 
   // Track seen counts/status in localStorage
   const [unseenEventsCount, setUnseenEventsCount] = useState<number>(0);
+  const [unseenReportsCount, setUnseenReportsCount] = useState<number>(0);
   const [hasSeenOpportunities, setHasSeenOpportunities] = useState<boolean>(true);
   const [hasSeenClubs, setHasSeenClubs] = useState<boolean>(true);
   const [hasSeenVault, setHasSeenVault] = useState<boolean>(true);
@@ -87,7 +91,17 @@ export function SidebarNav({
     } else {
       setHasSeenTeams(teamsSeen);
     }
-  }, [currentView, eventsCount]);
+
+    // Reports (Authorities only)
+    const storedSeenReports = parseInt(localStorage.getItem('campus_seen_reports_count') || '0', 10);
+    if (currentView === 'reports') {
+      localStorage.setItem('campus_seen_reports_count', String(reportsCount));
+      setUnseenReportsCount(0);
+    } else {
+      const unseen = Math.max(0, reportsCount - storedSeenReports);
+      setUnseenReportsCount(unseen);
+    }
+  }, [currentView, eventsCount, reportsCount]);
 
   return (
     <aside className="fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest z-30 flex flex-col justify-between py-space-md shadow-[0_1px_8px_rgba(0,0,0,0.02)] border-r border-surface-container">
@@ -280,6 +294,35 @@ export function SidebarNav({
               </span>
             )}
           </button>
+
+          {/* 7. Campus Reports (Authorities & Club Leaders only) */}
+          {canAccessReports && (
+            <button
+              type="button"
+              onClick={() => onSelectView('reports')}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                currentView === 'reports'
+                  ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                  : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                <ShieldAlert className="w-5 h-5 shrink-0" />
+                <span className="font-sans text-sm truncate font-medium">Campus Reports</span>
+              </div>
+              {unseenReportsCount > 0 && (
+                <span
+                  className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                    currentView === 'reports'
+                      ? 'bg-white text-primary'
+                      : 'bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
+                  }`}
+                >
+                  {unseenReportsCount} New
+                </span>
+              )}
+            </button>
+          )}
         </nav>
 
         {/* Developer Portal Section */}

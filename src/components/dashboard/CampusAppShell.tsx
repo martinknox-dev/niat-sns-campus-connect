@@ -10,14 +10,16 @@ import type { StudentProfile, DashboardView } from '@/types';
 interface CampusAppShellProps {
   initialView?: DashboardView;
   requireDeveloper?: boolean;
+  requireReportsAccess?: boolean;
 }
 
 export function CampusAppShell({
   initialView = 'feed',
   requireDeveloper = false,
+  requireReportsAccess = false,
 }: CampusAppShellProps) {
   const router = useRouter();
-  const { user, authUser, isLoading, isDeveloper } = useAuth();
+  const { user, authUser, isLoading, isDeveloper, canAccessReports } = useAuth();
 
   useEffect(() => {
     if (isLoading) return;
@@ -29,8 +31,14 @@ export function CampusAppShell({
 
     if (requireDeveloper && !isDeveloper) {
       router.replace('/?error=unauthorized&msg=Access+denied.+Developer+privileges+required.');
+      return;
     }
-  }, [isLoading, authUser, user, requireDeveloper, isDeveloper, router]);
+
+    if (requireReportsAccess && !canAccessReports) {
+      router.replace('/?error=unauthorized&msg=Access+denied.+Reports+management+is+restricted+to+campus+authorities.');
+      return;
+    }
+  }, [isLoading, authUser, user, requireDeveloper, requireReportsAccess, isDeveloper, canAccessReports, router]);
 
   // Only show credential verification skeleton if neither authUser nor user profile is known yet
   if (isLoading && !authUser && !user) {
@@ -42,6 +50,10 @@ export function CampusAppShell({
   }
 
   if (requireDeveloper && !isDeveloper) {
+    return null;
+  }
+
+  if (requireReportsAccess && !canAccessReports) {
     return null;
   }
 

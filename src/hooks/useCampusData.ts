@@ -11,6 +11,7 @@ import type {
   NoticeActionLinks,
   NoticeKitStatus,
   EventPass,
+  CampusReport,
 } from '@/types'
 import {
   formatRelativeTime,
@@ -41,6 +42,7 @@ let memoryCache: {
   forms: ComplianceForm[]
   history: SubmittedFormRecord[]
   events: EventPass[]
+  reports: CampusReport[]
 } | null = null
 
 function formatEventDateTime(startIso: string, endIso?: string | null): string {
@@ -81,6 +83,7 @@ export function useCampusData(student: StudentProfile) {
   const [forms, setForms] = useState<ComplianceForm[]>(() => memoryCache?.forms || [])
   const [history, setHistory] = useState<SubmittedFormRecord[]>(() => memoryCache?.history || [])
   const [events, setEvents] = useState<EventPass[]>(() => memoryCache?.events || [])
+  const [reports, setReports] = useState<CampusReport[]>(() => memoryCache?.reports || [])
   const [isLoading, setIsLoading] = useState<boolean>(() => !memoryCache)
   const [error, setError] = useState<string | null>(null)
 
@@ -291,12 +294,49 @@ export function useCampusData(student: StudentProfile) {
         setEvents(mappedEvents)
       }
 
+      // 4. Fetch campus reports from Supabase (visible based on RLS policy)
+      const { data: reportsData, error: reportsErr } = await supabase
+        .from('campus_reports')
+        .select('*')
+        .order('created_at', { ascending: false })
+
+      if (reportsErr) {
+        console.error('Error fetching campus reports:', reportsErr)
+      }
+
+      let mappedReports: CampusReport[] = []
+      if (reportsData) {
+        mappedReports = reportsData.map((row: any) => ({
+          id: row.id,
+          reporterId: row.reporter_id,
+          reporterName: row.reporter_name,
+          reporterEmail: row.reporter_email,
+          reporterRollNo: row.reporter_roll_no,
+          reporterSection: row.reporter_section,
+          targetType: row.target_type,
+          targetId: row.target_id,
+          targetTitle: row.target_title,
+          targetIssuer: row.target_issuer,
+          reason: row.reason,
+          description: row.description,
+          status: row.status as any,
+          priority: (row.priority as any) || 'medium',
+          resolutionNotes: row.resolution_notes,
+          resolvedBy: row.resolved_by,
+          resolvedAt: row.resolved_at,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }))
+        setReports(mappedReports)
+      }
+
       // Update in-memory cache for instant subsequent page renders
       memoryCache = {
         notices: mappedNotices,
         forms: mappedForms,
         history: mappedHistory,
         events: mappedEvents,
+        reports: mappedReports,
       }
     } catch (err: any) {
       console.error('Campus data fetch error:', err)
@@ -330,6 +370,11 @@ export function useCampusData(student: StudentProfile) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_events' },
+        () => fetchAllData()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_reports' },
         () => fetchAllData()
       )
       .subscribe()
@@ -564,11 +609,174 @@ export function useCampusData(student: StudentProfile) {
     }
   }
 
+  // Submit a student report (Supabase insert + optimistic update)
+  const submitReport = async (report: {
+    targetType: string
+    targetId: string
+    targetTitle: string
+    targetIssuer?: string
+    reason: string
+    description: string
+    priority?: 'low' | 'medium' | 'high'
+  }): Promise<CampusReport | null> => {
+    try {
+      const insertPayload = {
+        reporter_id: student.id || null,
+        reporter_name: student.fullName || 'Campus Student',
+        reporter_email: student.email || null,
+        reporter_roll_no: student.rollNo || null,
+        reporter_section: student.section || null,
+        target_type: report.targetType,
+        target_id: report.targetId,
+        target_title: report.targetTitle,
+        target_issuer: report.targetIssuer || null,
+        reason: report.reason,
+        description: report.description,
+        status: 'pending',
+        priority: report.priority || 'medium',
+      }
+
+      const { data, error: insertErr } = await supabase
+        .from('campus_reports')
+        .insert(insertPayload)
+        .select()
+        .single()
+
+      if (insertErr || !data) {
+        console.error('Failed to submit report in Supabase:', insertErr)
+        return null
+      }
+
+      const created: CampusReport = {
+        id: data.id,
+        reporterId: data.reporter_id,
+        reporterName: data.reporter_name,
+        reporterEmail: data.reporter_email,
+        reporterRollNo: data.reporter_roll_no,
+        reporterSection: data.reporter_section,
+        targetType: data.target_type,
+        targetId: data.target_id,
+        targetTitle: data.target_title,
+        targetIssuer: data.target_issuer,
+        reason: data.reason,
+        description: data.description,
+        status: data.status as any,
+        priority: (data.priority as any) || 'medium',
+        resolutionNotes: data.resolution_notes,
+        resolvedBy: data.resolved_by,
+        resolvedAt: data.resolved_at,
+        createdAt: data.created_at,
+        updatedAt: data.updated_at,
+      }
+
+      setReports((prev) => {
+        const next = [created, ...prev]
+        if (memoryCache) memoryCache.reports = next
+        return next
+      })
+
+      return created
+    } catch (err) {
+      console.error('Error submitting report:', err)
+      return null
+    }
+  }
+
+  // Update report status (investigating, resolved, dismissed)
+  const updateReportStatus = async (
+    reportId: string,
+    status: 'pending' | 'investigating' | 'resolved' | 'dismissed',
+    notes?: string
+  ): Promise<boolean> => {
+    const now = new Date().toISOString()
+    setReports((prev) => {
+      const next = prev.map((r) =>
+        r.id === reportId
+          ? {
+              ...r,
+              status,
+              resolutionNotes: notes !== undefined ? notes : r.resolutionNotes,
+              resolvedBy: status === 'resolved' || status === 'dismissed' ? student.fullName : r.resolvedBy,
+              resolvedAt: status === 'resolved' || status === 'dismissed' ? now : r.resolvedAt,
+              updatedAt: now,
+            }
+          : r
+      )
+      if (memoryCache) memoryCache.reports = next
+      return next
+    })
+
+    try {
+      if (isValidUuid(reportId)) {
+        const updatePayload: any = {
+          status,
+          updated_at: now,
+        }
+        if (notes !== undefined) {
+          updatePayload.resolution_notes = notes
+        }
+        if (status === 'resolved' || status === 'dismissed') {
+          updatePayload.resolved_by = isValidUuid(student.id) ? student.id : null
+          updatePayload.resolved_at = now
+        } else if (status === 'pending' || status === 'investigating') {
+          updatePayload.resolved_by = null
+          updatePayload.resolved_at = null
+        }
+
+        const { error: updErr } = await supabase
+          .from('campus_reports')
+          .update(updatePayload)
+          .eq('id', reportId)
+
+        if (updErr) {
+          console.error('Failed to update report status in Supabase:', updErr)
+          fetchAllData()
+          return false
+        }
+      }
+      return true
+    } catch (err) {
+      console.error('Error updating report status:', err)
+      fetchAllData()
+      return false
+    }
+  }
+
+  // Delete a report
+  const deleteReport = async (reportId: string): Promise<boolean> => {
+    setReports((prev) => {
+      const next = prev.filter((r) => r.id !== reportId)
+      if (memoryCache) memoryCache.reports = next
+      return next
+    })
+
+    try {
+      if (isValidUuid(reportId)) {
+        const { error: delErr } = await supabase
+          .from('campus_reports')
+          .delete()
+          .eq('id', reportId)
+
+        if (delErr) {
+          console.error('Failed to delete report in Supabase:', delErr)
+          fetchAllData()
+          return false
+        }
+      }
+      return true
+    } catch (err) {
+      console.error('Error deleting report:', err)
+      fetchAllData()
+      return false
+    }
+  }
+
   return {
     notices,
     forms,
     history,
     events,
+    reports,
     isLoading,
     error,
     completeForm,
@@ -576,6 +784,9 @@ export function useCampusData(student: StudentProfile) {
     addEvent,
     editEvent,
     deleteEvent,
+    submitReport,
+    updateReportStatus,
+    deleteReport,
     refresh: fetchAllData,
   }
 }

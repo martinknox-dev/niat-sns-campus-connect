@@ -18,6 +18,8 @@ export interface AuthContextType {
   isPresident: boolean
   isVicePresident: boolean
   isGeneralPresident: boolean
+  isStudent: boolean
+  canAccessReports: boolean
   canManageClub: (clubId: string) => boolean
   isLoading: boolean
   signOut: () => Promise<void>
@@ -230,6 +232,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user, memberships]
   )
 
+  const canAccessReports = useMemo(() => {
+    if (!user) return false
+    if (user.system_role === 'developer' || user.system_role === 'faculty') return true
+    if (user.system_role === 'president' || user.system_role === 'vice_president') return true
+    if (memberships.some((m) => m.role === 'president' || m.role === 'vice_president' || m.role === 'core_lead')) return true
+    return false
+  }, [user, memberships])
+
+  const isStudent = useMemo(() => {
+    if (!user) return true
+    return user.system_role === 'student' && !canAccessReports
+  }, [user, canAccessReports])
+
   const value = useMemo(
     () => ({
       user,
@@ -240,6 +255,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isPresident,
       isVicePresident,
       isGeneralPresident,
+      isStudent,
+      canAccessReports,
       canManageClub,
       isLoading,
       signOut,
@@ -254,6 +271,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isPresident,
       isVicePresident,
       isGeneralPresident,
+      isStudent,
+      canAccessReports,
       canManageClub,
       isLoading,
       signOut,

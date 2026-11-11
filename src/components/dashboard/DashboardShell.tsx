@@ -22,6 +22,7 @@ import { TeamFinderView } from '../views/TeamFinderView';
 import { AccountManagementView } from '../dev/AccountManagementView';
 import { ClubManagementView } from '../dev/ClubManagementView';
 import { SystemLogsView } from '../dev/SystemLogsView';
+import { ReportsManagementView } from '../views/ReportsManagementView';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
 import { useCampusData } from '@/hooks/useCampusData';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
@@ -34,6 +35,7 @@ export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   clubs: '/clubs',
   vault: '/vault',
   teams: '/teams',
+  reports: '/reports',
   'dev-accounts': '/dev/accounts',
   'dev-clubs': '/dev/clubs',
   'dev-logs': '/dev/logs',
@@ -140,11 +142,14 @@ export function DashboardShell({
     forms,
     history,
     events,
+    reports,
     completeForm,
     undoCompleteForm,
     addEvent,
     editEvent,
     deleteEvent,
+    updateReportStatus,
+    deleteReport,
     isLoading,
   } = useCampusData(student);
 
@@ -177,6 +182,7 @@ export function DashboardShell({
         onSelectView={handleSelectView}
         pendingFormsCount={pendingFormsCount}
         eventsCount={decoratedEvents.length}
+        reportsCount={reports.length}
       />
 
       {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 and header h-16) */}
@@ -230,6 +236,16 @@ export function DashboardShell({
           {currentView === 'vault' && <ShowcaseVaultView />}
 
           {currentView === 'teams' && <TeamFinderView />}
+
+          {currentView === 'reports' && (
+            <ReportsManagementView
+              student={student}
+              reports={reports}
+              onUpdateStatus={updateReportStatus}
+              onDeleteReport={deleteReport}
+              isLoading={isLoading}
+            />
+          )}
 
           {currentView === 'dev-accounts' && (
             <div className="max-w-7xl mx-auto px-6 py-8">

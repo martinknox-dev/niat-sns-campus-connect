@@ -48,6 +48,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
+import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 
@@ -123,10 +124,11 @@ export function CircularItem({
     }
   };
 
+  const [isReportOpen, setIsReportOpen] = useState(false);
+
   const handleReport = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setReportSuccess(true);
-    setTimeout(() => setReportSuccess(false), 3000);
+    setIsReportOpen(true);
   };
 
   const handleTogglePin = async (e: React.MouseEvent) => {
@@ -362,7 +364,10 @@ export function CircularItem({
   }
 
   return (
-    <article className="bg-surface-container-lowest rounded-2xl shadow-sm border border-surface-container overflow-hidden transition-all duration-200 hover:shadow-md">
+    <article
+      id={`notice-${notice.id}`}
+      className="bg-surface-container-lowest rounded-2xl shadow-sm border border-surface-container overflow-hidden transition-all duration-200 hover:shadow-md"
+    >
       {/* Top review status message banner */}
       {reviewMessage && (
         <div className="bg-emerald-50 dark:bg-emerald-950/60 border-b border-emerald-200 dark:border-emerald-800 px-4 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2 animate-in fade-in">
@@ -856,6 +861,20 @@ export function CircularItem({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Report Modal */}
+      <ReportIssueDialog
+        open={isReportOpen}
+        onOpenChange={setIsReportOpen}
+        targetType="notice"
+        targetId={notice.id}
+        targetTitle={notice.title}
+        targetIssuer={notice.issuerClub}
+        onSubmitSuccess={() => {
+          setReportSuccess(true);
+          setTimeout(() => setReportSuccess(false), 4000);
+        }}
+      />
     </article>
   );
 }

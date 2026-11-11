@@ -155,6 +155,37 @@ export function FeedContainer({
     setEmptyIndex(Math.floor(Math.random() * CASUAL_EMPTY_MESSAGES.length));
   }, [visibleNotices.length, activeTab]);
 
+  // Highlight referenced notice on hash change (e.g. #notice-{id}) with scroll + double blink
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const triggerHighlight = () => {
+      const hash = window.location.hash;
+      if (hash && hash.startsWith('#notice-')) {
+        if (activeTab !== 'all') {
+          setActiveTab('all');
+        }
+        if (searchQuery) {
+          setSearchQuery('');
+        }
+        setTimeout(() => {
+          const el = document.getElementById(hash.slice(1));
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('animate-double-blink');
+            setTimeout(() => {
+              el.classList.remove('animate-double-blink');
+            }, 1800);
+          }
+        }, 250);
+      }
+    };
+
+    triggerHighlight();
+    window.addEventListener('hashchange', triggerHighlight);
+    return () => window.removeEventListener('hashchange', triggerHighlight);
+  }, [visibleNotices.length, activeTab, searchQuery]);
+
   const handleOpenPass = (pass: EventPass) => {
     setSelectedPass(pass);
     setIsModalOpen(true);

@@ -44,6 +44,7 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
+import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import type { EventPass, StudentProfile } from '@/types';
 
 interface EventsPageViewProps {
@@ -153,20 +154,30 @@ export function EventsPageView({
   // Hash highlight double blink effect on mount/hash changes
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const hash = window.location.hash;
-    if (hash && hash.startsWith('#event-')) {
-      const el = document.getElementById(hash.slice(1));
-      if (el) {
+
+    const triggerHighlight = () => {
+      const hash = window.location.hash;
+      if (hash && hash.startsWith('#event-')) {
+        if (searchTerm) {
+          setSearchTerm('');
+        }
         setTimeout(() => {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.classList.add('animate-double-blink');
-          setTimeout(() => {
-            el.classList.remove('animate-double-blink');
-          }, 1800);
-        }, 200);
+          const el = document.getElementById(hash.slice(1));
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('animate-double-blink');
+            setTimeout(() => {
+              el.classList.remove('animate-double-blink');
+            }, 1800);
+          }
+        }, 250);
       }
-    }
-  }, [events.length]);
+    };
+
+    triggerHighlight();
+    window.addEventListener('hashchange', triggerHighlight);
+    return () => window.removeEventListener('hashchange', triggerHighlight);
+  }, [events.length, searchTerm]);
 
   const showToast = (message: string) => {
     const id = `toast-${Date.now()}`;
@@ -421,18 +432,10 @@ export function EventsPageView({
     showToast(current?.saved ? `Removed "${title}" from saved passes.` : `Saved "${title}" to your passes.`);
   };
 
-  const handleReport = async (eventId: string, title: string) => {
-    try {
-      await logClientAction(supabase, {
-        actionType: 'event.report',
-        category: 'club',
-        description: `Student reported event: "${title}"`,
-        metadata: { event_id: eventId, title },
-      });
-    } catch {
-      // ignore
-    }
-    showToast(`Report submitted for "${title}". Authorities will review.`);
+  const [reportingEvent, setReportingEvent] = useState<EventPass | null>(null);
+
+  const handleReport = (event: EventPass) => {
+    setReportingEvent(event);
   };
 
   const filteredEvents = events.filter((event) => {
@@ -638,7 +641,7 @@ export function EventsPageView({
                           <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
-                              onClick={() => handleReport(event.id, event.title)}
+                              onClick={() => handleReport(event)}
                               className="text-xs text-amber-700 cursor-pointer gap-2"
                             >
                               <Flag className="w-3.5 h-3.5 text-amber-600" />
@@ -1091,6 +1094,23 @@ export function EventsPageView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Student Report Modal */}
+      {reportingEvent && (
+        <ReportIssueDialog
+          open={Boolean(reportingEvent)}
+          onOpenChange={(open) => {
+            if (!open) setReportingEvent(null);
+          }}
+          targetType="event"
+          targetId={reportingEvent.id}
+          targetTitle={reportingEvent.title}
+          targetIssuer={reportingEvent.club}
+          onSubmitSuccess={(msg) => {
+            showToast(msg);
+          }}
+        />
+      )}
     </div>
   );
 }
