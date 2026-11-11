@@ -19,6 +19,7 @@ import {
   Trash2,
   Loader2,
   AlertCircle,
+  Plus,
 } from 'lucide-react';
 import {
   Dialog,
@@ -60,6 +61,33 @@ interface FormsComplianceViewProps {
   onUndoComplete: (formId: string) => void;
 }
 
+function formatPickerToDeadline(pickerVal: string): string {
+  if (!pickerVal) return '';
+  const d = new Date(pickerVal);
+  if (isNaN(d.getTime())) return pickerVal;
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const month = monthNames[d.getMonth()];
+  const day = d.getDate();
+  const year = d.getFullYear();
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  const hoursStr = String(hours).padStart(2, '0');
+  return `${month} ${day}, ${year} • ${hoursStr}:${minutes} ${ampm}`;
+}
+
+function parseDeadlineToPicker(deadlineText: string): string {
+  if (!deadlineText) return '';
+  const parsed = Date.parse(deadlineText.replace('•', ''));
+  if (!isNaN(parsed)) {
+    const d = new Date(parsed);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  return '';
+}
+
 export function FormsComplianceView({
   student,
   forms,
@@ -99,15 +127,46 @@ export function FormsComplianceView({
   const [actionLoading, setActionLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
+  // Create form modal & fields
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createTitle, setCreateTitle] = useState('');
+  const [createIssuer, setCreateIssuer] = useState('');
+  const [createDeadline, setCreateDeadline] = useState('');
+  const [createDeadlinePicker, setCreateDeadlinePicker] = useState('');
+  const [createDescription, setCreateDescription] = useState('');
+  const [createCategory, setCreateCategory] = useState<string>('Academic & LMS');
+  const [createTargetSection, setCreateTargetSection] = useState<'ALL' | 'A' | 'B'>('ALL');
+  const [createPrefillUrl, setCreatePrefillUrl] = useState('');
+  const [createFormType, setCreateFormType] = useState<'google-form' | 'spreadsheet'>('google-form');
+
   // Edit form fields
   const [editTitle, setEditTitle] = useState('');
   const [editIssuer, setEditIssuer] = useState('');
   const [editDeadline, setEditDeadline] = useState('');
+  const [editDeadlinePicker, setEditDeadlinePicker] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editCategory, setEditCategory] = useState<string>('Academic & LMS');
   const [editTargetSection, setEditTargetSection] = useState<'ALL' | 'A' | 'B'>('ALL');
   const [editPrefillUrl, setEditPrefillUrl] = useState('');
   const [editFormType, setEditFormType] = useState<'google-form' | 'spreadsheet'>('google-form');
+
+  // Highlight referenced card on hash change (e.g. #form-{id}) with double blink
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash;
+    if (hash && hash.startsWith('#form-')) {
+      const el = document.getElementById(hash.slice(1));
+      if (el) {
+        setTimeout(() => {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('animate-double-blink');
+          setTimeout(() => {
+            el.classList.remove('animate-double-blink');
+          }, 1800);
+        }, 200);
+      }
+    }
+  }, [localForms.length]);
 
   // Active pending forms filtered by student section internally
   const visibleActiveForms = localForms.filter(
@@ -222,11 +281,93 @@ export function FormsComplianceView({
     showNotificationToast(`Report submitted for "${formTitle}". Campus admins will review.`);
   };
 
+  const handleOpenCreate = () => {
+    setCreateTitle('');
+    setCreateIssuer(user?.full_name || 'Academic Administration');
+    const defaultDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const defaultPicker = `${defaultDate.getFullYear()}-${pad(defaultDate.getMonth() + 1)}-${pad(defaultDate.getDate())}T18:00`;
+    setCreateDeadlinePicker(defaultPicker);
+    setCreateDeadline(formatPickerToDeadline(defaultPicker));
+    setCreateDescription('');
+    setCreateCategory('Academic & LMS');
+    setCreateTargetSection('ALL');
+    setCreatePrefillUrl('https://docs.google.com/forms');
+    setCreateFormType('google-form');
+    setModalError(null);
+    setIsCreateOpen(true);
+  };
+
+  const handleSaveCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!createTitle.trim() || !createIssuer.trim()) {
+      setModalError('Title and Issuer are required.');
+      return;
+    }
+
+    setActionLoading(true);
+    setModalError(null);
+
+    try {
+      const deadlineString = createDeadline || formatPickerToDeadline(createDeadlinePicker) || 'No Deadline Set';
+      const { data, error } = await supabase
+        .from('compliance_forms')
+        .insert({
+          title: createTitle.trim(),
+          issuer_name: createIssuer.trim(),
+          description: createDescription.trim(),
+          category: createCategory,
+          target_section: createTargetSection,
+          prefill_url: createPrefillUrl.trim() || 'https://docs.google.com/forms',
+          form_type: createFormType,
+          deadline: deadlineString,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        setModalError(error.message);
+        setActionLoading(false);
+        return;
+      }
+
+      const newForm: ComplianceForm = {
+        id: data.id,
+        title: data.title,
+        issuer: data.issuer_name,
+        description: data.description || '',
+        category: data.category as any,
+        targetSection: data.target_section,
+        deadline: data.deadline,
+        formType: (data.form_type as any) || 'google-form',
+        prefillBaseUrl: data.prefill_url,
+        status: 'pending',
+      };
+
+      setLocalForms((prev) => [newForm, ...prev]);
+
+      await logClientAction(supabase, {
+        actionType: 'form.create',
+        category: 'compliance',
+        description: `Created compliance form: "${data.title}"`,
+        metadata: { form_id: data.id, title: data.title },
+      });
+
+      setIsCreateOpen(false);
+      showNotificationToast(`Compliance form "${data.title}" published successfully.`);
+    } catch (err: any) {
+      setModalError(err.message || 'Failed to create compliance form.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleOpenEdit = (form: ComplianceForm) => {
     setEditingForm(form);
     setEditTitle(form.title);
     setEditIssuer(form.issuer);
     setEditDeadline(form.deadline || '');
+    setEditDeadlinePicker(parseDeadlineToPicker(form.deadline || ''));
     setEditDescription(form.description || '');
     setEditCategory(form.category || 'Academic & LMS');
     setEditTargetSection((form.targetSection as any) || 'ALL');
@@ -249,6 +390,7 @@ export function FormsComplianceView({
     setModalError(null);
 
     try {
+      const finalDeadline = editDeadline || formatPickerToDeadline(editDeadlinePicker) || 'No Deadline Set';
       if (isValidUuid(editingForm.id)) {
         const { error } = await supabase
           .from('compliance_forms')
@@ -260,6 +402,7 @@ export function FormsComplianceView({
             target_section: editTargetSection,
             prefill_url: editPrefillUrl.trim(),
             form_type: editFormType,
+            deadline: finalDeadline,
           })
           .eq('id', editingForm.id);
 
@@ -289,6 +432,7 @@ export function FormsComplianceView({
                 targetSection: editTargetSection,
                 prefillBaseUrl: editPrefillUrl.trim(),
                 formType: editFormType,
+                deadline: finalDeadline,
               }
             : f
         )
@@ -403,14 +547,27 @@ export function FormsComplianceView({
 
   return (
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-space-lg">
-      {/* 1. Header & Title Banner */}
-      <div className="space-y-1">
-        <h1 className="font-sans text-headline-xl font-semibold text-primary tracking-tight">
-          Forms &amp; Compliance Hub
-        </h1>
-        <p className="font-sans text-body-md text-on-surface-variant">
-          Track mandatory submissions, prefill faculty surveys, and manage club registrations.
-        </p>
+      {/* 1. Header & Title Banner with Create Form Button for Authorities */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-sans text-headline-xl font-semibold text-primary tracking-tight">
+            Forms &amp; Compliance Hub
+          </h1>
+          <p className="font-sans text-body-md text-on-surface-variant">
+            Track mandatory submissions, prefill faculty surveys, and manage club registrations.
+          </p>
+        </div>
+
+        {!isStudent && (
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="px-4 py-2.5 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Form</span>
+          </button>
+        )}
       </div>
 
       {/* 2. Floating Stacked Toast Notifications with Progress Indicator Fading to Left */}
@@ -592,6 +749,7 @@ export function FormsComplianceView({
                 return (
                   <div
                     key={form.id}
+                    id={`form-${form.id}`}
                     className={`bg-surface-container-lowest rounded-2xl shadow-sm p-6 border transition-all duration-300 flex flex-col justify-between space-y-4 ${
                       isDone
                         ? 'border-emerald-300/80 bg-emerald-50/20 shadow-xs'
@@ -1015,6 +1173,176 @@ export function FormsComplianceView({
         </Dialog>
       )}
 
+      {/* CREATE COMPLIANCE FORM DIALOG (Authorities Only) */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
+              <Plus className="w-5 h-5 text-primary" />
+              <span>Publish Compliance Form</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Create a new campus undertaking, survey, or compliance form for student cohorts.
+            </DialogDescription>
+          </DialogHeader>
+
+          {modalError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{modalError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveCreate} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Form Title <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+                placeholder="e.g. Sports & Gymnasium Access Undertaking"
+                className="rounded-xl border-outline-variant text-xs"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Issuer Name <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  value={createIssuer}
+                  onChange={(e) => setCreateIssuer(e.target.value)}
+                  placeholder="e.g. Physical Education Director"
+                  className="rounded-xl border-outline-variant text-xs"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
+                <Select
+                  value={createTargetSection}
+                  onValueChange={(val: any) => setCreateTargetSection(val)}
+                >
+                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                    <SelectValue placeholder="Select section" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="ALL">All Sections (Campus Wide)</SelectItem>
+                    <SelectItem value="A">Section A Only</SelectItem>
+                    <SelectItem value="B">Section B Only</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">Category</Label>
+                <Select
+                  value={createCategory}
+                  onValueChange={(val) => setCreateCategory(val)}
+                >
+                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
+                    <SelectItem value="Placement & Training">Placement & Training</SelectItem>
+                    <SelectItem value="Hostel & Campus Life">Hostel & Campus Life</SelectItem>
+                    <SelectItem value="Sports & Recreation">Sports & Recreation</SelectItem>
+                    <SelectItem value="Administrative">Administrative</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">Form Type</Label>
+                <Select
+                  value={createFormType}
+                  onValueChange={(val: any) => setCreateFormType(val)}
+                >
+                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="google-form">Google Form</SelectItem>
+                    <SelectItem value="spreadsheet">Shared Spreadsheet</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
+              <Input
+                value={createPrefillUrl}
+                onChange={(e) => setCreatePrefillUrl(e.target.value)}
+                placeholder="https://docs.google.com/forms/..."
+                className="rounded-xl border-outline-variant text-xs font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
+                <span>Deadline Date &amp; Time</span>
+                <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                type="datetime-local"
+                value={createDeadlinePicker}
+                onChange={(e) => {
+                  setCreateDeadlinePicker(e.target.value);
+                  setCreateDeadline(formatPickerToDeadline(e.target.value));
+                }}
+                className="rounded-xl border-outline-variant text-xs"
+                required
+              />
+              {createDeadline && (
+                <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
+                  <Clock className="w-3 h-3 text-secondary" />
+                  <span>Formatted: {createDeadline}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Description (Optional)</Label>
+              <Textarea
+                value={createDescription}
+                onChange={(e) => setCreateDescription(e.target.value)}
+                placeholder="Brief summary or guidelines for students..."
+                className="rounded-xl border-outline-variant text-xs"
+                rows={3}
+              />
+            </div>
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCreateOpen(false)}
+                className="rounded-xl"
+                disabled={actionLoading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={actionLoading}
+                className="rounded-xl bg-primary hover:bg-primary/90 text-on-primary flex items-center gap-1.5"
+              >
+                {actionLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Publish Form</span>
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* EDIT COMPLIANCE FORM DIALOG */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
@@ -1129,13 +1457,26 @@ export function FormsComplianceView({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Deadline Notice</Label>
+              <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
+                <span>Deadline Date &amp; Time</span>
+                <span className="text-rose-500">*</span>
+              </Label>
               <Input
-                value={editDeadline}
-                onChange={(e) => setEditDeadline(e.target.value)}
-                placeholder="e.g. Aug 15, 2026 • 06:27 PM"
+                type="datetime-local"
+                value={editDeadlinePicker}
+                onChange={(e) => {
+                  setEditDeadlinePicker(e.target.value);
+                  setEditDeadline(formatPickerToDeadline(e.target.value));
+                }}
                 className="rounded-xl border-outline-variant text-xs"
+                required
               />
+              {editDeadline && (
+                <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
+                  <Clock className="w-3 h-3 text-secondary" />
+                  <span>Formatted: {editDeadline}</span>
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
