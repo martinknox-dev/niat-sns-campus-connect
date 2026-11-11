@@ -20,6 +20,7 @@ import {
   Loader2,
   AlertCircle,
   Plus,
+  Pin,
 } from 'lucide-react';
 import {
   Dialog,
@@ -539,11 +540,46 @@ export function FormsComplianceView({
     removeToast(toastId);
   };
 
-  // Filter forms based on active tab
-  const filteredForms = visibleActiveForms.filter((form) => {
-    if (activeTab === 'active') return true;
-    return form.category === activeTab;
+  // Pinned forms state backed by localStorage
+  const [pinnedFormIds, setPinnedFormIds] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      const stored = localStorage.getItem('campus_pinned_forms');
+      return stored ? new Set(JSON.parse(stored)) : new Set();
+    } catch {
+      return new Set();
+    }
   });
+
+  const handleTogglePinForm = (formId: string) => {
+    setPinnedFormIds((prev) => {
+      const next = new Set(prev);
+      const isPinned = next.has(formId);
+      if (isPinned) {
+        next.delete(formId);
+        showNotificationToast('Form unpinned from top.');
+      } else {
+        next.add(formId);
+        showNotificationToast('Form pinned to top.');
+      }
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('campus_pinned_forms', JSON.stringify(Array.from(next)));
+      }
+      return next;
+    });
+  };
+
+  // Filter forms based on active tab and sort pinned forms to top
+  const filteredForms = visibleActiveForms
+    .filter((form) => {
+      if (activeTab === 'active') return true;
+      return form.category === activeTab;
+    })
+    .sort((a, b) => {
+      const aPinned = pinnedFormIds.has(a.id) ? 1 : 0;
+      const bPinned = pinnedFormIds.has(b.id) ? 1 : 0;
+      return bPinned - aPinned;
+    });
 
   return (
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-space-lg">
@@ -575,19 +611,19 @@ export function FormsComplianceView({
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="pointer-events-auto bg-surface-container-lowest text-on-surface border border-emerald-300 shadow-xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in"
+            className="pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0 flex-1">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="font-sans text-xs font-medium text-emerald-950 truncate">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
                   {toast.message}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => handleToastUndo(toast.formId, toast.id)}
-                className="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-full font-sans text-xs font-semibold flex items-center gap-1 transition-all shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
+                className="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 rounded-full font-sans text-xs font-semibold flex items-center gap-1 transition-all shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Undo</span>
@@ -778,19 +814,68 @@ export function FormsComplianceView({
                           </span>
                         </div>
 
-                        {form.urgencyText && !isDone && (
-                          <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>{form.urgencyText}</span>
-                          </span>
-                        )}
+                        {/* Right side: Urgency / Done badge + Pin + Actions (No pills, icons only) */}
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          {form.urgencyText && !isDone && (
+                            <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>{form.urgencyText}</span>
+                            </span>
+                          )}
 
-                        {isDone && (
-                          <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap">
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Completed</span>
-                          </span>
-                        )}
+                          {isDone && (
+                            <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap">
+                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              <span>Completed</span>
+                            </span>
+                          )}
+
+                          {/* Pin Toggle Button */}
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePinForm(form.id)}
+                            title={pinnedFormIds.has(form.id) ? 'Unpin form from top' : 'Pin form to top'}
+                            className={`p-1.5 rounded-lg transition-colors ${
+                              pinnedFormIds.has(form.id)
+                                ? 'text-primary bg-primary/10 hover:bg-primary/20'
+                                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                            }`}
+                          >
+                            <Pin className={`w-3.5 h-3.5 ${pinnedFormIds.has(form.id) ? 'fill-primary rotate-45' : ''}`} />
+                          </button>
+
+                          {/* Student: Report Icon Button */}
+                          {isStudent ? (
+                            <button
+                              type="button"
+                              onClick={() => handleReportForm(form.id, form.title)}
+                              title="Report this form"
+                              className="p-1.5 rounded-lg text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                            >
+                              <Flag className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            /* Authorities: Edit & Delete Icon Buttons */
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(form)}
+                                title="Edit form details"
+                                className="p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenDelete(form)}
+                                title="Delete this form"
+                                className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
 
                       {/* Title & Issuer */}
@@ -854,64 +939,27 @@ export function FormsComplianceView({
                         )}
                       </div>
 
-                      {/* Action buttons: [report], [delete], [edit], [mark as completed] */}
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {isStudent ? (
-                          <button
-                            type="button"
-                            onClick={() => handleReportForm(form.id, form.title)}
-                            title="Report this form to campus administration"
-                            className="px-3 py-1.5 rounded-full border border-amber-300/80 bg-amber-50 hover:bg-amber-100 text-amber-800 font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 shadow-2xs"
-                          >
-                            <Flag className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Report</span>
-                          </button>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDelete(form)}
-                              title="Delete this form"
-                              className="px-3 py-1.5 rounded-full border border-rose-300/80 bg-rose-50 hover:bg-rose-100 text-rose-800 font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 shadow-2xs"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                              <span>Delete</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(form)}
-                              title="Edit form details"
-                              className="px-3 py-1.5 rounded-full border border-blue-300/80 bg-blue-50 hover:bg-blue-100 text-blue-800 font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 shadow-2xs"
-                            >
-                              <Edit3 className="w-3.5 h-3.5 text-blue-600" />
-                              <span>Edit</span>
-                            </button>
-                          </>
-                        )}
-
-                        {/* Circular To-Do Tick Button */}
-                        <div className="flex items-center gap-2 pl-1 border-l border-surface-container">
-                          <span className="font-sans text-xs text-on-surface-variant hidden sm:inline select-none whitespace-nowrap">
-                            {isDone ? 'Done' : 'Mark Done'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleComplete(form.id, form.title)}
-                            title={isDone ? 'Completed (Click to unmark)' : 'Mark as completed'}
-                            className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-300 active:scale-90 shrink-0 ${
-                              isDone
-                                ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs scale-105'
-                                : 'border-outline-variant hover:border-emerald-500 hover:bg-emerald-50 text-transparent hover:text-emerald-400'
+                      {/* Right side: Circular To-Do Tick Button ONLY */}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-sans text-xs text-on-surface-variant hidden sm:inline select-none whitespace-nowrap">
+                          {isDone ? 'Done' : 'Mark Done'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleComplete(form.id, form.title)}
+                          title={isDone ? 'Completed (Click to unmark)' : 'Mark as completed'}
+                          className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all duration-300 active:scale-90 shrink-0 ${
+                            isDone
+                              ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs scale-105'
+                              : 'border-outline-variant hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-transparent hover:text-emerald-400'
+                          }`}
+                        >
+                          <Check
+                            className={`w-4 h-4 stroke-[2.5] transition-transform duration-200 ${
+                              isDone ? 'scale-100' : 'scale-75'
                             }`}
-                          >
-                            <Check
-                              className={`w-4 h-4 stroke-[2.5] transition-transform duration-200 ${
-                                isDone ? 'scale-100' : 'scale-75'
-                              }`}
-                            />
-                          </button>
-                        </div>
+                          />
+                        </button>
                       </div>
                     </div>
                   </div>
