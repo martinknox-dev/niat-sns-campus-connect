@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -54,19 +55,37 @@ interface EventsPageViewProps {
   onViewPass?: (pass: EventPass) => void;
 }
 
-function formatPickerToEventTime(pickerVal: string): string {
-  if (!pickerVal) return '';
-  const d = new Date(pickerVal);
-  if (isNaN(d.getTime())) return pickerVal;
+function formatEventRange(startVal: string, endVal?: string | null, hasEnd: boolean = true): string {
+  if (!startVal) return '';
+  const s = new Date(startVal);
+  if (isNaN(s.getTime())) return startVal;
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const month = monthNames[d.getMonth()];
-  const day = d.getDate();
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12 || 12;
-  const hoursStr = String(hours).padStart(2, '0');
-  return `${month} ${day}, ${hoursStr}:${minutes} ${ampm}`;
+  const month = monthNames[s.getMonth()];
+  const day = s.getDate();
+  let shours = s.getHours();
+  const sminutes = String(s.getMinutes()).padStart(2, '0');
+  const sampm = shours >= 12 ? 'PM' : 'AM';
+  shours = shours % 12 || 12;
+  const startStr = `${month} ${day}, ${String(shours).padStart(2, '0')}:${sminutes} ${sampm}`;
+
+  if (hasEnd && endVal) {
+    const e = new Date(endVal);
+    if (!isNaN(e.getTime())) {
+      let ehours = e.getHours();
+      const eminutes = String(e.getMinutes()).padStart(2, '0');
+      const eampm = ehours >= 12 ? 'PM' : 'AM';
+      ehours = ehours % 12 || 12;
+
+      if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth() && s.getDate() === e.getDate()) {
+        return `${startStr} – ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`;
+      } else {
+        const emonth = monthNames[e.getMonth()];
+        const eday = e.getDate();
+        return `${startStr} – ${emonth} ${eday}, ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`;
+      }
+    }
+  }
+  return startStr;
 }
 
 function parseEventTimeToPicker(timeText: string): string {
@@ -103,8 +122,9 @@ export function EventsPageView({
   const [createClub, setCreateClub] = useState('');
   const [createVenue, setCreateVenue] = useState('');
   const [createTimePicker, setCreateTimePicker] = useState('');
-  const [createTimeDisplay, setCreateTimeDisplay] = useState('');
-  const [createSlots, setCreateSlots] = useState('40 slots');
+  const [createEndTimePicker, setCreateEndTimePicker] = useState('');
+  const [createHasEndTime, setCreateHasEndTime] = useState(true);
+  const [createSlotsCapacity, setCreateSlotsCapacity] = useState('');
   const [createEntryType, setCreateEntryType] = useState('Digital Pass Required');
   const [createDescription, setCreateDescription] = useState('');
   const [modalLoading, setModalLoading] = useState(false);
@@ -117,8 +137,9 @@ export function EventsPageView({
   const [editClub, setEditClub] = useState('');
   const [editVenue, setEditVenue] = useState('');
   const [editTimePicker, setEditTimePicker] = useState('');
-  const [editTimeDisplay, setEditTimeDisplay] = useState('');
-  const [editSlots, setEditSlots] = useState('');
+  const [editEndTimePicker, setEditEndTimePicker] = useState('');
+  const [editHasEndTime, setEditHasEndTime] = useState(true);
+  const [editSlotsCapacity, setEditSlotsCapacity] = useState('');
   const [editEntryType, setEditEntryType] = useState('');
   const [editDescription, setEditDescription] = useState('');
 
@@ -160,8 +181,9 @@ export function EventsPageView({
     const pad = (n: number) => String(n).padStart(2, '0');
     const defaultPicker = `${defaultDate.getFullYear()}-${pad(defaultDate.getMonth() + 1)}-${pad(defaultDate.getDate())}T10:00`;
     setCreateTimePicker(defaultPicker);
-    setCreateTimeDisplay(formatPickerToEventTime(defaultPicker));
-    setCreateSlots('40 slots');
+    setCreateEndTimePicker(defaultPicker);
+    setCreateHasEndTime(true);
+    setCreateSlotsCapacity('');
     setCreateEntryType('Digital Pass Required');
     setCreateDescription('');
     setModalError(null);
@@ -170,30 +192,66 @@ export function EventsPageView({
 
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createTitle.trim() || !createClub.trim() || !createVenue.trim()) {
-      setModalError('Title, Club, and Venue are required.');
+    if (!createTitle.trim() || !createClub.trim() || !createVenue.trim() || !createTimePicker) {
+      setModalError('Title, Club, Venue, and Start Time are required.');
       return;
+    }
+
+    if (createHasEndTime) {
+      if (!createEndTimePicker) {
+        setModalError('End date and time is required when "Include End Time" is checked.');
+        return;
+      }
+      if (createTimePicker === createEndTimePicker) {
+        setModalError('End time cannot be the exact same as start time. Please select an end time after the start time.');
+        return;
+      }
+      if (new Date(createEndTimePicker).getTime() < new Date(createTimePicker).getTime()) {
+        setModalError('End time must be after the start time.');
+        return;
+      }
+    }
+
+    let capNum: number | null = null;
+    if (createSlotsCapacity.trim()) {
+      capNum = parseInt(createSlotsCapacity.trim(), 10);
+      if (isNaN(capNum) || capNum < 1) {
+        setModalError('Slots / Capacity must be a positive number.');
+        return;
+      }
     }
 
     setModalLoading(true);
     setModalError(null);
 
     try {
-      const timeString = createTimeDisplay || formatPickerToEventTime(createTimePicker) || 'Upcoming';
+      const timeString = formatEventRange(createTimePicker, createEndTimePicker, createHasEndTime);
+      const isWaitlist = capNum !== null && 0 >= capNum;
+      let slotsInfo = 'Open Entry';
+      if (capNum !== null) {
+        slotsInfo = isWaitlist ? 'Waitlist' : `0/${capNum} slots`;
+      }
+
       const newEvent: EventPass = {
         id: `event-${Date.now()}`,
         title: createTitle.trim(),
         club: createClub.trim(),
         venue: createVenue.trim(),
         time: timeString,
+        startTime: new Date(createTimePicker).toISOString(),
+        endTime: createHasEndTime && createEndTimePicker ? new Date(createEndTimePicker).toISOString() : null,
+        hasEndTime: createHasEndTime,
+        slotsCapacity: capNum,
+        registeredCount: 0,
+        isWaitlist,
+        slotsInfo,
+        entryType: createEntryType.trim() || 'Digital Pass Required',
+        actionLabel: 'View',
+        description: createDescription.trim(),
         attendeeName: student.fullName,
         attendeeRollNo: student.rollNo,
         attendeeSection: `Sec-${student.section}`,
         passCode: `SNSCT-PASS-${Math.floor(100 + Math.random() * 900)}`,
-        slotsInfo: createSlots.trim(),
-        entryType: createEntryType.trim(),
-        actionLabel: 'View',
-        description: createDescription.trim(),
       };
 
       if (onAddEvent) {
@@ -221,9 +279,18 @@ export function EventsPageView({
     setEditTitle(event.title);
     setEditClub(event.club);
     setEditVenue(event.venue);
-    setEditTimeDisplay(event.time);
-    setEditTimePicker(parseEventTimeToPicker(event.time));
-    setEditSlots(event.slotsInfo || '');
+    const startPicker = event.startTime ? parseEventTimeToPicker(event.startTime) : parseEventTimeToPicker(event.time);
+    setEditTimePicker(startPicker);
+    const hasEnd = event.hasEndTime ?? Boolean(event.endTime);
+    setEditHasEndTime(hasEnd);
+    setEditEndTimePicker(
+      event.endTime ? parseEventTimeToPicker(event.endTime) : startPicker
+    );
+    setEditSlotsCapacity(
+      event.slotsCapacity !== null && event.slotsCapacity !== undefined
+        ? String(event.slotsCapacity)
+        : ''
+    );
     setEditEntryType(event.entryType || 'Digital Pass Required');
     setEditDescription(event.description || '');
     setModalError(null);
@@ -234,22 +301,60 @@ export function EventsPageView({
     e.preventDefault();
     if (!editingEvent) return;
 
-    if (!editTitle.trim() || !editClub.trim() || !editVenue.trim()) {
-      setModalError('Title, Club, and Venue are required.');
+    if (!editTitle.trim() || !editClub.trim() || !editVenue.trim() || !editTimePicker) {
+      setModalError('Title, Club, Venue, and Start Time are required.');
       return;
+    }
+
+    if (editHasEndTime) {
+      if (!editEndTimePicker) {
+        setModalError('End date and time is required when "Include End Time" is checked.');
+        return;
+      }
+      if (editTimePicker === editEndTimePicker) {
+        setModalError('End time cannot be the exact same as start time. Please select an end time after the start time.');
+        return;
+      }
+      if (new Date(editEndTimePicker).getTime() < new Date(editTimePicker).getTime()) {
+        setModalError('End time must be after the start time.');
+        return;
+      }
+    }
+
+    let capNum: number | null = null;
+    if (editSlotsCapacity.trim()) {
+      capNum = parseInt(editSlotsCapacity.trim(), 10);
+      if (isNaN(capNum) || capNum < 1) {
+        setModalError('Slots / Capacity must be a positive number.');
+        return;
+      }
     }
 
     setModalLoading(true);
     setModalError(null);
 
     try {
+      const timeString = formatEventRange(editTimePicker, editEndTimePicker, editHasEndTime);
+      const regCount = editingEvent.registeredCount || 0;
+      const isWaitlist = capNum !== null && regCount >= capNum;
+      let slotsInfo = 'Open Entry';
+      if (capNum !== null) {
+        slotsInfo = isWaitlist ? 'Waitlist' : `${regCount}/${capNum} slots`;
+      }
+
       const updated: EventPass = {
         ...editingEvent,
         title: editTitle.trim(),
         club: editClub.trim(),
         venue: editVenue.trim(),
-        time: editTimeDisplay || formatPickerToEventTime(editTimePicker) || editingEvent.time,
-        slotsInfo: editSlots.trim(),
+        time: timeString,
+        startTime: new Date(editTimePicker).toISOString(),
+        endTime: editHasEndTime && editEndTimePicker ? new Date(editEndTimePicker).toISOString() : null,
+        hasEndTime: editHasEndTime,
+        slotsCapacity: capNum,
+        registeredCount: regCount,
+        isWaitlist,
+        slotsInfo,
         entryType: editEntryType.trim(),
         description: editDescription.trim(),
       };
@@ -384,11 +489,11 @@ export function EventsPageView({
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="pointer-events-auto bg-surface-container-lowest text-on-surface border border-emerald-300 shadow-xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in"
+              className="pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in"
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="font-sans text-xs font-medium text-emerald-950 truncate">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
                   {toast.message}
                 </span>
               </div>
@@ -457,7 +562,13 @@ export function EventsPageView({
                       {event.entryType || 'Event Pass'}
                     </span>
                     {event.slotsInfo && (
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-medium">
+                      <span
+                        className={`font-mono text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                          event.isWaitlist || event.slotsInfo === 'Waitlist'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-semibold'
+                            : 'bg-surface-container text-on-surface-variant'
+                        }`}
+                      >
                         {event.slotsInfo}
                       </span>
                     )}
@@ -648,36 +759,70 @@ export function EventsPageView({
               </div>
             </div>
 
+            {/* Start Date & Time */}
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
-                <span>Date &amp; Time Picker</span>
+                <span>Start Date &amp; Time</span>
                 <span className="text-rose-500">*</span>
               </Label>
               <Input
                 type="datetime-local"
                 value={createTimePicker}
                 onChange={(e) => {
-                  setCreateTimePicker(e.target.value);
-                  setCreateTimeDisplay(formatPickerToEventTime(e.target.value));
+                  const val = e.target.value;
+                  setCreateTimePicker(val);
+                  if (!createEndTimePicker || createEndTimePicker === createTimePicker) {
+                    setCreateEndTimePicker(val);
+                  }
                 }}
                 className="rounded-xl border-outline-variant text-xs"
                 required
               />
-              {createTimeDisplay && (
-                <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
-                  <Clock className="w-3 h-3 text-secondary" />
-                  <span>Scheduled: {createTimeDisplay}</span>
-                </p>
+            </div>
+
+            {/* End Date & Time with Checkbox on the right */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">
+                  End Date &amp; Time {createHasEndTime && <span className="text-rose-500">*</span>}
+                </Label>
+                <div className="flex items-center gap-1.5">
+                  <Checkbox
+                    id="create-has-end-time"
+                    checked={createHasEndTime}
+                    onCheckedChange={(val) => setCreateHasEndTime(Boolean(val))}
+                  />
+                  <label
+                    htmlFor="create-has-end-time"
+                    className="text-[11px] text-on-surface-variant font-normal cursor-pointer select-none"
+                  >
+                    Include End Time
+                  </label>
+                </div>
+              </div>
+              {createHasEndTime && (
+                <Input
+                  type="datetime-local"
+                  value={createEndTimePicker}
+                  onChange={(e) => setCreateEndTimePicker(e.target.value)}
+                  className="rounded-xl border-outline-variant text-xs"
+                  required
+                />
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Slots / Capacity</Label>
+                <Label className="text-xs font-semibold text-on-surface">
+                  Slots / Capacity <span className="text-[10px] text-secondary font-normal">(unfilled = unlimited)</span>
+                </Label>
                 <Input
-                  value={createSlots}
-                  onChange={(e) => setCreateSlots(e.target.value)}
-                  placeholder="e.g. 40 slots, Open Entry"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={createSlotsCapacity}
+                  onChange={(e) => setCreateSlotsCapacity(e.target.value)}
+                  placeholder="Unlimited capacity"
                   className="rounded-xl border-outline-variant text-xs"
                 />
               </div>
@@ -786,35 +931,70 @@ export function EventsPageView({
               </div>
             </div>
 
+            {/* Start Date & Time */}
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
-                <span>Date &amp; Time Picker</span>
+                <span>Start Date &amp; Time</span>
                 <span className="text-rose-500">*</span>
               </Label>
               <Input
                 type="datetime-local"
                 value={editTimePicker}
                 onChange={(e) => {
-                  setEditTimePicker(e.target.value);
-                  setEditTimeDisplay(formatPickerToEventTime(e.target.value));
+                  const val = e.target.value;
+                  setEditTimePicker(val);
+                  if (!editEndTimePicker || editEndTimePicker === editTimePicker) {
+                    setEditEndTimePicker(val);
+                  }
                 }}
                 className="rounded-xl border-outline-variant text-xs"
                 required
               />
-              {editTimeDisplay && (
-                <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
-                  <Clock className="w-3 h-3 text-secondary" />
-                  <span>Scheduled: {editTimeDisplay}</span>
-                </p>
+            </div>
+
+            {/* End Date & Time with Checkbox on the right */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">
+                  End Date &amp; Time {editHasEndTime && <span className="text-rose-500">*</span>}
+                </Label>
+                <div className="flex items-center gap-1.5">
+                  <Checkbox
+                    id="edit-has-end-time"
+                    checked={editHasEndTime}
+                    onCheckedChange={(val) => setEditHasEndTime(Boolean(val))}
+                  />
+                  <label
+                    htmlFor="edit-has-end-time"
+                    className="text-[11px] text-on-surface-variant font-normal cursor-pointer select-none"
+                  >
+                    Include End Time
+                  </label>
+                </div>
+              </div>
+              {editHasEndTime && (
+                <Input
+                  type="datetime-local"
+                  value={editEndTimePicker}
+                  onChange={(e) => setEditEndTimePicker(e.target.value)}
+                  className="rounded-xl border-outline-variant text-xs"
+                  required
+                />
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Slots / Capacity</Label>
+                <Label className="text-xs font-semibold text-on-surface">
+                  Slots / Capacity <span className="text-[10px] text-secondary font-normal">(unfilled = unlimited)</span>
+                </Label>
                 <Input
-                  value={editSlots}
-                  onChange={(e) => setEditSlots(e.target.value)}
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={editSlotsCapacity}
+                  onChange={(e) => setEditSlotsCapacity(e.target.value)}
+                  placeholder="Unlimited capacity"
                   className="rounded-xl border-outline-variant text-xs"
                 />
               </div>
@@ -824,6 +1004,7 @@ export function EventsPageView({
                 <Input
                   value={editEntryType}
                   onChange={(e) => setEditEntryType(e.target.value)}
+                  placeholder="e.g. Digital Pass Required"
                   className="rounded-xl border-outline-variant text-xs"
                 />
               </div>
