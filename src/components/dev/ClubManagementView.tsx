@@ -19,6 +19,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
 import { logClientAction } from '@/lib/auditLogger'
+import { ClubManagementGridSkeleton } from '@/components/skeletons/CampusSkeletons'
 import type { Club } from '@/types/database.types'
 import {
   Dialog,
@@ -492,12 +493,7 @@ export function ClubManagementView() {
 
       {/* Clubs Grid / Cards */}
       {isLoading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-7 h-7 text-primary animate-spin" />
-          <span className="text-xs font-mono text-on-surface-variant">
-            Loading campus clubs...
-          </span>
-        </div>
+        <ClubManagementGridSkeleton count={6} />
       ) : filteredClubs.length === 0 ? (
         <div className="py-16 text-center text-on-surface-variant bg-surface-container-lowest rounded-2xl border border-outline-variant/60">
           <Layers className="w-10 h-10 mx-auto text-outline mb-2" />

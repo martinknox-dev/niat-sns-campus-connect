@@ -45,6 +45,7 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { StudentProfile, ComplianceForm, SubmittedFormRecord } from '@/types';
+import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 
 interface ToastItem {
   id: string;
@@ -60,6 +61,7 @@ interface FormsComplianceViewProps {
   completedHistory: SubmittedFormRecord[];
   onCompleteForm: (formId: string) => void;
   onUndoComplete: (formId: string) => void;
+  isLoading?: boolean;
 }
 
 function formatPickerToDeadline(pickerVal: string): string {
@@ -95,6 +97,7 @@ export function FormsComplianceView({
   completedHistory,
   onCompleteForm,
   onUndoComplete,
+  isLoading = false,
 }: FormsComplianceViewProps) {
   const { user } = useAuth();
   const isStudent = !user || user.system_role === 'student';
@@ -775,7 +778,9 @@ export function FormsComplianceView({
       {/* Content Canvas: Active Forms Grid or Submission History Table */}
       {activeTab !== 'history' ? (
         <div className="space-y-4">
-          {filteredForms.length > 0 ? (
+          {isLoading && forms.length === 0 ? (
+            <FormsGridSkeleton count={4} />
+          ) : filteredForms.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
               {filteredForms.map((form) => {
                 const isSpreadsheet = form.formType === 'spreadsheet';

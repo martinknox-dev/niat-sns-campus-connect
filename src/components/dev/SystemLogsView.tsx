@@ -24,6 +24,7 @@ import {
   Info,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { SystemLogsTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import type { SystemAuditLogRow } from '@/types/database.types'
 import {
   Dialog,
@@ -202,12 +203,7 @@ export function SystemLogsView() {
       {/* Logs Table / List (Simple overview, click for device & raw payload) */}
       <div className="bg-surface-container-lowest rounded-2xl border border-outline-variant/60 shadow-xs overflow-hidden">
         {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-7 h-7 text-primary animate-spin" />
-            <span className="text-xs font-mono text-on-surface-variant">
-              Streaming system audit records...
-            </span>
-          </div>
+          <SystemLogsTableSkeleton rows={6} />
         ) : filteredLogs.length === 0 ? (
           <div className="py-16 text-center text-on-surface-variant">
             <ScrollText className="w-10 h-10 mx-auto text-outline mb-2" />

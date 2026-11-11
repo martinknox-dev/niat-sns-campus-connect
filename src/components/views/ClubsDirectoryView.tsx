@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { createClient } from '@/lib/supabase/client';
+import { ClubsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import type { Club } from '@/types/database.types';
 
 interface ClubWithLeadership extends Club {
@@ -112,12 +113,7 @@ export function ClubsDirectoryView() {
 
       {/* Clubs Grid */}
       {isLoading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-7 h-7 text-primary animate-spin" />
-          <span className="text-xs font-mono text-on-surface-variant">
-            Loading campus clubs directory...
-          </span>
-        </div>
+        <ClubsGridSkeleton count={6} />
       ) : filtered.length === 0 ? (
         <div className="bg-surface-container-lowest rounded-2xl border border-surface-container p-12 text-center text-on-surface-variant">
           <Users className="w-10 h-10 mx-auto text-outline mb-2" />

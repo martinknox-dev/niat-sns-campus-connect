@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
+import { AppShellLoadingSkeleton } from '@/components/skeletons/CampusSkeletons';
 import type { StudentProfile, DashboardView } from '@/types';
 
 interface CampusAppShellProps {
@@ -31,18 +32,9 @@ export function CampusAppShell({
     }
   }, [isLoading, authUser, user, requireDeveloper, isDeveloper, router]);
 
-  // Only show credential verification spinner if neither authUser nor user profile is known yet
+  // Only show credential verification skeleton if neither authUser nor user profile is known yet
   if (isLoading && !authUser && !user) {
-    return (
-      <div className="min-h-screen w-full flex items-center justify-center bg-surface">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
-          <span className="text-xs font-mono text-on-surface-variant">
-            Verifying campus credentials...
-          </span>
-        </div>
-      </div>
-    );
+    return <AppShellLoadingSkeleton />;
   }
 
   if (!authUser && !user) {

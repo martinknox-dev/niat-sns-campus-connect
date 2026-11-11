@@ -192,6 +192,7 @@ export function DashboardShell({
                   (f.targetSection === 'ALL' || f.targetSection === student.section)
               )}
               eventPasses={decoratedEvents}
+              isLoading={isLoading}
             />
           )}
 
@@ -202,6 +203,7 @@ export function DashboardShell({
               completedHistory={activeHistory}
               onCompleteForm={completeForm}
               onUndoComplete={undoCompleteForm}
+              isLoading={isLoading}
             />
           )}
 
@@ -217,6 +219,7 @@ export function DashboardShell({
                 setSelectedEventPass(pass);
                 setIsDigitalPassOpen(true);
               }}
+              isLoading={isLoading}
             />
           )}
 

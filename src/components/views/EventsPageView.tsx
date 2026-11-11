@@ -43,6 +43,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import type { EventPass, StudentProfile } from '@/types';
 
 interface EventsPageViewProps {
@@ -53,6 +54,7 @@ interface EventsPageViewProps {
   onDeleteEvent?: (eventId: string) => void;
   onToggleSaveEvent?: (eventId: string) => void;
   onViewPass?: (pass: EventPass) => void;
+  isLoading?: boolean;
 }
 
 function formatEventRange(startVal: string, endVal?: string | null, hasEnd: boolean = true): string {
@@ -107,6 +109,7 @@ export function EventsPageView({
   onDeleteEvent,
   onToggleSaveEvent,
   onViewPass,
+  isLoading = false,
 }: EventsPageViewProps) {
   const { user } = useAuth();
   const isStudent = !user || user.system_role === 'student';
@@ -538,7 +541,9 @@ export function EventsPageView({
       </div>
 
       {/* 4. Events Grid */}
-      {filteredEvents.length === 0 ? (
+      {isLoading && events.length === 0 ? (
+        <EventsGridSkeleton count={6} />
+      ) : filteredEvents.length === 0 ? (
         <div className="bg-surface-container-lowest rounded-2xl border border-surface-container p-12 text-center space-y-2">
           <CalendarDays className="w-12 h-12 text-outline mx-auto" />
           <h3 className="text-base font-semibold text-primary font-sans">No events found</h3>

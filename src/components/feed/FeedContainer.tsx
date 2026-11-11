@@ -15,6 +15,7 @@ import { FeedControlBar, FeedCategoryTab } from './FeedControlBar';
 import { CircularItem } from './CircularItem';
 import { RightUtilityRail } from '../dashboard/RightUtilityRail';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
+import { NoticeFeedSkeleton, RightRailSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { useAuth } from '@/context/AuthContext';
 
 const CASUAL_EMPTY_MESSAGES = [
@@ -55,6 +56,7 @@ interface FeedContainerProps {
   initialNotices: Notice[];
   complianceForms: ComplianceForm[];
   eventPasses: EventPass[];
+  isLoading?: boolean;
 }
 
 export function FeedContainer({
@@ -62,6 +64,7 @@ export function FeedContainer({
   initialNotices,
   complianceForms,
   eventPasses,
+  isLoading = false,
 }: FeedContainerProps) {
   const { isDeveloper, isFaculty, isGeneralPresident, canManageClub } = useAuth();
   const [activeTab, setActiveTab] = useState<FeedCategoryTab>('all');
@@ -159,7 +162,7 @@ export function FeedContainer({
 
   const hasEvents = eventPasses && eventPasses.length > 0;
   const hasForms = complianceForms && complianceForms.length > 0;
-  const hasRightRail = hasEvents || hasForms;
+  const hasRightRail = hasEvents || hasForms || isLoading;
 
   return (
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-space-lg">
@@ -184,7 +187,9 @@ export function FeedContainer({
       >
         {/* Central Content Feed Area: Compact Expandable Circulars */}
         <section aria-label="Notices Feed" className="flex-1 min-w-0 w-full space-y-3">
-          {visibleNotices.length > 0 ? (
+          {isLoading && visibleNotices.length === 0 ? (
+            <NoticeFeedSkeleton count={3} />
+          ) : visibleNotices.length > 0 ? (
             visibleNotices.map((notice, idx) => (
               <CircularItem
                 key={notice.id}
@@ -241,16 +246,20 @@ export function FeedContainer({
           )}
         </section>
 
-        {/* Auxiliary Right Utility Rail (only occupies right column if items exist) */}
+        {/* Auxiliary Right Utility Rail (only occupies right column if items exist or loading) */}
         {hasRightRail && (
           <aside className="w-full lg:w-[350px] xl:w-[380px] shrink-0 space-y-space-lg">
-            <RightUtilityRail
-              student={student}
-              events={eventPasses}
-              forms={complianceForms}
-              onViewPass={handleOpenPass}
-              showFormsWidget={true}
-            />
+            {isLoading && !hasEvents && !hasForms ? (
+              <RightRailSkeleton />
+            ) : (
+              <RightUtilityRail
+                student={student}
+                events={eventPasses}
+                forms={complianceForms}
+                onViewPass={handleOpenPass}
+                showFormsWidget={true}
+              />
+            )}
           </aside>
         )}
       </div>
