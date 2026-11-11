@@ -4,6 +4,7 @@ import React from 'react';
 import {
   Layers,
   FileCheck2,
+  CalendarDays,
   Briefcase,
   Users,
   Archive,
@@ -82,6 +83,31 @@ export function SidebarNav({
                 All Done
               </span>
             )}
+          </button>
+
+          {/* Events */}
+          <button
+            type="button"
+            onClick={() => onSelectView('events')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+              currentView === 'events'
+                ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+              <CalendarDays className="w-5 h-5 shrink-0" />
+              <span className="font-sans text-sm truncate font-medium">Events</span>
+            </div>
+            <span
+              className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                currentView === 'events'
+                  ? 'bg-white text-primary'
+                  : 'bg-surface-container text-secondary'
+              }`}
+            >
+              Active
+            </span>
           </button>
 
           {/* 3. Opportunities */}

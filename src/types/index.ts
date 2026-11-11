@@ -5,6 +5,7 @@ export type FormType = 'spreadsheet' | 'google-form';
 export type DashboardView =
   | 'feed'
   | 'forms'
+  | 'events'
   | 'opportunities'
   | 'clubs'
   | 'vault'
@@ -116,4 +117,9 @@ export interface EventPass {
   slotsInfo?: string;
   entryType?: string;
   actionLabel?: string;
+  description?: string;
+  saved?: boolean;
+  rawDateTime?: string;
+  authorRole?: string;
+  createdBy?: string;
 }

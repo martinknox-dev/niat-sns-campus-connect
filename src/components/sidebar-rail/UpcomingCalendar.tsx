@@ -7,7 +7,7 @@ import { EventPass } from '@/types';
 
 interface UpcomingCalendarProps {
   events: EventPass[];
-  onViewPass: (pass: EventPass) => void;
+  onViewPass?: (pass: EventPass) => void;
 }
 
 export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) {
@@ -18,7 +18,7 @@ export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) 
 
   return (
     <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-space-md space-y-space-md border border-surface-container">
-      {/* Header */}
+      {/* Header with animated expand pill */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-space-xs">
           <CalendarCheck2 className="w-5 h-5 text-secondary" />
@@ -26,11 +26,14 @@ export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) 
             Upcoming Calendar
           </h3>
         </div>
+
         <Link
-          href="#calendar"
-          className="font-mono text-label-code-sm text-secondary hover:text-primary transition-colors flex items-center p-1 rounded-full hover:bg-surface-container"
+          href="/events"
+          className="group font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-surface-container hover:bg-surface-container-high text-secondary hover:text-primary transition-all flex items-center gap-0.5 cursor-pointer"
+          title="View all upcoming events"
         >
-          <ChevronRight className="w-4 h-4" />
+          <span>{events.length} Events</span>
+          <ChevronRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
         </Link>
       </div>
 
@@ -71,14 +74,13 @@ export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) 
               <span className="font-mono text-label-code-sm text-secondary font-medium">
                 {event.entryType}
               </span>
-              <button
-                type="button"
-                onClick={() => onViewPass(event)}
+              <Link
+                href={`/events#event-${event.id}`}
                 className="px-3.5 py-1.5 bg-primary text-on-primary rounded-full font-sans text-label-md hover:bg-primary-container transition-all flex items-center gap-1.5 font-medium shadow-xs active:scale-95 whitespace-nowrap"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>View</span>
-              </button>
+              </Link>
             </div>
           </div>
         ))}

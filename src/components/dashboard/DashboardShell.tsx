@@ -14,6 +14,7 @@ import { TopNavbar } from '../layout/TopNavbar';
 import { SidebarNav } from '../layout/SidebarNav';
 import { FeedContainer } from '../feed/FeedContainer';
 import { FormsComplianceView } from '../forms/FormsComplianceView';
+import { EventsPageView } from '../views/EventsPageView';
 import { OpportunitiesView } from '../views/OpportunitiesView';
 import { ClubsDirectoryView } from '../views/ClubsDirectoryView';
 import { ShowcaseVaultView } from '../views/ShowcaseVaultView';
@@ -21,12 +22,14 @@ import { TeamFinderView } from '../views/TeamFinderView';
 import { AccountManagementView } from '../dev/AccountManagementView';
 import { ClubManagementView } from '../dev/ClubManagementView';
 import { SystemLogsView } from '../dev/SystemLogsView';
+import { DigitalPassModal } from '../modals/DigitalPassModal';
 import { useCampusData } from '@/hooks/useCampusData';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 
 export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   feed: '/',
   forms: '/forms',
+  events: '/events',
   opportunities: '/opportunities',
   clubs: '/clubs',
   vault: '/vault',
@@ -62,6 +65,29 @@ export function DashboardShell({
   const router = useRouter();
   const [currentView, setCurrentView] = useState<DashboardView>(initialView);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
+
+  // Campus Events State
+  const [events, setEvents] = useState<EventPass[]>(initialEventPasses);
+  const [selectedEventPass, setSelectedEventPass] = useState<EventPass | null>(null);
+  const [isDigitalPassOpen, setIsDigitalPassOpen] = useState(false);
+
+  const handleAddEvent = (newEvent: EventPass) => {
+    setEvents((prev) => [newEvent, ...prev]);
+  };
+
+  const handleEditEvent = (updated: EventPass) => {
+    setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+  };
+
+  const handleDeleteEvent = (eventId: string) => {
+    setEvents((prev) => prev.filter((e) => e.id !== eventId));
+  };
+
+  const handleToggleSaveEvent = (eventId: string) => {
+    setEvents((prev) =>
+      prev.map((e) => (e.id === eventId ? { ...e, saved: !e.saved } : e))
+    );
+  };
 
   // Sync internal view when initialView changes
   useEffect(() => {
@@ -151,7 +177,7 @@ export function DashboardShell({
                   f.status === 'pending' &&
                   (f.targetSection === 'ALL' || f.targetSection === student.section)
               )}
-              eventPasses={initialEventPasses}
+              eventPasses={events}
             />
           )}
 
@@ -162,6 +188,21 @@ export function DashboardShell({
               completedHistory={activeHistory}
               onCompleteForm={completeForm}
               onUndoComplete={undoCompleteForm}
+            />
+          )}
+
+          {currentView === 'events' && (
+            <EventsPageView
+              student={student}
+              events={events}
+              onAddEvent={handleAddEvent}
+              onEditEvent={handleEditEvent}
+              onDeleteEvent={handleDeleteEvent}
+              onToggleSaveEvent={handleToggleSaveEvent}
+              onViewPass={(pass) => {
+                setSelectedEventPass(pass);
+                setIsDigitalPassOpen(true);
+              }}
             />
           )}
 
@@ -265,6 +306,12 @@ export function DashboardShell({
           ))}
         </div>
       )}
+      {/* 5. Digital Entry Pass Inspection Modal */}
+      <DigitalPassModal
+        pass={selectedEventPass}
+        isOpen={isDigitalPassOpen}
+        onClose={() => setIsDigitalPassOpen(false)}
+      />
     </div>
   );
 }
