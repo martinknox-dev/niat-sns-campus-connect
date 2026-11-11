@@ -66,27 +66,30 @@ export function DashboardShell({
   const [currentView, setCurrentView] = useState<DashboardView>(initialView);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
-  // Campus Events State
-  const [events, setEvents] = useState<EventPass[]>(initialEventPasses);
   const [selectedEventPass, setSelectedEventPass] = useState<EventPass | null>(null);
   const [isDigitalPassOpen, setIsDigitalPassOpen] = useState(false);
 
-  const handleAddEvent = (newEvent: EventPass) => {
-    setEvents((prev) => [newEvent, ...prev]);
-  };
-
-  const handleEditEvent = (updated: EventPass) => {
-    setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-  };
-
-  const handleDeleteEvent = (eventId: string) => {
-    setEvents((prev) => prev.filter((e) => e.id !== eventId));
-  };
+  // User-saved event IDs persisted in localStorage
+  const [savedEventIds, setSavedEventIds] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      const stored = localStorage.getItem('campus_saved_events');
+      return stored ? new Set(JSON.parse(stored)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
 
   const handleToggleSaveEvent = (eventId: string) => {
-    setEvents((prev) =>
-      prev.map((e) => (e.id === eventId ? { ...e, saved: !e.saved } : e))
-    );
+    setSavedEventIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(eventId)) next.delete(eventId);
+      else next.add(eventId);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('campus_saved_events', JSON.stringify(Array.from(next)));
+      }
+      return next;
+    });
   };
 
   // Sync internal view when initialView changes
@@ -136,15 +139,25 @@ export function DashboardShell({
     notices,
     forms,
     history,
+    events,
     completeForm,
     undoCompleteForm,
+    addEvent,
+    editEvent,
+    deleteEvent,
     isLoading,
   } = useCampusData(student);
 
-  // Use live Supabase records as primary source
-  const activeNotices = isLoading && notices.length === 0 ? initialNotices : notices;
-  const activeForms = isLoading && forms.length === 0 ? initialForms : forms;
-  const activeHistory = isLoading && history.length === 0 ? initialHistory : history;
+  // Decorate events with local saved status
+  const decoratedEvents = events.map((e) => ({
+    ...e,
+    saved: savedEventIds.has(e.id),
+  }));
+
+  // Use live Supabase records as primary source without flashing mock data
+  const activeNotices = notices;
+  const activeForms = forms;
+  const activeHistory = history;
 
   // Dynamic count of pending forms relevant to student's section
   const pendingFormsCount = activeForms.filter(
@@ -163,6 +176,7 @@ export function DashboardShell({
         currentView={currentView}
         onSelectView={handleSelectView}
         pendingFormsCount={pendingFormsCount}
+        eventsCount={decoratedEvents.length}
       />
 
       {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 and header h-16) */}
@@ -177,7 +191,7 @@ export function DashboardShell({
                   f.status === 'pending' &&
                   (f.targetSection === 'ALL' || f.targetSection === student.section)
               )}
-              eventPasses={events}
+              eventPasses={decoratedEvents}
             />
           )}
 
@@ -194,10 +208,10 @@ export function DashboardShell({
           {currentView === 'events' && (
             <EventsPageView
               student={student}
-              events={events}
-              onAddEvent={handleAddEvent}
-              onEditEvent={handleEditEvent}
-              onDeleteEvent={handleDeleteEvent}
+              events={decoratedEvents}
+              onAddEvent={addEvent}
+              onEditEvent={editEvent}
+              onDeleteEvent={deleteEvent}
               onToggleSaveEvent={handleToggleSaveEvent}
               onViewPass={(pass) => {
                 setSelectedEventPass(pass);
@@ -240,30 +254,30 @@ export function DashboardShell({
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className={`pointer-events-auto bg-surface-container-lowest text-on-surface shadow-xl rounded-2xl p-4 overflow-hidden relative border transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in ${
+              className={`pointer-events-auto bg-surface-container-lowest dark:bg-slate-900 text-on-surface shadow-2xl rounded-2xl p-4 overflow-hidden relative border transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in ${
                 toast.type === 'error'
-                  ? 'border-rose-300'
+                  ? 'border-rose-300 dark:border-rose-700/80'
                   : toast.type === 'success'
-                  ? 'border-emerald-300'
-                  : 'border-primary/30'
+                  ? 'border-emerald-300 dark:border-emerald-700/80'
+                  : 'border-primary/30 dark:border-primary/40'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   {toast.type === 'error' ? (
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                   ) : toast.type === 'success' ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                   ) : (
                     <Info className="w-4 h-4 text-primary shrink-0" />
                   )}
                   <span
                     className={`font-sans text-xs font-medium leading-snug ${
                       toast.type === 'error'
-                        ? 'text-rose-950'
+                        ? 'text-rose-950 dark:text-rose-100'
                         : toast.type === 'success'
-                        ? 'text-emerald-950'
-                        : 'text-on-surface'
+                        ? 'text-emerald-950 dark:text-emerald-100'
+                        : 'text-on-surface dark:text-white'
                     }`}
                   >
                     {toast.message}

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Layers,
   FileCheck2,
@@ -20,14 +20,75 @@ interface SidebarNavProps {
   currentView: DashboardView;
   onSelectView: (view: DashboardView) => void;
   pendingFormsCount: number;
+  eventsCount?: number;
 }
 
 export function SidebarNav({
   currentView,
   onSelectView,
   pendingFormsCount,
+  eventsCount = 0,
 }: SidebarNavProps) {
   const { isDeveloper } = useAuth();
+
+  // Track seen counts/status in localStorage
+  const [unseenEventsCount, setUnseenEventsCount] = useState<number>(0);
+  const [hasSeenOpportunities, setHasSeenOpportunities] = useState<boolean>(true);
+  const [hasSeenClubs, setHasSeenClubs] = useState<boolean>(true);
+  const [hasSeenVault, setHasSeenVault] = useState<boolean>(true);
+  const [hasSeenTeams, setHasSeenTeams] = useState<boolean>(true);
+
+  // Initialize and sync seen states
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    // Events
+    const storedSeenEvents = parseInt(localStorage.getItem('campus_seen_events_count') || '0', 10);
+    if (currentView === 'events') {
+      localStorage.setItem('campus_seen_events_count', String(eventsCount));
+      setUnseenEventsCount(0);
+    } else {
+      const unseen = Math.max(0, eventsCount - storedSeenEvents);
+      setUnseenEventsCount(unseen);
+    }
+
+    // Opportunities
+    const oppSeen = localStorage.getItem('campus_seen_opportunities') === 'true';
+    if (currentView === 'opportunities') {
+      localStorage.setItem('campus_seen_opportunities', 'true');
+      setHasSeenOpportunities(true);
+    } else {
+      setHasSeenOpportunities(oppSeen);
+    }
+
+    // Clubs
+    const clubsSeen = localStorage.getItem('campus_seen_clubs') === 'true';
+    if (currentView === 'clubs') {
+      localStorage.setItem('campus_seen_clubs', 'true');
+      setHasSeenClubs(true);
+    } else {
+      setHasSeenClubs(clubsSeen);
+    }
+
+    // Vault
+    const vaultSeen = localStorage.getItem('campus_seen_vault') === 'true';
+    if (currentView === 'vault') {
+      localStorage.setItem('campus_seen_vault', 'true');
+      setHasSeenVault(true);
+    } else {
+      setHasSeenVault(vaultSeen);
+    }
+
+    // Teams
+    const teamsSeen = localStorage.getItem('campus_seen_teams') === 'true';
+    if (currentView === 'teams') {
+      localStorage.setItem('campus_seen_teams', 'true');
+      setHasSeenTeams(true);
+    } else {
+      setHasSeenTeams(teamsSeen);
+    }
+  }, [currentView, eventsCount]);
+
   return (
     <aside className="fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest z-30 flex flex-col justify-between py-space-md shadow-[0_1px_8px_rgba(0,0,0,0.02)] border-r border-surface-container">
       <div className="flex flex-col px-3">
@@ -99,15 +160,17 @@ export function SidebarNav({
               <CalendarDays className="w-5 h-5 shrink-0" />
               <span className="font-sans text-sm truncate font-medium">Events</span>
             </div>
-            <span
-              className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                currentView === 'events'
-                  ? 'bg-white text-primary'
-                  : 'bg-surface-container text-secondary'
-              }`}
-            >
-              Active
-            </span>
+            {unseenEventsCount > 0 && (
+              <span
+                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                  currentView === 'events'
+                    ? 'bg-white text-primary'
+                    : 'bg-primary/10 text-primary border border-primary/20'
+                }`}
+              >
+                {unseenEventsCount} New
+              </span>
+            )}
           </button>
 
           {/* 3. Opportunities */}
@@ -124,15 +187,17 @@ export function SidebarNav({
               <Briefcase className="w-5 h-5 shrink-0" />
               <span className="font-sans text-sm truncate font-medium">Opportunities</span>
             </div>
-            <span
-              className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                currentView === 'opportunities'
-                  ? 'bg-white text-primary'
-                  : 'bg-emerald-100 text-emerald-800'
-              }`}
-            >
-              New
-            </span>
+            {!hasSeenOpportunities && (
+              <span
+                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                  currentView === 'opportunities'
+                    ? 'bg-white text-primary'
+                    : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
+                }`}
+              >
+                4 New
+              </span>
+            )}
           </button>
 
           {/* 4. Clubs Directory */}
@@ -149,15 +214,17 @@ export function SidebarNav({
               <Users className="w-5 h-5 shrink-0" />
               <span className="font-sans text-sm truncate font-medium">Clubs Directory</span>
             </div>
-            <span
-              className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                currentView === 'clubs'
-                  ? 'bg-white text-primary'
-                  : 'bg-surface-container text-secondary'
-              }`}
-            >
-              8
-            </span>
+            {!hasSeenClubs && (
+              <span
+                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                  currentView === 'clubs'
+                    ? 'bg-white text-primary'
+                    : 'bg-surface-container text-secondary'
+                }`}
+              >
+                8
+              </span>
+            )}
           </button>
 
           {/* 5. Showcase & Vault */}
@@ -170,10 +237,21 @@ export function SidebarNav({
                 : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
             }`}
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
               <Archive className="w-5 h-5 shrink-0" />
               <span className="font-sans text-sm truncate font-medium">Showcase &amp; Vault</span>
             </div>
+            {!hasSeenVault && (
+              <span
+                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                  currentView === 'vault'
+                    ? 'bg-white text-primary'
+                    : 'bg-surface-container text-secondary'
+                }`}
+              >
+                3
+              </span>
+            )}
           </button>
 
           {/* 6. Team Finder */}
@@ -186,10 +264,21 @@ export function SidebarNav({
                 : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
             }`}
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
               <Compass className="w-5 h-5 shrink-0" />
               <span className="font-sans text-sm truncate font-medium">Team Finder</span>
             </div>
+            {!hasSeenTeams && (
+              <span
+                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                  currentView === 'teams'
+                    ? 'bg-white text-primary'
+                    : 'bg-surface-container text-secondary'
+                }`}
+              >
+                2
+              </span>
+            )}
           </button>
         </nav>
 
