@@ -87,13 +87,24 @@ export function SidebarNav({
           {/* 3. Opportunities */}
           <button
             type="button"
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+            onClick={() => onSelectView('opportunities')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+              currentView === 'opportunities'
+                ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            }`}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
               <Briefcase className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate">Opportunities</span>
+              <span className="font-sans text-sm truncate font-medium">Opportunities</span>
             </div>
-            <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold shrink-0 whitespace-nowrap">
+            <span
+              className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                currentView === 'opportunities'
+                  ? 'bg-white text-primary'
+                  : 'bg-emerald-100 text-emerald-800'
+              }`}
+            >
               New
             </span>
           </button>
@@ -101,13 +112,24 @@ export function SidebarNav({
           {/* 4. Clubs Directory */}
           <button
             type="button"
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+            onClick={() => onSelectView('clubs')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+              currentView === 'clubs'
+                ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            }`}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
               <Users className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate">Clubs Directory</span>
+              <span className="font-sans text-sm truncate font-medium">Clubs Directory</span>
             </div>
-            <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-surface-container text-secondary font-semibold shrink-0 whitespace-nowrap">
+            <span
+              className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                currentView === 'clubs'
+                  ? 'bg-white text-primary'
+                  : 'bg-surface-container text-secondary'
+              }`}
+            >
               8
             </span>
           </button>
@@ -115,22 +137,32 @@ export function SidebarNav({
           {/* 5. Showcase & Vault */}
           <button
             type="button"
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+            onClick={() => onSelectView('vault')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+              currentView === 'vault'
+                ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            }`}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <Archive className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate">Showcase &amp; Vault</span>
+              <span className="font-sans text-sm truncate font-medium">Showcase &amp; Vault</span>
             </div>
           </button>
 
           {/* 6. Team Finder */}
           <button
             type="button"
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+            onClick={() => onSelectView('teams')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+              currentView === 'teams'
+                ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            }`}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <Compass className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate">Team Finder</span>
+              <span className="font-sans text-sm truncate font-medium">Team Finder</span>
             </div>
           </button>
         </nav>

@@ -2,7 +2,16 @@ export type Section = 'A' | 'B';
 export type TargetAudience = 'ALL' | 'A' | 'B';
 export type FormStatus = 'pending' | 'draft' | 'completed';
 export type FormType = 'spreadsheet' | 'google-form';
-export type DashboardView = 'feed' | 'forms' | 'dev-accounts' | 'dev-clubs' | 'dev-logs';
+export type DashboardView =
+  | 'feed'
+  | 'forms'
+  | 'opportunities'
+  | 'clubs'
+  | 'vault'
+  | 'teams'
+  | 'dev-accounts'
+  | 'dev-clubs'
+  | 'dev-logs';
 
 export interface StudentProfile {
   id: string;

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   StudentProfile,
   Notice,
@@ -13,27 +14,98 @@ import { TopNavbar } from '../layout/TopNavbar';
 import { SidebarNav } from '../layout/SidebarNav';
 import { FeedContainer } from '../feed/FeedContainer';
 import { FormsComplianceView } from '../forms/FormsComplianceView';
+import { OpportunitiesView } from '../views/OpportunitiesView';
+import { ClubsDirectoryView } from '../views/ClubsDirectoryView';
+import { ShowcaseVaultView } from '../views/ShowcaseVaultView';
+import { TeamFinderView } from '../views/TeamFinderView';
 import { AccountManagementView } from '../dev/AccountManagementView';
 import { ClubManagementView } from '../dev/ClubManagementView';
 import { SystemLogsView } from '../dev/SystemLogsView';
 import { useCampusData } from '@/hooks/useCampusData';
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+
+export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
+  feed: '/',
+  forms: '/forms',
+  opportunities: '/opportunities',
+  clubs: '/clubs',
+  vault: '/vault',
+  teams: '/teams',
+  'dev-accounts': '/dev/accounts',
+  'dev-clubs': '/dev/clubs',
+  'dev-logs': '/dev/logs',
+};
 
 interface DashboardShellProps {
   student: StudentProfile;
+  initialView?: DashboardView;
   initialNotices?: Notice[];
   initialForms?: ComplianceForm[];
   initialHistory?: SubmittedFormRecord[];
   initialEventPasses?: EventPass[];
 }
 
+interface ToastNotification {
+  id: string;
+  message: string;
+  type: 'info' | 'error' | 'success';
+}
+
 export function DashboardShell({
   student,
+  initialView = 'feed',
   initialNotices = [],
   initialForms = [],
   initialHistory = [],
   initialEventPasses = [],
 }: DashboardShellProps) {
-  const [currentView, setCurrentView] = useState<DashboardView>('feed');
+  const router = useRouter();
+  const [currentView, setCurrentView] = useState<DashboardView>(initialView);
+  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+
+  // Sync internal view when initialView changes
+  useEffect(() => {
+    if (initialView && initialView !== currentView) {
+      setCurrentView(initialView);
+    }
+  }, [initialView]);
+
+  // Check URL parameters on mount for redirection alerts (e.g. ?error=unauthorized&msg=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const msg = params.get('msg');
+    const error = params.get('error');
+
+    if (msg) {
+      const toastId = `toast-${Date.now()}`;
+      const newToast: ToastNotification = {
+        id: toastId,
+        message: decodeURIComponent(msg),
+        type: error ? 'error' : 'info',
+      };
+      setToasts((prev) => [newToast, ...prev]);
+
+      // Remove query params from browser URL without refresh
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, '', cleanUrl);
+
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== toastId));
+      }, 5500);
+    }
+  }, []);
+
+  const handleSelectView = (view: DashboardView) => {
+    setCurrentView(view);
+    const targetRoute = VIEW_TO_ROUTE[view] || '/';
+    router.push(targetRoute);
+  };
+
+  const removeToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
   const {
     notices,
     forms,
@@ -63,7 +135,7 @@ export function DashboardShell({
       {/* 2. Side Navigation Rail (w-72 width preventing badge overlap) */}
       <SidebarNav
         currentView={currentView}
-        onSelectView={setCurrentView}
+        onSelectView={handleSelectView}
         pendingFormsCount={pendingFormsCount}
       />
 
@@ -93,6 +165,14 @@ export function DashboardShell({
             />
           )}
 
+          {currentView === 'opportunities' && <OpportunitiesView />}
+
+          {currentView === 'clubs' && <ClubsDirectoryView />}
+
+          {currentView === 'vault' && <ShowcaseVaultView />}
+
+          {currentView === 'teams' && <TeamFinderView />}
+
           {currentView === 'dev-accounts' && (
             <div className="max-w-7xl mx-auto px-6 py-8">
               <AccountManagementView />
@@ -112,6 +192,79 @@ export function DashboardShell({
           )}
         </main>
       </div>
+
+      {/* 4. Global Toast Notifications Stack */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className={`pointer-events-auto bg-surface-container-lowest text-on-surface shadow-xl rounded-2xl p-4 overflow-hidden relative border transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in ${
+                toast.type === 'error'
+                  ? 'border-rose-300'
+                  : toast.type === 'success'
+                  ? 'border-emerald-300'
+                  : 'border-primary/30'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  {toast.type === 'error' ? (
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  ) : toast.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Info className="w-4 h-4 text-primary shrink-0" />
+                  )}
+                  <span
+                    className={`font-sans text-xs font-medium leading-snug ${
+                      toast.type === 'error'
+                        ? 'text-rose-950'
+                        : toast.type === 'success'
+                        ? 'text-emerald-950'
+                        : 'text-on-surface'
+                    }`}
+                  >
+                    {toast.message}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeToast(toast.id)}
+                  className="p-1 rounded-full hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
+                  title="Dismiss notification"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Progress bar */}
+              <div
+                className={`absolute bottom-0 left-0 right-0 h-1 overflow-hidden ${
+                  toast.type === 'error'
+                    ? 'bg-rose-100'
+                    : toast.type === 'success'
+                    ? 'bg-emerald-100'
+                    : 'bg-primary/10'
+                }`}
+              >
+                <div
+                  className={`h-full animate-shrink-progress ${
+                    toast.type === 'error'
+                      ? 'bg-rose-500'
+                      : toast.type === 'success'
+                      ? 'bg-emerald-500'
+                      : 'bg-primary'
+                  }`}
+                  style={{
+                    ['--toast-duration' as any]: '5500ms',
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
