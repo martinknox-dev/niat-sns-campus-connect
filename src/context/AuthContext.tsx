@@ -149,14 +149,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let isMounted = true
 
-    // Initial session load
-    supabase.auth.getUser().then(({ data: { user: initialUser } }) => {
+    // Safety timeout: Never leave user permanently stuck on verifying credentials
+    const safetyTimer = setTimeout(() => {
       if (isMounted) {
-        fetchUserData(initialUser)
+        setIsLoading(false)
       }
+    }, 3000)
+
+    // 1. Fast synchronous session recovery from local cookies/cache
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (isMounted) {
+        if (session?.user) {
+          fetchUserData(session.user)
+        } else {
+          // If no session locally, double check getUser()
+          supabase.auth.getUser().then(({ data: { user: netUser } }) => {
+            if (isMounted) {
+              fetchUserData(netUser)
+            }
+          }).catch(() => {
+            if (isMounted) setIsLoading(false)
+          })
+        }
+      }
+    }).catch(() => {
+      if (isMounted) setIsLoading(false)
     })
 
-    // Listen to auth state changes
+    // 2. Listen to auth state changes
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -167,6 +187,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       isMounted = false
+      clearTimeout(safetyTimer)
       subscription.unsubscribe()
     }
   }, [supabase, fetchUserData])

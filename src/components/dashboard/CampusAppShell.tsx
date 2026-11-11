@@ -4,12 +4,6 @@ import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
-import {
-  MOCK_NOTICES,
-  MOCK_COMPLIANCE_FORMS,
-  MOCK_SUBMISSION_HISTORY,
-  MOCK_EVENT_PASSES,
-} from '@/data/mockCampusData';
 import type { StudentProfile, DashboardView } from '@/types';
 
 interface CampusAppShellProps {
@@ -37,7 +31,8 @@ export function CampusAppShell({
     }
   }, [isLoading, authUser, user, requireDeveloper, isDeveloper, router]);
 
-  if (isLoading) {
+  // Only show credential verification spinner if neither authUser nor user profile is known yet
+  if (isLoading && !authUser && !user) {
     return (
       <div className="min-h-screen w-full flex items-center justify-center bg-surface">
         <div className="flex flex-col items-center gap-3">
@@ -92,10 +87,10 @@ export function CampusAppShell({
     <DashboardShell
       initialView={initialView}
       student={activeStudent}
-      initialNotices={MOCK_NOTICES}
-      initialForms={MOCK_COMPLIANCE_FORMS}
-      initialHistory={MOCK_SUBMISSION_HISTORY}
-      initialEventPasses={MOCK_EVENT_PASSES}
+      initialNotices={[]}
+      initialForms={[]}
+      initialHistory={[]}
+      initialEventPasses={[]}
     />
   );
 }
