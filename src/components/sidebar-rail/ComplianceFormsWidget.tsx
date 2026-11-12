@@ -45,25 +45,23 @@ export function ComplianceFormsWidget({ forms }: ComplianceFormsWidgetProps) {
         {forms.map((form) => (
           <div
             key={form.id}
-            className="bg-surface-container-low p-space-sm rounded-xl space-y-space-xs border border-outline-variant/40 transition-colors"
+            className="bg-surface-container-low p-space-sm rounded-xl border border-outline-variant/40 transition-colors flex items-center justify-between gap-3"
           >
-            <div className="flex items-start justify-between gap-space-xs">
-              <div>
-                <h4 className="font-sans text-label-md text-on-surface font-semibold leading-tight">
-                  {form.title}
-                </h4>
-                <span className="font-mono text-label-code-sm text-secondary font-medium block mt-0.5">
-                  Deadline: {form.deadline}
-                </span>
-              </div>
-
-              <Link
-                href={`/forms#form-${form.id}`}
-                className="px-3.5 py-1.5 bg-primary text-on-primary rounded-full font-sans text-label-md hover:bg-primary-container transition-all shrink-0 font-medium shadow-xs active:scale-95 whitespace-nowrap"
-              >
-                Fill Now
-              </Link>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <h4 className="font-sans text-label-md text-on-surface font-semibold leading-tight line-clamp-2">
+                {form.title}
+              </h4>
+              <span className="font-mono text-label-code-sm text-secondary font-medium block">
+                Deadline: {form.deadline}
+              </span>
             </div>
+
+            <Link
+              href={`/forms#form-${form.id}`}
+              className="px-3.5 py-1.5 bg-primary text-on-primary rounded-full font-sans text-label-md hover:bg-primary-container transition-all shrink-0 font-medium shadow-xs active:scale-95 whitespace-nowrap self-center"
+            >
+              Fill Now
+            </Link>
           </div>
         ))}
       </div>

@@ -1,17 +1,32 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { StudentProfile } from '@/types';
 import { ThemeToggle } from './ThemeToggle';
 import { UserProfileMenu } from './UserProfileMenu';
+import { NotificationPanel, InAppNotification } from '../notifications/NotificationPanel';
 
 interface TopNavbarProps {
   student: StudentProfile;
+  notifications?: InAppNotification[];
+  onMarkAsRead?: (id: string) => void;
+  onMarkAllAsRead?: () => void;
+  onClearAll?: () => void;
 }
 
-export function TopNavbar({ student }: TopNavbarProps) {
+export function TopNavbar({
+  student,
+  notifications = [],
+  onMarkAsRead = () => {},
+  onMarkAllAsRead = () => {},
+  onClearAll = () => {},
+}: TopNavbarProps) {
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
   return (
     <header className="fixed top-0 left-0 right-0 h-16 bg-surface-container-lowest z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border-b border-surface-container">
       <div className="h-16 w-full px-gutter-lg flex items-center justify-between">
@@ -37,16 +52,19 @@ export function TopNavbar({ student }: TopNavbarProps) {
           <div className="flex items-center gap-space-xs">
             <ThemeToggle />
 
-            {/* Notification bell */}
+            {/* Notification bell button */}
             <button
               aria-label="Notifications"
               type="button"
-              className="relative w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"
+              onClick={() => setIsNotificationOpen((prev) => !prev)}
+              className="relative w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors active:scale-95"
             >
               <Bell className="w-4 h-4" />
-              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-error text-on-error font-mono text-[10px] font-bold flex items-center justify-center">
-                3
-              </span>
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-error text-on-error font-mono text-[10px] font-bold flex items-center justify-center animate-in zoom-in-75">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
             </button>
           </div>
 
@@ -56,6 +74,17 @@ export function TopNavbar({ student }: TopNavbarProps) {
           <UserProfileMenu student={student} />
         </div>
       </div>
+
+      {/* In-App Notification Slide-out Panel */}
+      <NotificationPanel
+        isOpen={isNotificationOpen}
+        onClose={() => setIsNotificationOpen(false)}
+        student={student}
+        notifications={notifications}
+        onMarkAsRead={onMarkAsRead}
+        onMarkAllAsRead={onMarkAllAsRead}
+        onClearAll={onClearAll}
+      />
     </header>
   );
 }

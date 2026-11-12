@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   StudentProfile,
@@ -11,6 +11,7 @@ import {
   DashboardView,
 } from '@/types';
 import { TopNavbar } from '../layout/TopNavbar';
+import { InAppNotification } from '../notifications/NotificationPanel';
 import { SidebarNav } from '../layout/SidebarNav';
 import { FeedContainer } from '../feed/FeedContainer';
 import { FormsComplianceView } from '../forms/FormsComplianceView';
@@ -177,10 +178,147 @@ export function DashboardShell({
       (f.targetSection === 'ALL' || f.targetSection === student.section)
   ).length;
 
+  // Read and cleared in-app notifications persisted in localStorage
+  const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      const stored = localStorage.getItem('campus_read_notifications');
+      return stored ? new Set(JSON.parse(stored)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+
+  const [clearedNotifIds, setClearedNotifIds] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      const stored = localStorage.getItem('campus_cleared_notifications');
+      return stored ? new Set(JSON.parse(stored)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+
+  const inAppNotifications: InAppNotification[] = useMemo(() => {
+    const list: InAppNotification[] = [];
+
+    // 1. Pending Forms Due
+    activeForms
+      .filter((f) => f.status === 'pending')
+      .slice(0, 4)
+      .forEach((f) => {
+        const id = `notif-form-${f.id}`;
+        if (!clearedNotifIds.has(id)) {
+          list.push({
+            id,
+            title: `Form Due: ${f.title}`,
+            message: `Mandatory submission required before ${f.deadline}.`,
+            type: 'form',
+            timestamp: f.urgencyText || 'Due soon',
+            isRead: readNotifIds.has(id),
+            link: `/forms#form-${f.id}`,
+          });
+        }
+      });
+
+    // 2. Recent Notices for Student's Section
+    activeNotices.slice(0, 5).forEach((n) => {
+      const id = `notif-notice-${n.id}`;
+      if (!clearedNotifIds.has(id)) {
+        list.push({
+          id,
+          title: n.title,
+          message: `Issued by ${n.issuerClub} for Section ${n.targetSection}.`,
+          type: 'notice',
+          timestamp: n.createdAt,
+          isRead: readNotifIds.has(id),
+          link: `/#notice-${n.id}`,
+        });
+      }
+    });
+
+    // 3. Upcoming Events Passes
+    decoratedEvents.slice(0, 3).forEach((e) => {
+      const id = `notif-event-${e.id}`;
+      if (!clearedNotifIds.has(id)) {
+        list.push({
+          id,
+          title: `Event Pass: ${e.title}`,
+          message: `${e.club} • ${e.venue} • ${e.time}`,
+          type: 'event',
+          timestamp: e.time,
+          isRead: readNotifIds.has(id),
+          link: `/events#event-${e.id}`,
+        });
+      }
+    });
+
+    // 4. Reports (Authorities only)
+    if (reports && reports.length > 0) {
+      reports
+        .filter((r) => r.status === 'pending')
+        .slice(0, 3)
+        .forEach((r) => {
+          const id = `notif-report-${r.id}`;
+          if (!clearedNotifIds.has(id)) {
+            list.push({
+              id,
+              title: `Report Alert: ${r.targetTitle}`,
+              message: `Reported by ${r.reporterName} (${r.reason})`,
+              type: 'report',
+              timestamp: 'Pending review',
+              isRead: readNotifIds.has(id),
+              link: '/reports',
+            });
+          }
+        });
+    }
+
+    return list;
+  }, [activeForms, activeNotices, decoratedEvents, reports, readNotifIds, clearedNotifIds]);
+
+  const handleMarkNotifRead = (id: string) => {
+    setReadNotifIds((prev) => {
+      const next = new Set(prev).add(id);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('campus_read_notifications', JSON.stringify(Array.from(next)));
+      }
+      return next;
+    });
+  };
+
+  const handleMarkAllNotifsRead = () => {
+    const allIds = inAppNotifications.map((n) => n.id);
+    setReadNotifIds((prev) => {
+      const next = new Set([...Array.from(prev), ...allIds]);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('campus_read_notifications', JSON.stringify(Array.from(next)));
+      }
+      return next;
+    });
+  };
+
+  const handleClearAllNotifs = () => {
+    const allIds = inAppNotifications.map((n) => n.id);
+    setClearedNotifIds((prev) => {
+      const next = new Set([...Array.from(prev), ...allIds]);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('campus_cleared_notifications', JSON.stringify(Array.from(next)));
+      }
+      return next;
+    });
+  };
+
   return (
     <div className="min-h-screen bg-surface">
       {/* 1. Global Top Navigation Bar */}
-      <TopNavbar student={student} />
+      <TopNavbar
+        student={student}
+        notifications={inAppNotifications}
+        onMarkAsRead={handleMarkNotifRead}
+        onMarkAllAsRead={handleMarkAllNotifsRead}
+        onClearAll={handleClearAllNotifs}
+      />
 
       {/* 2. Side Navigation Rail (w-72 width preventing badge overlap) */}
       <SidebarNav
