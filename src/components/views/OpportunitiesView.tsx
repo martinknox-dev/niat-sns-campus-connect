@@ -19,6 +19,7 @@ import {
   AlertCircle,
   Clock,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -54,6 +55,42 @@ export interface OpportunityItem {
   created_at: string;
 }
 
+const POPULAR_OPPORTUNITY_TAGS = [
+  'Remote',
+  'Paid',
+  'Frontend',
+  'Backend',
+  'AI / ML',
+  'Full Stack',
+  'Cybersecurity',
+  'Web3',
+  'Cloud',
+  'UI/UX',
+  'Open Source',
+  'Python',
+];
+
+export function formatDeadlineDisplay(deadlineStr?: string) {
+  if (!deadlineStr) return 'Rolling Basis';
+  const d = new Date(deadlineStr);
+  if (isNaN(d.getTime())) return deadlineStr;
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+export function parseToDateInput(val?: string) {
+  if (!val) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+  const d = new Date(val);
+  if (!isNaN(d.getTime())) {
+    return d.toISOString().split('T')[0];
+  }
+  return '';
+}
+
 export function OpportunitiesView() {
   const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
@@ -73,11 +110,12 @@ export function OpportunitiesView() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
   const [createIssuer, setCreateIssuer] = useState('');
-  const [createType, setCreateType] = useState<'internship' | 'hackathon' | 'research' | 'fellowship'>('internship');
+  const [createType, setCreateType] = useState<'internship' | 'hackathon' | 'research' | 'fellowship' | ''>('');
   const [createReward, setCreateReward] = useState('');
   const [createDeadline, setCreateDeadline] = useState('');
   const [createDescription, setCreateDescription] = useState('');
-  const [createTags, setCreateTags] = useState('');
+  const [createTags, setCreateTags] = useState<string[]>([]);
+  const [customTagInput, setCustomTagInput] = useState('');
   const [createApplyUrl, setCreateApplyUrl] = useState('');
   const [createPublishDirectly, setCreatePublishDirectly] = useState(canManage);
 
@@ -185,15 +223,29 @@ export function OpportunitiesView() {
     }
   };
 
+  const handleAddTag = (tag: string) => {
+    const trimmed = tag.trim().replace(/^#/, '');
+    if (!trimmed) return;
+    if (!createTags.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
+      setCreateTags((prev) => [...prev, trimmed]);
+    }
+    setCustomTagInput('');
+  };
+
+  const handleRemoveTag = (tag: string) => {
+    setCreateTags((prev) => prev.filter((t) => t !== tag));
+  };
+
   const handleOpenCreate = () => {
     setCreateTitle('');
-    setCreateIssuer(user?.full_name ? `${user.full_name}'s Dept / Club` : 'Campus Department');
-    setCreateType('internship');
-    setCreateReward('₹10,000 / month');
-    setCreateDeadline('Sep 30, 2026');
+    setCreateIssuer('');
+    setCreateType('');
+    setCreateReward('');
+    setCreateDeadline('');
     setCreateDescription('');
-    setCreateTags('Internship, Mentorship, Web');
-    setCreateApplyUrl('https://careers.snsct.org');
+    setCreateTags([]);
+    setCustomTagInput('');
+    setCreateApplyUrl('');
     setCreatePublishDirectly(canManage);
     setModalError(null);
     setIsCreateOpen(true);
@@ -201,8 +253,15 @@ export function OpportunitiesView() {
 
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createTitle.trim() || !createIssuer.trim() || !createApplyUrl.trim()) {
-      setModalError('Title, Issuer, and Application URL are required.');
+    if (
+      !createTitle.trim() ||
+      !createIssuer.trim() ||
+      !createType ||
+      !createApplyUrl.trim() ||
+      !createDeadline.trim() ||
+      !createDescription.trim()
+    ) {
+      setModalError('Please complete all mandatory fields (Title, Issuer, Category Type, Deadline, Application URL, and Description).');
       return;
     }
 
@@ -210,10 +269,6 @@ export function OpportunitiesView() {
     setModalError(null);
 
     const status = canManage && createPublishDirectly ? 'published' : 'pending_review';
-    const tagArray = createTags
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
 
     try {
       const { data, error } = await supabase
@@ -221,11 +276,11 @@ export function OpportunitiesView() {
         .insert({
           title: createTitle.trim(),
           issuer: createIssuer.trim(),
-          type: createType,
-          reward: createReward.trim() || 'Certificate',
-          deadline: createDeadline.trim() || 'Rolling Basis',
+          type: createType as 'internship' | 'hackathon' | 'research' | 'fellowship',
+          reward: createReward.trim(),
+          deadline: createDeadline.trim(),
           description: createDescription.trim(),
-          tags: tagArray,
+          tags: createTags,
           apply_url: createApplyUrl.trim(),
           status,
           created_by: user?.id || null,
@@ -260,10 +315,11 @@ export function OpportunitiesView() {
     setCreateTitle(item.title);
     setCreateIssuer(item.issuer);
     setCreateType(item.type);
-    setCreateReward(item.reward);
-    setCreateDeadline(item.deadline);
-    setCreateDescription(item.description);
-    setCreateTags((item.tags || []).join(', '));
+    setCreateReward(item.reward || '');
+    setCreateDeadline(parseToDateInput(item.deadline));
+    setCreateDescription(item.description || '');
+    setCreateTags(Array.isArray(item.tags) ? item.tags : []);
+    setCustomTagInput('');
     setCreateApplyUrl(item.apply_url);
     setCreatePublishDirectly(item.status === 'published');
     setModalError(null);
@@ -274,12 +330,20 @@ export function OpportunitiesView() {
     e.preventDefault();
     if (!editingItem) return;
 
+    if (
+      !createTitle.trim() ||
+      !createIssuer.trim() ||
+      !createType ||
+      !createApplyUrl.trim() ||
+      !createDeadline.trim() ||
+      !createDescription.trim()
+    ) {
+      setModalError('Please complete all mandatory fields (Title, Issuer, Category Type, Deadline, Application URL, and Description).');
+      return;
+    }
+
     setModalLoading(true);
     setModalError(null);
-    const tagArray = createTags
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
 
     try {
       const { error } = await supabase
@@ -287,11 +351,11 @@ export function OpportunitiesView() {
         .update({
           title: createTitle.trim(),
           issuer: createIssuer.trim(),
-          type: createType,
+          type: createType as 'internship' | 'hackathon' | 'research' | 'fellowship',
           reward: createReward.trim(),
           deadline: createDeadline.trim(),
           description: createDescription.trim(),
-          tags: tagArray,
+          tags: createTags,
           apply_url: createApplyUrl.trim(),
           status: createPublishDirectly ? 'published' : 'pending_review',
           updated_at: new Date().toISOString(),
@@ -572,7 +636,7 @@ export function OpportunitiesView() {
 
                     <div className="flex items-center gap-1 font-mono text-xs text-on-surface-variant">
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>Closes {item.deadline}</span>
+                      <span>Closes {formatDeadlineDisplay(item.deadline)}</span>
                     </div>
                   </div>
 
@@ -604,10 +668,12 @@ export function OpportunitiesView() {
 
                 <div className="pt-3 border-t border-surface-container flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1 font-mono text-xs text-emerald-700 font-semibold">
-                      <DollarSign className="w-3.5 h-3.5" />
-                      <span>{item.reward}</span>
-                    </div>
+                    {item.reward && item.reward.trim() && (
+                      <div className="flex items-center gap-1 font-mono text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
+                        <DollarSign className="w-3.5 h-3.5" />
+                        <span>{item.reward}</span>
+                      </div>
+                    )}
 
                     {/* Like Action Button */}
                     <button
@@ -727,8 +793,14 @@ export function OpportunitiesView() {
           )}
 
           <form onSubmit={handleSaveCreate} className="space-y-3.5 py-2">
+            {/* Form Guidance Tip */}
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-primary/5 border border-primary/15 text-xs text-on-surface-variant">
+              <Sparkles className="w-4 h-4 text-primary shrink-0" />
+              <span>Tip: All fields are mandatory to submit or publish an opportunity, except Reward / Stipend.</span>
+            </div>
+
             <div className="space-y-1">
-              <Label className="text-xs font-semibold">Title *</Label>
+              <Label className="text-xs font-semibold">Title</Label>
               <Input
                 value={createTitle}
                 onChange={(e) => setCreateTitle(e.target.value)}
@@ -740,11 +812,11 @@ export function OpportunitiesView() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Issuer / Organization *</Label>
+                <Label className="text-xs font-semibold">Issuer / Organization</Label>
                 <Input
                   value={createIssuer}
                   onChange={(e) => setCreateIssuer(e.target.value)}
-                  placeholder="e.g. Centre for Intelligent Systems"
+                  placeholder="eg., Unstop"
                   required
                   className="rounded-xl text-xs"
                 />
@@ -755,8 +827,14 @@ export function OpportunitiesView() {
                 <select
                   value={createType}
                   onChange={(e) => setCreateType(e.target.value as any)}
-                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
+                  required
+                  className={`w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs ${
+                    !createType ? 'text-on-surface-variant/60' : 'text-on-surface'
+                  }`}
                 >
+                  <option value="" disabled>
+                    Select One...
+                  </option>
                   <option value="internship">Internship</option>
                   <option value="hackathon">Hackathon</option>
                   <option value="research">Research Fellowship</option>
@@ -767,7 +845,10 @@ export function OpportunitiesView() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Reward / Stipend</Label>
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">Reward / Stipend</Label>
+                  <span className="text-[10px] text-on-surface-variant">Optional</span>
+                </div>
                 <Input
                   value={createReward}
                   onChange={(e) => setCreateReward(e.target.value)}
@@ -779,16 +860,17 @@ export function OpportunitiesView() {
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">Application Deadline</Label>
                 <Input
+                  type="date"
                   value={createDeadline}
                   onChange={(e) => setCreateDeadline(e.target.value)}
-                  placeholder="e.g. Sep 30, 2026"
+                  required
                   className="rounded-xl text-xs"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs font-semibold">Application Link / URL *</Label>
+              <Label className="text-xs font-semibold">Application Link / URL</Label>
               <Input
                 value={createApplyUrl}
                 onChange={(e) => setCreateApplyUrl(e.target.value)}
@@ -798,14 +880,59 @@ export function OpportunitiesView() {
               />
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Tags (comma separated)</Label>
-              <Input
-                value={createTags}
-                onChange={(e) => setCreateTags(e.target.value)}
-                placeholder="e.g. Next.js, AI, Python, Hardware"
-                className="rounded-xl text-xs"
-              />
+            {/* TAGS WITH ENTER-KEY CREATION */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold">Tags</Label>
+              <div className="flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-xl border border-outline-variant bg-surface-container-lowest focus-within:border-primary">
+                {createTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/10 text-primary"
+                  >
+                    <span>#{tag}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTag(tag)}
+                      className="hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  value={customTagInput}
+                  onChange={(e) => setCustomTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      handleAddTag(customTagInput);
+                    }
+                  }}
+                  placeholder={createTags.length === 0 ? 'Type tag and press Enter...' : '+ Add tag...'}
+                  className="flex-1 min-w-[120px] bg-transparent text-xs outline-none text-on-surface placeholder:text-outline"
+                />
+              </div>
+
+              {/* Suggested Tags */}
+              <div className="space-y-1">
+                <span className="text-[10px] text-on-surface-variant font-medium block">
+                  Suggested tags (click to add):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {POPULAR_OPPORTUNITY_TAGS.filter((t) => !createTags.includes(t))
+                    .slice(0, 8)
+                    .map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => handleAddTag(tag)}
+                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                      >
+                        +{tag}
+                      </button>
+                    ))}
+                </div>
+              </div>
             </div>
 
             <div className="space-y-1">
@@ -815,6 +942,7 @@ export function OpportunitiesView() {
                 onChange={(e) => setCreateDescription(e.target.value)}
                 rows={3}
                 placeholder="Role summary, qualifications, and submission instructions..."
+                required
                 className="rounded-xl text-xs"
               />
             </div>
@@ -864,12 +992,21 @@ export function OpportunitiesView() {
             </div>
           )}
 
+          {/* Guidance Tip */}
+          <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 text-xs text-on-surface-variant flex items-start gap-2">
+            <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-primary font-semibold">Tip:</strong> All fields are mandatory, except Reward / Stipend.
+            </span>
+          </div>
+
           <form onSubmit={handleSaveEdit} className="space-y-3.5 py-2">
             <div className="space-y-1">
-              <Label className="text-xs font-semibold">Title *</Label>
+              <Label className="text-xs font-semibold">Title</Label>
               <Input
                 value={createTitle}
                 onChange={(e) => setCreateTitle(e.target.value)}
+                placeholder="e.g. Google Summer of Code 2026"
                 required
                 className="rounded-xl text-xs"
               />
@@ -877,10 +1014,11 @@ export function OpportunitiesView() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Issuer *</Label>
+                <Label className="text-xs font-semibold">Issuer</Label>
                 <Input
                   value={createIssuer}
                   onChange={(e) => setCreateIssuer(e.target.value)}
+                  placeholder="eg., Unstop"
                   required
                   className="rounded-xl text-xs"
                 />
@@ -891,8 +1029,14 @@ export function OpportunitiesView() {
                 <select
                   value={createType}
                   onChange={(e) => setCreateType(e.target.value as any)}
-                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
+                  required
+                  className={`w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs ${
+                    !createType ? 'text-on-surface-variant/60' : 'text-on-surface'
+                  }`}
                 >
+                  <option value="" disabled>
+                    Select One...
+                  </option>
                   <option value="internship">Internship</option>
                   <option value="hackathon">Hackathon</option>
                   <option value="research">Research Fellowship</option>
@@ -903,10 +1047,14 @@ export function OpportunitiesView() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Reward / Stipend</Label>
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">Reward / Stipend</Label>
+                  <span className="text-[10px] text-on-surface-variant">Optional</span>
+                </div>
                 <Input
                   value={createReward}
                   onChange={(e) => setCreateReward(e.target.value)}
+                  placeholder="e.g. ₹15,000 / month, ₹1 Lakh Pool"
                   className="rounded-xl text-xs"
                 />
               </div>
@@ -914,38 +1062,89 @@ export function OpportunitiesView() {
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">Application Deadline</Label>
                 <Input
+                  type="date"
                   value={createDeadline}
                   onChange={(e) => setCreateDeadline(e.target.value)}
+                  required
                   className="rounded-xl text-xs"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs font-semibold">Application Link / URL *</Label>
+              <Label className="text-xs font-semibold">Application Link / URL</Label>
               <Input
                 value={createApplyUrl}
                 onChange={(e) => setCreateApplyUrl(e.target.value)}
+                placeholder="https://..."
                 required
                 className="rounded-xl text-xs"
               />
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Tags (comma separated)</Label>
-              <Input
-                value={createTags}
-                onChange={(e) => setCreateTags(e.target.value)}
-                className="rounded-xl text-xs"
-              />
+            {/* TAGS WITH ENTER-KEY CREATION */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold">Tags</Label>
+              <div className="flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-xl border border-outline-variant bg-surface-container-lowest focus-within:border-primary">
+                {createTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/10 text-primary"
+                  >
+                    <span>#{tag}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTag(tag)}
+                      className="hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  value={customTagInput}
+                  onChange={(e) => setCustomTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      handleAddTag(customTagInput);
+                    }
+                  }}
+                  placeholder={createTags.length === 0 ? 'Type tag and press Enter...' : '+ Add tag...'}
+                  className="flex-1 min-w-[120px] bg-transparent text-xs outline-none text-on-surface placeholder:text-outline"
+                />
+              </div>
+
+              {/* Suggested Tags */}
+              <div className="space-y-1">
+                <span className="text-[10px] text-on-surface-variant font-medium block">
+                  Suggested tags (click to add):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {POPULAR_OPPORTUNITY_TAGS.filter((t) => !createTags.includes(t))
+                    .slice(0, 8)
+                    .map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => handleAddTag(tag)}
+                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                      >
+                        +{tag}
+                      </button>
+                    ))}
+                </div>
+              </div>
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs font-semibold">Description</Label>
+              <Label className="text-xs font-semibold">Description &amp; Requirements</Label>
               <Textarea
                 value={createDescription}
                 onChange={(e) => setCreateDescription(e.target.value)}
                 rows={3}
+                placeholder="Role summary, qualifications, and submission instructions..."
+                required
                 className="rounded-xl text-xs"
               />
             </div>
