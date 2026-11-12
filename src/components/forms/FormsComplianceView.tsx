@@ -103,6 +103,7 @@ export function FormsComplianceView({
 }: FormsComplianceViewProps) {
   const { user } = useAuth();
   const isStudent = !user || user.system_role === 'student';
+  const isDeveloper = user?.system_role === 'developer';
   const [supabase] = useState(() => createClient());
 
   const [localForms, setLocalForms] = useState<ComplianceForm[]>(forms);
@@ -130,6 +131,8 @@ export function FormsComplianceView({
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [deletingForm, setDeletingForm] = useState<ComplianceForm | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
+  const [deleteAllLoading, setDeleteAllLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -554,44 +557,85 @@ export function FormsComplianceView({
     dismissToast(toastId);
   };
 
-  // Pinned forms state backed by localStorage
-  const [pinnedFormIds, setPinnedFormIds] = useState<Set<string>>(() => {
-    if (typeof window === 'undefined') return new Set();
-    try {
-      const stored = localStorage.getItem('campus_pinned_forms');
-      return stored ? new Set(JSON.parse(stored)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
+  // Globally pinned forms toggle (Restricted to Authorities only; shows at top for everyone)
+  const handleTogglePinForm = async (formId: string) => {
+    if (isStudent) return;
+    const form = localForms.find((f) => f.id === formId);
+    if (!form) return;
+    const newPinned = !form.isPinned;
 
-  const handleTogglePinForm = (formId: string) => {
-    setPinnedFormIds((prev) => {
-      const next = new Set(prev);
-      const isPinned = next.has(formId);
-      if (isPinned) {
-        next.delete(formId);
-        showNotificationToast('Form unpinned from top.');
-      } else {
-        next.add(formId);
-        showNotificationToast('Form pinned to top.');
+    setLocalForms((prev) =>
+      prev.map((f) => (f.id === formId ? { ...f, isPinned: newPinned } : f))
+    );
+
+    try {
+      const { error } = await supabase
+        .from('compliance_forms')
+        .update({ is_pinned: newPinned })
+        .eq('id', formId);
+
+      if (error) {
+        console.error('Failed to update form pin in Supabase:', error);
+        setLocalForms((prev) =>
+          prev.map((f) => (f.id === formId ? { ...f, isPinned: !newPinned } : f))
+        );
+        showNotificationToast('Failed to update pin state.');
+        return;
       }
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('campus_pinned_forms', JSON.stringify(Array.from(next)));
-      }
-      return next;
-    });
+
+      await logClientAction(supabase, {
+        actionType: 'form.update',
+        category: 'compliance',
+        description: `${newPinned ? 'Pinned' : 'Unpinned'} campus form "${form.title}" globally for all users`,
+        metadata: { form_id: formId, is_pinned: newPinned },
+      });
+
+      showNotificationToast(
+        newPinned
+          ? 'Form pinned to top globally for all campus users.'
+          : 'Form unpinned from top.'
+      );
+    } catch (err: any) {
+      console.error('Error toggling pin:', err);
+    }
   };
 
-  // Filter forms based on active tab and sort pinned forms to top
+  // Developer-only: Bulk Delete All Compliance Forms
+  const handleConfirmDeleteAll = async () => {
+    if (!isDeveloper) return;
+    setDeleteAllLoading(true);
+    try {
+      const { error } = await supabase
+        .from('compliance_forms')
+        .delete()
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'form.delete',
+        category: 'compliance',
+        description: 'Purged all campus compliance forms (Developer Bulk Action)',
+      });
+
+      setLocalForms([]);
+      setIsDeleteAllOpen(false);
+      showNotificationToast('All campus compliance forms have been deleted.');
+    } catch (err: any) {
+      showNotificationToast(err.message || 'Failed to delete all forms.');
+    } finally {
+      setDeleteAllLoading(false);
+    }
+  };
+
+  // Filter forms based on active tab and sort globally pinned forms to top
   const filteredForms = visibleActiveForms
     .filter((form) => {
       if (activeTab === 'active') return true;
       return form.category === activeTab;
     })
     .sort((a, b) => {
-      const aPinned = pinnedFormIds.has(a.id) ? 1 : 0;
-      const bPinned = pinnedFormIds.has(b.id) ? 1 : 0;
+      const aPinned = a.isPinned ? 1 : 0;
+      const bPinned = b.isPinned ? 1 : 0;
       return bPinned - aPinned;
     });
 
@@ -608,16 +652,30 @@ export function FormsComplianceView({
           </p>
         </div>
 
-        {!isStudent && (
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="px-4 py-2.5 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0 self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Form</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {isDeveloper && localForms.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsDeleteAllOpen(true)}
+              className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0"
+              title="Delete all compliance forms (Developer Only)"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Delete All</span>
+            </button>
+          )}
+
+          {!isStudent && (
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="px-4 py-2.5 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create Form</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 2. Floating Stacked Toast Notifications with Progress Indicator Fading to Left */}
@@ -848,19 +906,30 @@ export function FormsComplianceView({
                             </span>
                           )}
 
-                          {/* Pin Toggle Button */}
-                          <button
-                            type="button"
-                            onClick={() => handleTogglePinForm(form.id)}
-                            title={pinnedFormIds.has(form.id) ? 'Unpin form from top' : 'Pin form to top'}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              pinnedFormIds.has(form.id)
-                                ? 'text-primary bg-primary/10 hover:bg-primary/20'
-                                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
-                            }`}
-                          >
-                            <Pin className={`w-3.5 h-3.5 ${pinnedFormIds.has(form.id) ? 'fill-primary rotate-45' : ''}`} />
-                          </button>
+                          {/* Pin Toggle Button (Restricted to authorities only) */}
+                          {!isStudent ? (
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePinForm(form.id)}
+                              title={form.isPinned ? 'Unpin form from top (Global)' : 'Pin form to top globally'}
+                              className={`p-1.5 rounded-lg transition-colors ${
+                                form.isPinned
+                                  ? 'text-primary bg-primary/10 hover:bg-primary/20'
+                                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                              }`}
+                            >
+                              <Pin className={`w-3.5 h-3.5 ${form.isPinned ? 'fill-primary rotate-45' : ''}`} />
+                            </button>
+                          ) : (
+                            form.isPinned && (
+                              <span
+                                title="Pinned to top by campus authority"
+                                className="p-1.5 rounded-lg text-primary bg-primary/10"
+                              >
+                                <Pin className="w-3.5 h-3.5 fill-primary rotate-45" />
+                              </span>
+                            )
+                          )}
 
                           {/* Student: Report Icon Button */}
                           {isStudent ? (
@@ -1625,6 +1694,47 @@ export function FormsComplianceView({
             >
               {actionLoading && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Delete Form</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE ALL FORMS DIALOG (Developer Only) */}
+      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" />
+              <span>Purge All Compliance Forms</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Are you sure you want to permanently delete ALL {localForms.length} compliance forms? This developer action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300">
+            <strong>Warning:</strong> All compliance records, surveys, and tracking entries will be wiped immediately.
+          </div>
+
+          <DialogFooter className="gap-2 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsDeleteAllOpen(false)}
+              className="rounded-xl"
+              disabled={deleteAllLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDeleteAll}
+              disabled={deleteAllLoading}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
+            >
+              {deleteAllLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Delete All Forms</span>
             </Button>
           </DialogFooter>
         </DialogContent>

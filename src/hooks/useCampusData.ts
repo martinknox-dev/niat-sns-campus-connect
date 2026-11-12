@@ -136,6 +136,7 @@ export function useCampusData(student: StudentProfile) {
           target_section,
           prefill_url,
           custom_tsv_payload,
+          is_pinned,
           created_at,
           user_form_submissions (
             id,
@@ -214,6 +215,7 @@ export function useCampusData(student: StudentProfile) {
             prefillBaseUrl: row.prefill_url,
             customTsvPayload: row.custom_tsv_payload || undefined,
             status: isSubmitted ? 'completed' : 'pending',
+            isPinned: Boolean(row.is_pinned),
             submittedAt: isSubmitted
               ? formatDateWithTime(submission.submitted_at)
               : undefined,
@@ -237,6 +239,13 @@ export function useCampusData(student: StudentProfile) {
               status: 'Verified Submitted',
             })
           }
+        })
+
+        // Sort forms with globally pinned forms on top
+        mappedForms.sort((a, b) => {
+          const aPin = a.isPinned ? 1 : 0
+          const bPin = b.isPinned ? 1 : 0
+          return bPin - aPin
         })
 
         // Sort history by submission timestamp descending

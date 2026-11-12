@@ -87,6 +87,7 @@ export interface ComplianceForm {
   prefillBaseUrl: string;
   customTsvPayload?: string;
   status: FormStatus;
+  isPinned?: boolean;
   submittedAt?: string;
 }
 

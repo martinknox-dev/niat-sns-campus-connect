@@ -38,6 +38,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ReportsManagementSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { useAuth } from '@/context/AuthContext';
+import { createClient } from '@/lib/supabase/client';
+import { logClientAction } from '@/lib/auditLogger';
 import type { CampusReport, StudentProfile } from '@/types';
 
 interface ReportsManagementViewProps {
@@ -60,6 +62,7 @@ export function ReportsManagementView({
   isLoading = false,
 }: ReportsManagementViewProps) {
   const { isDeveloper } = useAuth();
+  const [supabase] = useState(() => createClient());
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'investigating' | 'resolved' | 'dismissed'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'notice' | 'form' | 'event'>('all');
@@ -72,6 +75,8 @@ export function ReportsManagementView({
   // Delete dialog state
   const [deletingReport, setDeletingReport] = useState<CampusReport | null>(null);
   const [isDeleteSubmitting, setIsDeleteSubmitting] = useState(false);
+  const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
+  const [isDeleteAllSubmitting, setIsDeleteAllSubmitting] = useState(false);
 
   // General action loader for instant updates
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
@@ -163,6 +168,36 @@ export function ReportsManagementView({
       setDeletingReport(null);
     } finally {
       setIsDeleteSubmitting(false);
+    }
+  };
+
+  // Confirm Delete All (Restricted to Developer only)
+  const handleConfirmDeleteAll = async () => {
+    if (!isDeveloper) return;
+    setIsDeleteAllSubmitting(true);
+    try {
+      const { error } = await supabase
+        .from('campus_reports')
+        .delete()
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'report.delete',
+        category: 'system',
+        description: 'Purged all campus reports (Developer Bulk Action)',
+      });
+
+      if (onDeleteReport) {
+        for (const rep of reports) {
+          await onDeleteReport(rep.id);
+        }
+      }
+      setIsDeleteAllOpen(false);
+    } catch (err: any) {
+      console.error('Failed to delete all reports:', err);
+    } finally {
+      setIsDeleteAllSubmitting(false);
     }
   };
 
@@ -274,6 +309,17 @@ export function ReportsManagementView({
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
+          {isDeveloper && reports.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsDeleteAllOpen(true)}
+              className="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
+              title="Purge all campus reports (Developer Only)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete All</span>
+            </button>
+          )}
           <span className="font-mono text-xs px-3 py-1.5 rounded-full bg-surface-container border border-surface-container-high text-secondary font-medium">
             Authorized: {student.fullName}
           </span>
@@ -821,6 +867,51 @@ export function ReportsManagementView({
             >
               {isDeleteSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>Delete Permanently</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE ALL REPORTS DIALOG (Developer Only) */}
+      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader className="space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <DialogTitle className="font-sans text-base font-semibold text-primary">
+                Purge All Campus Reports
+              </DialogTitle>
+            </div>
+            <DialogDescription className="text-xs text-on-surface-variant leading-relaxed">
+              Are you sure you want to permanently delete ALL {reports.length} report records? This developer action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300">
+            <strong>Warning:</strong> All pending, investigating, and resolved report tickets will be wiped immediately from the database.
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-surface-container">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isDeleteAllSubmitting}
+              onClick={() => setIsDeleteAllOpen(false)}
+              className="rounded-xl text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isDeleteAllSubmitting}
+              onClick={handleConfirmDeleteAll}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs flex items-center gap-1.5"
+            >
+              {isDeleteAllSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>Delete All Reports</span>
             </Button>
           </DialogFooter>
         </DialogContent>

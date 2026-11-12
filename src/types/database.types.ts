@@ -273,6 +273,7 @@ export type Database = {
           prefill_url: string
           target_section: Database["public"]["Enums"]["target_audience"]
           title: string
+          is_pinned: boolean | null
         }
         Insert: {
           category?: string | null
@@ -286,6 +287,7 @@ export type Database = {
           prefill_url: string
           target_section?: Database["public"]["Enums"]["target_audience"]
           title: string
+          is_pinned?: boolean | null
         }
         Update: {
           category?: string | null
@@ -299,6 +301,7 @@ export type Database = {
           prefill_url?: string
           target_section?: Database["public"]["Enums"]["target_audience"]
           title?: string
+          is_pinned?: boolean | null
         }
         Relationships: []
       }
