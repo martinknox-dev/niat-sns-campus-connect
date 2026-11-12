@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Compass,
   Search,
@@ -23,11 +23,17 @@ import {
   Crown,
   Calendar,
   Layers,
+  X,
+  UserPlus,
+  Check,
+  EyeOff,
+  CornerDownRight,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -41,11 +47,17 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 
+// =========================================================================
+// TYPES & DATA STRUCTURES
+// =========================================================================
+
 export interface TeamMember {
   id?: string;
   name: string;
   roll_no?: string;
+  section?: string;
   role?: string;
+  status?: 'accepted' | 'invited' | 'rejected';
 }
 
 export interface TeamPost {
@@ -73,7 +85,7 @@ export interface JoinRequest {
   applicant_roll_no: string | null;
   applicant_section: string | null;
   message: string | null;
-  status: 'pending' | 'accepted' | 'rejected' | 'waitlist';
+  status: 'pending' | 'accepted' | 'rejected' | 'waitlist' | 'invited';
   created_at: string;
 }
 
@@ -85,38 +97,72 @@ export interface PostMessage {
   sender_role: string;
   message: string;
   created_at: string;
+  is_deleted?: boolean;
+  deleted_by_name?: string | null;
+  deleted_by_role?: string | null;
+  is_edited?: boolean;
 }
+
+export interface ProfileSummary {
+  id: string;
+  full_name: string;
+  roll_no: string | null;
+  section: string | null;
+  system_role: string;
+}
+
+const POPULAR_SKILLS = [
+  'Next.js',
+  'React',
+  'TypeScript',
+  'Tailwind CSS',
+  'Python',
+  'AI/ML',
+  'PyTorch',
+  'UI/UX Design',
+  'Figma',
+  'Node.js',
+  'FastAPI',
+  'Flutter',
+  'Cloud / DevOps',
+  'Docker',
+  'Cybersecurity',
+  'Data Analytics',
+  'Robotics',
+  'Embedded / IoT',
+  'AR/VR',
+  'Blockchain',
+  'Marketing',
+  'Pitch Deck',
+];
+
+// Helper to compute honest real member counts (Author + accepted members)
+export function getRealMemberCount(post: TeamPost): number {
+  if (!Array.isArray(post.members) || post.members.length === 0) {
+    return 1;
+  }
+  const acceptedOthers = post.members.filter(
+    (m) => m.id !== post.author_id && (m.status === 'accepted' || !m.status)
+  ).length;
+  return 1 + acceptedOthers;
+}
+
+// =========================================================================
+// MAIN TEAM FINDER VIEW COMPONENT
+// =========================================================================
 
 export function TeamFinderView() {
   const { user, isDeveloper } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
   const [supabase] = useState(() => createClient());
 
-  // Check if current user is General Club President
+  // Club president & profiles mapping
   const [isGeneralPresident, setIsGeneralPresident] = useState(false);
+  const [clubPresidentMap, setClubPresidentMap] = useState<Record<string, string>>({});
+  const [allProfiles, setAllProfiles] = useState<ProfileSummary[]>([]);
+  const [profileMap, setProfileMap] = useState<Record<string, ProfileSummary>>({});
 
-  useEffect(() => {
-    async function checkGeneralPresident() {
-      if (!user) return;
-      if (user.system_role === 'president') {
-        setIsGeneralPresident(true);
-        return;
-      }
-      try {
-        const { data } = await supabase
-          .from('clubs')
-          .select('id, president_id, tag, slug')
-          .or('tag.eq.General,slug.eq.general-council');
-        if (data && data.some((c) => c.president_id === user.id)) {
-          setIsGeneralPresident(true);
-        }
-      } catch (err) {
-        console.error('Error checking general president:', err);
-      }
-    }
-    checkGeneralPresident();
-  }, [user, supabase]);
-
+  // Core Data
   const [posts, setPosts] = useState<TeamPost[]>([]);
   const [joinRequests, setJoinRequests] = useState<Record<string, JoinRequest[]>>({});
   const [postMessages, setPostMessages] = useState<Record<string, PostMessage[]>>({});
@@ -127,22 +173,25 @@ export function TeamFinderView() {
   const [isSendingDiscussionMessage, setIsSendingDiscussionMessage] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Message Editing state
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editingMessageText, setEditingMessageText] = useState('');
+  const [isSavingMessageEdit, setIsSavingMessageEdit] = useState(false);
+
+  // Developer Delete Message Choice Modal
+  const [developerDeleteMsg, setDeveloperDeleteMsg] = useState<PostMessage | null>(null);
+  const [isDevDeleteModalOpen, setIsDevDeleteModalOpen] = useState(false);
+
+  // Common UI State
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createProjectName, setCreateProjectName] = useState('');
-  const [createEvent, setCreateEvent] = useState('');
-  const [createDescription, setCreateDescription] = useState('');
-  const [createLookingFor, setCreateLookingFor] = useState('');
-  const [createCurrentMembers, setCreateCurrentMembers] = useState('1');
-  const [createSlotsCapacity, setCreateSlotsCapacity] = useState(''); // empty by default
-  const [createAuthorRole, setCreateAuthorRole] = useState('Project Lead');
-
-  const [editingPost, setEditingPost] = useState<TeamPost | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<TeamPost | null>(null);
+
   const [deletingPost, setDeletingPost] = useState<TeamPost | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
@@ -151,12 +200,39 @@ export function TeamFinderView() {
   const [managingPost, setManagingPost] = useState<TeamPost | null>(null);
   const [isManageRequestsOpen, setIsManageRequestsOpen] = useState(false);
 
-  // Reporting Post
-  const [reportingPost, setReportingPost] = useState<TeamPost | null>(null);
+  // Reporting Dialog
+  const [reportingTarget, setReportingTarget] = useState<{
+    open: boolean;
+    type: string;
+    id: string;
+    title: string;
+    issuer?: string;
+  }>({
+    open: false,
+    type: 'team_finder_post',
+    id: '',
+    title: '',
+  });
 
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
+  // Form Field State (Shared between Create & Edit)
+  const [formProjectName, setFormProjectName] = useState('');
+  const [formEvent, setFormEvent] = useState('Smart India Hackathon 2026');
+  const [formDescription, setFormDescription] = useState('');
+  const [formSkills, setFormSkills] = useState<string[]>(['Next.js', 'Tailwind CSS', 'AI/ML']);
+  const [customSkillInput, setCustomSkillInput] = useState('');
+  const [formAuthorRole, setFormAuthorRole] = useState(''); // Optional!
+  const [formHasExistingMembers, setFormHasExistingMembers] = useState(false);
+  const [formCurrentMembersCount, setFormCurrentMembersCount] = useState<number>(2);
+  const [formSelectedMembers, setFormSelectedMembers] = useState<ProfileSummary[]>([]);
+  const [memberSearchQuery, setMemberSearchQuery] = useState('');
+  const [formSlotsCapacity, setFormSlotsCapacity] = useState('');
+
+  // -----------------------------------------------------------------------
+  // TOAST HANDLER
+  // -----------------------------------------------------------------------
   const showToast = (message: string) => {
     const id = `toast-${Date.now()}`;
     setToasts((prev) => [{ id, message }, ...prev]);
@@ -170,6 +246,59 @@ export function TeamFinderView() {
     }, 4500);
   };
 
+  // -----------------------------------------------------------------------
+  // FETCH PROFILES & CLUBS
+  // -----------------------------------------------------------------------
+  useEffect(() => {
+    async function loadAuxiliaryData() {
+      try {
+        const [clubsRes, profilesRes] = await Promise.all([
+          supabase.from('clubs').select('id, name, tag, slug, president_id'),
+          supabase.from('profiles').select('id, full_name, roll_no, section, system_role'),
+        ]);
+
+        if (clubsRes.data) {
+          const presMap: Record<string, string> = {};
+          clubsRes.data.forEach((c) => {
+            if (c.president_id) {
+              presMap[c.president_id] = c.tag || c.name;
+            }
+          });
+          setClubPresidentMap(presMap);
+
+          if (user) {
+            if (user.system_role === 'president') {
+              setIsGeneralPresident(true);
+            } else {
+              const isGenPres = clubsRes.data.some(
+                (c) =>
+                  c.president_id === user.id &&
+                  (c.tag?.toLowerCase() === 'general' || c.slug === 'general-council')
+              );
+              if (isGenPres) setIsGeneralPresident(true);
+            }
+          }
+        }
+
+        if (profilesRes.data) {
+          const list = profilesRes.data as ProfileSummary[];
+          setAllProfiles(list);
+          const pMap: Record<string, ProfileSummary> = {};
+          list.forEach((p) => {
+            pMap[p.id] = p;
+          });
+          setProfileMap(pMap);
+        }
+      } catch (err) {
+        console.error('Error loading auxiliary data:', err);
+      }
+    }
+    loadAuxiliaryData();
+  }, [supabase, user]);
+
+  // -----------------------------------------------------------------------
+  // FETCH POSTS, REQUESTS, AND MESSAGES
+  // -----------------------------------------------------------------------
   const fetchPosts = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -183,7 +312,6 @@ export function TeamFinderView() {
       } else if (data) {
         const typedData = data as unknown as TeamPost[];
         setPosts(typedData);
-        // If a discussion post is currently active, sync it with latest data
         setActiveDiscussionPost((current) => {
           if (!current) return null;
           return typedData.find((p) => p.id === current.id) || current;
@@ -200,7 +328,10 @@ export function TeamFinderView() {
     try {
       const [reqRes, msgRes] = await Promise.all([
         supabase.from('team_join_requests').select('*'),
-        supabase.from('team_post_messages').select('*').order('created_at', { ascending: true }),
+        supabase
+          .from('team_post_messages')
+          .select('*')
+          .order('created_at', { ascending: true }),
       ]);
 
       if (reqRes.data) {
@@ -225,45 +356,63 @@ export function TeamFinderView() {
     }
   }, [supabase]);
 
+  // Real-time Subscriptions without page reload
   useEffect(() => {
     fetchPosts();
     fetchRequestsAndMessages();
 
-    const channel1 = supabase
-      .channel('realtime:team_finder_posts')
+    const channel = supabase
+      .channel('realtime:team_finder_hub')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'team_finder_posts' },
         () => fetchPosts()
       )
-      .subscribe();
-
-    const channel2 = supabase
-      .channel('realtime:team_join_requests')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'team_join_requests' },
         () => fetchRequestsAndMessages()
       )
-      .subscribe();
-
-    const channel3 = supabase
-      .channel('realtime:team_post_messages')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'team_post_messages' },
-        () => fetchRequestsAndMessages()
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newMsg = payload.new as PostMessage;
+            setPostMessages((prev) => {
+              const list = prev[newMsg.post_id] || [];
+              if (list.some((m) => m.id === newMsg.id)) return prev;
+              return { ...prev, [newMsg.post_id]: [...list, newMsg] };
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new as PostMessage;
+            setPostMessages((prev) => {
+              const list = prev[updated.post_id] || [];
+              return {
+                ...prev,
+                [updated.post_id]: list.map((m) => (m.id === updated.id ? updated : m)),
+              };
+            });
+          } else if (payload.eventType === 'DELETE') {
+            const oldMsg = payload.old as { id: string };
+            setPostMessages((prev) => {
+              const nextState: Record<string, PostMessage[]> = {};
+              for (const pid in prev) {
+                nextState[pid] = prev[pid].filter((m) => m.id !== oldMsg.id);
+              }
+              return nextState;
+            });
+          }
+        }
       )
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel1);
-      supabase.removeChannel(channel2);
-      supabase.removeChannel(channel3);
+      supabase.removeChannel(channel);
     };
   }, [supabase, fetchPosts, fetchRequestsAndMessages]);
 
-  // Handle URL hash changes for deep linking to discussion page (e.g. #discussion-{id})
+  // URL Hash Deep Linking
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -287,7 +436,7 @@ export function TeamFinderView() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, [posts, activeDiscussionPost]);
 
-  // Auto scroll chat to bottom when new messages arrive
+  // Auto scroll chat to bottom when messages update
   useEffect(() => {
     if (activeDiscussionPost && messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
@@ -310,31 +459,87 @@ export function TeamFinderView() {
     }
   };
 
+  // -----------------------------------------------------------------------
+  // SENDER ROLE & SECTION FORMATTER (Requirement 6)
+  // -----------------------------------------------------------------------
+  const getSenderMeta = (senderId: string, currentPostAuthorId: string | null) => {
+    const profile = profileMap[senderId];
+    const presidentClubTag = clubPresidentMap[senderId];
+
+    let roleBadge: string | null = null;
+    let showSection: boolean = true;
+
+    if (profile?.system_role === 'faculty') {
+      roleBadge = 'Faculty';
+      showSection = false; // Faculty does not display section
+    } else if (presidentClubTag) {
+      roleBadge = `President, ${presidentClubTag}`;
+    } else if (profile?.system_role === 'developer') {
+      roleBadge = 'Developer';
+    } else if (senderId === currentPostAuthorId) {
+      roleBadge = 'Squad Lead';
+    } else {
+      // Regular student: do NOT show role
+      roleBadge = null;
+    }
+
+    const sectionText = showSection && profile?.section ? `Sec-${profile.section}` : null;
+    const displayName = profile?.full_name || 'Campus Student';
+
+    return { roleBadge, sectionText, displayName };
+  };
+
+  // -----------------------------------------------------------------------
+  // SEND DISCUSSION MESSAGE
+  // -----------------------------------------------------------------------
   const handleSendDiscussionMessage = async () => {
     const text = discussionMessageInput.trim();
     if (!text || !activeDiscussionPost || !user) return;
 
     setIsSendingDiscussionMessage(true);
     try {
-      const { error } = await supabase.from('team_post_messages').insert({
+      const meta = getSenderMeta(user.id, activeDiscussionPost.author_id);
+      const computedRole = meta.roleBadge || 'Student';
+
+      const optimisticMsg: PostMessage = {
+        id: `temp-${Date.now()}`,
         post_id: activeDiscussionPost.id,
         sender_id: user.id,
         sender_name: user.full_name || 'Campus Student',
-        sender_role:
-          user.system_role === 'developer'
-            ? 'Developer'
-            : user.system_role === 'faculty'
-            ? 'Faculty'
-            : user.id === activeDiscussionPost.author_id
-            ? 'Squad Lead'
-            : 'Student',
+        sender_role: computedRole,
         message: text,
-      });
+        created_at: new Date().toISOString(),
+      };
+
+      // Optimistic push for instant response
+      setPostMessages((prev) => ({
+        ...prev,
+        [activeDiscussionPost.id]: [...(prev[activeDiscussionPost.id] || []), optimisticMsg],
+      }));
+      setDiscussionMessageInput('');
+
+      const { data, error } = await supabase
+        .from('team_post_messages')
+        .insert({
+          post_id: activeDiscussionPost.id,
+          sender_id: user.id,
+          sender_name: user.full_name || 'Campus Student',
+          sender_role: computedRole,
+          message: text,
+        })
+        .select()
+        .single();
 
       if (error) throw error;
 
-      setDiscussionMessageInput('');
-      fetchRequestsAndMessages();
+      if (data) {
+        setPostMessages((prev) => ({
+          ...prev,
+          [activeDiscussionPost.id]: (prev[activeDiscussionPost.id] || []).map((m) =>
+            m.id === optimisticMsg.id ? (data as unknown as PostMessage) : m
+          ),
+        }));
+      }
     } catch (err: any) {
       showToast(err.message || 'Failed to send message.');
     } finally {
@@ -342,14 +547,205 @@ export function TeamFinderView() {
     }
   };
 
+  // -----------------------------------------------------------------------
+  // MESSAGE CRUD HANDLERS (Requirement 8)
+  // -----------------------------------------------------------------------
+  const handleStartEditMessage = (msg: PostMessage) => {
+    setEditingMessageId(msg.id);
+    setEditingMessageText(msg.message);
+  };
+
+  const handleCancelEditMessage = () => {
+    setEditingMessageId(null);
+    setEditingMessageText('');
+  };
+
+  const handleSaveMessageEdit = async (msgId: string) => {
+    if (!editingMessageText.trim() || !activeDiscussionPost) return;
+    setIsSavingMessageEdit(true);
+
+    try {
+      const { error } = await supabase
+        .from('team_post_messages')
+        .update({
+          message: editingMessageText.trim(),
+          is_edited: true,
+        })
+        .eq('id', msgId);
+
+      if (error) throw error;
+
+      setPostMessages((prev) => ({
+        ...prev,
+        [activeDiscussionPost.id]: (prev[activeDiscussionPost.id] || []).map((m) =>
+          m.id === msgId ? { ...m, message: editingMessageText.trim(), is_edited: true } : m
+        ),
+      }));
+
+      setEditingMessageId(null);
+      setEditingMessageText('');
+      showToast('Message updated.');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to edit message.');
+    } finally {
+      setIsSavingMessageEdit(false);
+    }
+  };
+
+  // Normal / Faculty User Delete (or Dev delete trigger)
+  const handleDeleteMessage = async (msg: PostMessage) => {
+    if (!user || !activeDiscussionPost) return;
+
+    // Developer: Prompt choice (Anonymous vs Public)
+    if (isDeveloper) {
+      setDeveloperDeleteMsg(msg);
+      setIsDevDeleteModalOpen(true);
+      return;
+    }
+
+    // Faculty delete
+    if (isFaculty) {
+      try {
+        const facultyName = user.full_name || 'Faculty Member';
+        const { error } = await supabase
+          .from('team_post_messages')
+          .update({
+            is_deleted: true,
+            deleted_by_name: facultyName,
+            deleted_by_role: 'faculty',
+          })
+          .eq('id', msg.id);
+
+        if (error) throw error;
+
+        setPostMessages((prev) => ({
+          ...prev,
+          [activeDiscussionPost.id]: (prev[activeDiscussionPost.id] || []).map((m) =>
+            m.id === msg.id
+              ? {
+                  ...m,
+                  is_deleted: true,
+                  deleted_by_name: facultyName,
+                  deleted_by_role: 'faculty',
+                }
+              : m
+          ),
+        }));
+        showToast('Message removed by Faculty moderation.');
+      } catch (err: any) {
+        showToast(err.message || 'Failed to remove message.');
+      }
+      return;
+    }
+
+    // Author self-delete
+    if (msg.sender_id === user.id) {
+      try {
+        const { error } = await supabase
+          .from('team_post_messages')
+          .update({
+            is_deleted: true,
+            deleted_by_name: user.full_name,
+            deleted_by_role: 'author',
+          })
+          .eq('id', msg.id);
+
+        if (error) throw error;
+
+        setPostMessages((prev) => ({
+          ...prev,
+          [activeDiscussionPost.id]: (prev[activeDiscussionPost.id] || []).map((m) =>
+            m.id === msg.id
+              ? {
+                  ...m,
+                  is_deleted: true,
+                  deleted_by_name: user.full_name,
+                  deleted_by_role: 'author',
+                }
+              : m
+          ),
+        }));
+        showToast('Message deleted.');
+      } catch (err: any) {
+        showToast(err.message || 'Failed to delete message.');
+      }
+    }
+  };
+
+  // Developer Anonymous Delete (Hard delete, no placeholder)
+  const handleDeveloperAnonymousDelete = async () => {
+    if (!developerDeleteMsg || !activeDiscussionPost) return;
+    try {
+      const { error } = await supabase
+        .from('team_post_messages')
+        .delete()
+        .eq('id', developerDeleteMsg.id);
+
+      if (error) throw error;
+
+      setPostMessages((prev) => ({
+        ...prev,
+        [activeDiscussionPost.id]: (prev[activeDiscussionPost.id] || []).filter(
+          (m) => m.id !== developerDeleteMsg.id
+        ),
+      }));
+
+      setIsDevDeleteModalOpen(false);
+      setDeveloperDeleteMsg(null);
+      showToast('Message purged anonymously.');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to anonymously delete message.');
+    }
+  };
+
+  // Developer Public Delete (Soft delete with "deleted by the developer" tombstone)
+  const handleDeveloperPublicDelete = async () => {
+    if (!developerDeleteMsg || !activeDiscussionPost) return;
+    try {
+      const { error } = await supabase
+        .from('team_post_messages')
+        .update({
+          is_deleted: true,
+          deleted_by_name: 'the developer',
+          deleted_by_role: 'developer',
+        })
+        .eq('id', developerDeleteMsg.id);
+
+      if (error) throw error;
+
+      setPostMessages((prev) => ({
+        ...prev,
+        [activeDiscussionPost.id]: (prev[activeDiscussionPost.id] || []).map((m) =>
+          m.id === developerDeleteMsg.id
+            ? {
+                ...m,
+                is_deleted: true,
+                deleted_by_name: 'the developer',
+                deleted_by_role: 'developer',
+              }
+            : m
+        ),
+      }));
+
+      setIsDevDeleteModalOpen(false);
+      setDeveloperDeleteMsg(null);
+      showToast('Message marked as deleted by the developer.');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to publicly delete message.');
+    }
+  };
+
+  // -----------------------------------------------------------------------
+  // JOIN REQUESTS & INVITATION ACCEPT / DECLINE (Requirement 2)
+  // -----------------------------------------------------------------------
   const handleRequestJoin = async (post: TeamPost) => {
     if (!user) {
       showToast('Please log in to send a join request.');
       return;
     }
 
-    // Check if capacity limit reached -> go to waitlist
-    const isFull = post.slots_capacity !== null && post.current_members >= post.slots_capacity;
+    const realCount = getRealMemberCount(post);
+    const isFull = post.slots_capacity !== null && realCount >= post.slots_capacity;
     const requestStatus: 'pending' | 'waitlist' = isFull ? 'waitlist' : 'pending';
 
     try {
@@ -382,9 +778,9 @@ export function TeamFinderView() {
     }
   };
 
+  // Accept user's join request (by Author/Lead)
   const handleAcceptRequest = async (request: JoinRequest, post: TeamPost) => {
     try {
-      // 1. Mark request accepted
       const { error: reqErr } = await supabase
         .from('team_join_requests')
         .update({ status: 'accepted' })
@@ -392,23 +788,25 @@ export function TeamFinderView() {
 
       if (reqErr) throw reqErr;
 
-      // 2. Increment post current_members count e.g. 2/6 -> 3/6
-      const newCurrentMembers = post.current_members + 1;
       const existingMembers = Array.isArray(post.members) ? post.members : [];
       const updatedMembers = [
-        ...existingMembers,
+        ...existingMembers.filter((m) => m.id !== request.applicant_id),
         {
           id: request.applicant_id,
           name: request.applicant_name,
           roll_no: request.applicant_roll_no || undefined,
+          section: request.applicant_section || undefined,
           role: 'Team Member',
+          status: 'accepted' as const,
         },
       ];
+
+      const realCount = 1 + updatedMembers.filter((m) => m.id !== post.author_id && m.status === 'accepted').length;
 
       const { error: postErr } = await supabase
         .from('team_finder_posts')
         .update({
-          current_members: newCurrentMembers,
+          current_members: realCount,
           members: updatedMembers as any,
           updated_at: new Date().toISOString(),
         })
@@ -416,13 +814,7 @@ export function TeamFinderView() {
 
       if (postErr) throw postErr;
 
-      await logClientAction(supabase, {
-        actionType: 'account.update',
-        category: 'club',
-        description: `Accepted ${request.applicant_name} into team "${post.project_name}"`,
-      });
-
-      showToast(`Accepted ${request.applicant_name}! Squad size updated.`);
+      showToast(`Accepted ${request.applicant_name}! Squad roster updated.`);
       fetchPosts();
       fetchRequestsAndMessages();
     } catch (err: any) {
@@ -430,6 +822,7 @@ export function TeamFinderView() {
     }
   };
 
+  // Reject user's join request (by Author/Lead)
   const handleRejectRequest = async (request: JoinRequest) => {
     try {
       const { error } = await supabase
@@ -446,29 +839,206 @@ export function TeamFinderView() {
     }
   };
 
+  // Student accepts squad invitation sent to them
+  const handleAcceptInvitation = async (post: TeamPost, request: JoinRequest) => {
+    if (!user) return;
+    try {
+      const { error: reqErr } = await supabase
+        .from('team_join_requests')
+        .update({ status: 'accepted' })
+        .eq('id', request.id);
+
+      if (reqErr) throw reqErr;
+
+      const existingMembers = Array.isArray(post.members) ? post.members : [];
+      const updatedMembers = existingMembers.map((m) =>
+        m.id === user.id ? { ...m, status: 'accepted' as const } : m
+      );
+
+      const realCount = 1 + updatedMembers.filter((m) => m.id !== post.author_id && m.status === 'accepted').length;
+
+      const { error: postErr } = await supabase
+        .from('team_finder_posts')
+        .update({
+          current_members: realCount,
+          members: updatedMembers as any,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', post.id);
+
+      if (postErr) throw postErr;
+
+      showToast('Invitation accepted! Welcome to the squad.');
+      fetchPosts();
+      fetchRequestsAndMessages();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to accept invitation.');
+    }
+  };
+
+  // Student declines squad invitation sent to them (Name strikethrough in roster)
+  const handleDeclineInvitation = async (post: TeamPost, request: JoinRequest) => {
+    if (!user) return;
+    try {
+      const { error: reqErr } = await supabase
+        .from('team_join_requests')
+        .update({ status: 'rejected' })
+        .eq('id', request.id);
+
+      if (reqErr) throw reqErr;
+
+      const existingMembers = Array.isArray(post.members) ? post.members : [];
+      const updatedMembers = existingMembers.map((m) =>
+        m.id === user.id ? { ...m, status: 'rejected' as const } : m
+      );
+
+      const realCount = 1 + updatedMembers.filter((m) => m.id !== post.author_id && m.status === 'accepted').length;
+
+      const { error: postErr } = await supabase
+        .from('team_finder_posts')
+        .update({
+          current_members: realCount,
+          members: updatedMembers as any,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', post.id);
+
+      if (postErr) throw postErr;
+
+      showToast('Invitation declined.');
+      fetchPosts();
+      fetchRequestsAndMessages();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to decline invitation.');
+    }
+  };
+
+  // -----------------------------------------------------------------------
+  // SKILLS TAGS MANAGEMENT (Requirement 9)
+  // -----------------------------------------------------------------------
+  const handleAddSkill = (skill: string) => {
+    const trimmed = skill.trim();
+    if (!trimmed) return;
+    if (!formSkills.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+      setFormSkills((prev) => [...prev, trimmed]);
+    }
+    setCustomSkillInput('');
+  };
+
+  const handleRemoveSkill = (skill: string) => {
+    setFormSkills((prev) => prev.filter((s) => s !== skill));
+  };
+
+  // -----------------------------------------------------------------------
+  // EXISTING MEMBERS MULTI-SELECT (Requirement 2)
+  // -----------------------------------------------------------------------
+  const toggleSelectMember = (profile: ProfileSummary) => {
+    setFormSelectedMembers((prev) => {
+      const exists = prev.some((p) => p.id === profile.id);
+      if (exists) {
+        return prev.filter((p) => p.id !== profile.id);
+      } else {
+        return [...prev, profile];
+      }
+    });
+  };
+
+  const filteredCandidateProfiles = useMemo(() => {
+    const query = memberSearchQuery.toLowerCase().trim();
+    return allProfiles
+      .filter((p) => p.id !== user?.id)
+      .filter((p) => {
+        if (!query) return true;
+        return (
+          p.full_name.toLowerCase().includes(query) ||
+          (p.roll_no && p.roll_no.toLowerCase().includes(query)) ||
+          (p.section && p.section.toLowerCase().includes(query))
+        );
+      })
+      .slice(0, 10);
+  }, [allProfiles, user, memberSearchQuery]);
+
+  // -----------------------------------------------------------------------
+  // OPEN CREATE & OPEN EDIT DIALOGS
+  // -----------------------------------------------------------------------
   const handleOpenCreate = () => {
-    setCreateProjectName('');
-    setCreateEvent('Smart India Hackathon 2026');
-    setCreateDescription('');
-    setCreateLookingFor('Next.js, Tailwind, AI/ML');
-    setCreateCurrentMembers('1');
-    setCreateSlotsCapacity(''); // Empty by default
-    setCreateAuthorRole('Project Lead');
+    setFormProjectName('');
+    setFormEvent('Smart India Hackathon 2026');
+    setFormDescription('');
+    setFormSkills(['Next.js', 'Tailwind CSS', 'AI/ML']);
+    setCustomSkillInput('');
+    setFormAuthorRole(''); // Optional
+    setFormHasExistingMembers(false);
+    setFormCurrentMembersCount(2);
+    setFormSelectedMembers([]);
+    setMemberSearchQuery('');
+    setFormSlotsCapacity('');
     setModalError(null);
     setIsCreateOpen(true);
   };
 
+  const handleOpenEdit = (post: TeamPost) => {
+    setEditingPost(post);
+    setFormProjectName(post.project_name);
+    setFormEvent(post.event);
+    setFormDescription(post.description);
+    setFormSkills(Array.isArray(post.looking_for) ? post.looking_for : []);
+    setCustomSkillInput('');
+    setFormAuthorRole(post.author_role || '');
+    setFormSlotsCapacity(post.slots_capacity !== null ? String(post.slots_capacity) : '');
+
+    // Existing members setup
+    const existingOthers = (post.members || []).filter((m) => m.id && m.id !== post.author_id);
+    if (existingOthers.length > 0) {
+      setFormHasExistingMembers(true);
+      setFormCurrentMembersCount(1 + existingOthers.length);
+      const preselected: ProfileSummary[] = existingOthers.map((m) => ({
+        id: m.id!,
+        full_name: m.name,
+        roll_no: m.roll_no || null,
+        section: m.section || null,
+        system_role: 'student',
+      }));
+      setFormSelectedMembers(preselected);
+    } else {
+      setFormHasExistingMembers(false);
+      setFormCurrentMembersCount(2);
+      setFormSelectedMembers([]);
+    }
+
+    setMemberSearchQuery('');
+    setModalError(null);
+    setIsEditOpen(true);
+  };
+
+  // -----------------------------------------------------------------------
+  // SAVE CREATE POST
+  // -----------------------------------------------------------------------
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createProjectName.trim() || !createEvent.trim() || !createDescription.trim()) {
+    if (!formProjectName.trim() || !formEvent.trim() || !formDescription.trim()) {
       setModalError('Project Name, Event, and Description are required.');
       return;
     }
 
-    const currentCount = parseInt(createCurrentMembers.trim(), 10) || 1;
+    // Existing members count validation
+    if (formHasExistingMembers) {
+      const requiredInvites = formCurrentMembersCount - 1;
+      if (requiredInvites < 1) {
+        setModalError('Current members count must be at least 2 when including team members.');
+        return;
+      }
+      if (formSelectedMembers.length !== requiredInvites) {
+        setModalError(
+          `Please select exactly ${requiredInvites} team members to match your current members count of ${formCurrentMembersCount}. (Currently selected: ${formSelectedMembers.length})`
+        );
+        return;
+      }
+    }
+
     let capNum: number | null = null;
-    if (createSlotsCapacity.trim()) {
-      capNum = parseInt(createSlotsCapacity.trim(), 10);
+    if (formSlotsCapacity.trim()) {
+      capNum = parseInt(formSlotsCapacity.trim(), 10);
       if (isNaN(capNum) || capNum < 1) {
         setModalError('Slots / Capacity Limit must be a positive number if provided.');
         return;
@@ -478,44 +1048,75 @@ export function TeamFinderView() {
     setModalLoading(true);
     setModalError(null);
 
-    const rolesArray = createLookingFor
-      .split(',')
-      .map((r) => r.trim())
-      .filter(Boolean);
-
     try {
-      const { error } = await supabase.from('team_finder_posts').insert({
-        project_name: createProjectName.trim(),
-        event: createEvent.trim(),
-        description: createDescription.trim(),
-        looking_for: rolesArray,
-        current_members: currentCount,
-        slots_capacity: capNum,
-        author_id: user?.id || null,
-        author_name: user?.full_name || 'Campus Student',
-        author_role: createAuthorRole.trim() || 'Project Lead',
-        author_section: user?.section || 'A',
-        members: [
-          {
-            id: user?.id,
-            name: user?.full_name || 'Campus Student',
-            roll_no: user?.roll_no || undefined,
-            role: createAuthorRole.trim() || 'Project Lead',
-          },
-        ] as any,
-      });
+      const authorMember: TeamMember = {
+        id: user?.id,
+        name: user?.full_name || 'Campus Student',
+        roll_no: user?.roll_no || undefined,
+        section: user?.section || undefined,
+        role: formAuthorRole.trim() || 'Squad Lead',
+        status: 'accepted',
+      };
+
+      const invitedMembers: TeamMember[] = formHasExistingMembers
+        ? formSelectedMembers.map((m) => ({
+            id: m.id,
+            name: m.full_name,
+            roll_no: m.roll_no || undefined,
+            section: m.section || undefined,
+            role: 'Team Member',
+            status: 'invited',
+          }))
+        : [];
+
+      const initialMembers = [authorMember, ...invitedMembers];
+      const initialCount = 1; // Real accepted count starts at 1 (Author)
+
+      const { data: newPost, error } = await supabase
+        .from('team_finder_posts')
+        .insert({
+          project_name: formProjectName.trim(),
+          event: formEvent.trim(),
+          description: formDescription.trim(),
+          looking_for: formSkills,
+          current_members: initialCount,
+          slots_capacity: capNum,
+          author_id: user?.id || null,
+          author_name: user?.full_name || 'Campus Student',
+          author_role: formAuthorRole.trim() || 'Squad Lead',
+          author_section: user?.section || 'A',
+          members: initialMembers as any,
+        })
+        .select()
+        .single();
 
       if (error) throw error;
+
+      // Create invitations in team_join_requests
+      if (newPost && formHasExistingMembers && formSelectedMembers.length > 0) {
+        const inviteInserts = formSelectedMembers.map((m) => ({
+          post_id: newPost.id,
+          applicant_id: m.id,
+          applicant_name: m.full_name,
+          applicant_roll_no: m.roll_no || null,
+          applicant_section: m.section || null,
+          message: `Invited by ${user?.full_name || 'Lead'} to join ${formProjectName.trim()}`,
+          status: 'invited',
+        }));
+
+        await supabase.from('team_join_requests').insert(inviteInserts);
+      }
 
       await logClientAction(supabase, {
         actionType: 'account.update',
         category: 'club',
-        description: `Created team recruitment post: "${createProjectName.trim()}"`,
+        description: `Created squad post: "${formProjectName.trim()}"`,
       });
 
       setIsCreateOpen(false);
-      showToast(`Team post "${createProjectName}" published to Squad Finder!`);
+      showToast(`Squad "${formProjectName}" published!`);
       fetchPosts();
+      fetchRequestsAndMessages();
     } catch (err: any) {
       setModalError(err.message || 'Failed to create team post.');
     } finally {
@@ -523,27 +1124,35 @@ export function TeamFinderView() {
     }
   };
 
-  const handleOpenEdit = (post: TeamPost) => {
-    setEditingPost(post);
-    setCreateProjectName(post.project_name);
-    setCreateEvent(post.event);
-    setCreateDescription(post.description);
-    setCreateLookingFor((post.looking_for || []).join(', '));
-    setCreateCurrentMembers(String(post.current_members));
-    setCreateSlotsCapacity(post.slots_capacity !== null ? String(post.slots_capacity) : '');
-    setCreateAuthorRole(post.author_role);
-    setModalError(null);
-    setIsEditOpen(true);
-  };
-
+  // -----------------------------------------------------------------------
+  // SAVE EDIT POST
+  // -----------------------------------------------------------------------
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPost) return;
 
-    const currentCount = parseInt(createCurrentMembers.trim(), 10) || 1;
+    if (!formProjectName.trim() || !formEvent.trim() || !formDescription.trim()) {
+      setModalError('Project Name, Event, and Description are required.');
+      return;
+    }
+
+    if (formHasExistingMembers) {
+      const requiredInvites = formCurrentMembersCount - 1;
+      if (requiredInvites < 1) {
+        setModalError('Current members count must be at least 2 when including team members.');
+        return;
+      }
+      if (formSelectedMembers.length !== requiredInvites) {
+        setModalError(
+          `Please select exactly ${requiredInvites} team members to match your current members count of ${formCurrentMembersCount}. (Currently selected: ${formSelectedMembers.length})`
+        );
+        return;
+      }
+    }
+
     let capNum: number | null = null;
-    if (createSlotsCapacity.trim()) {
-      capNum = parseInt(createSlotsCapacity.trim(), 10);
+    if (formSlotsCapacity.trim()) {
+      capNum = parseInt(formSlotsCapacity.trim(), 10);
       if (isNaN(capNum) || capNum < 1) {
         setModalError('Slots / Capacity Limit must be a positive number if provided.');
         return;
@@ -553,22 +1162,60 @@ export function TeamFinderView() {
     setModalLoading(true);
     setModalError(null);
 
-    const rolesArray = createLookingFor
-      .split(',')
-      .map((r) => r.trim())
-      .filter(Boolean);
-
     try {
+      const authorMember: TeamMember = {
+        id: editingPost.author_id || user?.id,
+        name: editingPost.author_name || user?.full_name || 'Campus Student',
+        roll_no: user?.roll_no || undefined,
+        section: editingPost.author_section || user?.section || undefined,
+        role: formAuthorRole.trim() || editingPost.author_role || 'Squad Lead',
+        status: 'accepted',
+      };
+
+      const existingMembers = editingPost.members || [];
+      const updatedMembers: TeamMember[] = [authorMember];
+
+      if (formHasExistingMembers) {
+        for (const sel of formSelectedMembers) {
+          const match = existingMembers.find((m) => m.id === sel.id);
+          if (match) {
+            updatedMembers.push(match);
+          } else {
+            updatedMembers.push({
+              id: sel.id,
+              name: sel.full_name,
+              roll_no: sel.roll_no || undefined,
+              section: sel.section || undefined,
+              role: 'Team Member',
+              status: 'invited',
+            });
+            // Send new invite
+            await supabase.from('team_join_requests').insert({
+              post_id: editingPost.id,
+              applicant_id: sel.id,
+              applicant_name: sel.full_name,
+              applicant_roll_no: sel.roll_no || null,
+              applicant_section: sel.section || null,
+              message: `Invited by ${editingPost.author_name} to join ${formProjectName.trim()}`,
+              status: 'invited',
+            });
+          }
+        }
+      }
+
+      const realCount = 1 + updatedMembers.filter((m) => m.id !== editingPost.author_id && m.status === 'accepted').length;
+
       const { error } = await supabase
         .from('team_finder_posts')
         .update({
-          project_name: createProjectName.trim(),
-          event: createEvent.trim(),
-          description: createDescription.trim(),
-          looking_for: rolesArray,
-          current_members: currentCount,
+          project_name: formProjectName.trim(),
+          event: formEvent.trim(),
+          description: formDescription.trim(),
+          looking_for: formSkills,
+          current_members: realCount,
           slots_capacity: capNum,
-          author_role: createAuthorRole.trim(),
+          author_role: formAuthorRole.trim() || 'Squad Lead',
+          members: updatedMembers as any,
           updated_at: new Date().toISOString(),
         })
         .eq('id', editingPost.id);
@@ -578,19 +1225,23 @@ export function TeamFinderView() {
       await logClientAction(supabase, {
         actionType: 'account.update',
         category: 'club',
-        description: `Updated team post: "${createProjectName.trim()}"`,
+        description: `Updated team post: "${formProjectName.trim()}"`,
       });
 
       setIsEditOpen(false);
-      showToast(`Team post "${createProjectName}" updated.`);
+      showToast(`Squad "${formProjectName}" updated.`);
       fetchPosts();
+      fetchRequestsAndMessages();
     } catch (err: any) {
-      setModalError(err.message || 'Failed to update team post.');
+      setModalError(err.message || 'Failed to update squad post.');
     } finally {
       setModalLoading(false);
     }
   };
 
+  // -----------------------------------------------------------------------
+  // DELETE SQUAD (Single & All)
+  // -----------------------------------------------------------------------
   const handleConfirmDelete = async () => {
     if (!deletingPost) return;
     setModalLoading(true);
@@ -605,19 +1256,19 @@ export function TeamFinderView() {
       await logClientAction(supabase, {
         actionType: 'account.update',
         category: 'club',
-        description: `Deleted team post: "${deletingPost.project_name}"`,
+        description: `Deleted squad post: "${deletingPost.project_name}"`,
       });
 
-      // If currently inside the discussion of this deleted post, close it
-      if (activeDiscussionPost?.id === deletingPost.id) {
+      if (activeDiscussionPost && activeDiscussionPost.id === deletingPost.id) {
         handleCloseDiscussion();
       }
 
       setIsDeleteOpen(false);
-      showToast(`Team post "${deletingPost.project_name}" deleted.`);
+      setDeletingPost(null);
+      showToast(`Squad post "${deletingPost.project_name}" deleted.`);
       fetchPosts();
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete team post.');
+      showToast(err.message || 'Failed to delete squad post.');
     } finally {
       setModalLoading(false);
     }
@@ -636,1089 +1287,1630 @@ export function TeamFinderView() {
 
       await logClientAction(supabase, {
         actionType: 'account.update',
-        category: 'club',
-        description: 'Purged all team finder posts (Developer Bulk Action)',
+        category: 'system',
+        description: 'Developer executed bulk delete of all Team Finder posts.',
       });
 
-      handleCloseDiscussion();
+      if (activeDiscussionPost) {
+        handleCloseDiscussion();
+      }
+
       setIsDeleteAllOpen(false);
-      showToast('All team finder posts have been deleted.');
+      showToast('All squad posts deleted.');
       fetchPosts();
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete all team posts.');
+      showToast(err.message || 'Failed to delete all squad listings.');
     } finally {
       setModalLoading(false);
     }
   };
 
-  const filtered = posts.filter((team) => {
-    const query = searchTerm.toLowerCase();
-    return (
-      team.project_name.toLowerCase().includes(query) ||
-      team.event.toLowerCase().includes(query) ||
-      team.description.toLowerCase().includes(query) ||
-      (team.looking_for || []).some((role) => role.toLowerCase().includes(query))
+  // Filtered Posts
+  const filteredPosts = posts.filter((team) => {
+    const q = searchTerm.toLowerCase();
+    const matchProject = team.project_name.toLowerCase().includes(q);
+    const matchEvent = team.event.toLowerCase().includes(q);
+    const matchDesc = team.description.toLowerCase().includes(q);
+    const matchAuthor = team.author_name.toLowerCase().includes(q);
+    const matchLooking = (team.looking_for || []).some((role) =>
+      role.toLowerCase().includes(q)
     );
+    return matchProject || matchEvent || matchDesc || matchAuthor || matchLooking;
   });
 
   // =========================================================================
-  // DEDICATED SQUAD DISCUSSION PAGE VIEW
+  // RENDER COMPONENT
   // =========================================================================
-  if (activeDiscussionPost) {
-    const post = activeDiscussionPost;
-    const isAuthor = user?.id && post.author_id === user.id;
-    const canModify = isDeveloper || isAuthor;
-    const canDelete = isDeveloper || isFaculty || isGeneralPresident || isAuthor;
 
-    const postRequests = joinRequests[post.id] || [];
-    const userRequest = user ? postRequests.find((r) => r.applicant_id === user.id) : null;
-    const isFull = post.slots_capacity !== null && post.current_members >= post.slots_capacity;
-    const pendingReqCount = postRequests.filter((r) => r.status === 'pending' || r.status === 'waitlist').length;
-    const messages = postMessages[post.id] || [];
+  return (
+    <div className="w-full relative min-h-screen">
+      {/* ===================================================================== */}
+      {/* VIEW SWITCH: DEDICATED DISCUSSION PAGE vs MAIN LIST */}
+      {/* ===================================================================== */}
+      {activeDiscussionPost ? (
+        // -------------------------------------------------------------------
+        // DEDICATED SQUAD DISCUSSION PAGE
+        // -------------------------------------------------------------------
+        (() => {
+          const post = activeDiscussionPost;
+          const isAuthor = user?.id && post.author_id === user.id;
+          const canModify = isDeveloper || isAuthor;
+          const canDelete = isDeveloper || isFaculty || isGeneralPresident || isAuthor;
 
-    return (
-      <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
-        {/* Top Navigation & Breadcrumb Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-container pb-4">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleCloseDiscussion}
-              className="p-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-primary transition-colors flex items-center gap-1.5 text-xs font-semibold"
-              title="Return to Squad Listings"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Squads</span>
-            </button>
+          const postRequests = joinRequests[post.id] || [];
+          const userRequest = user ? postRequests.find((r) => r.applicant_id === user.id) : null;
+          const realCount = getRealMemberCount(post);
+          const isFull = post.slots_capacity !== null && realCount >= post.slots_capacity;
+          const pendingReqCount = postRequests.filter(
+            (r) => r.status === 'pending' || r.status === 'waitlist'
+          ).length;
+          const messages = postMessages[post.id] || [];
+          const myInvite = postRequests.find(
+            (r) => r.applicant_id === user?.id && r.status === 'invited'
+          );
 
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
-                  {post.event}
-                </span>
-
-                {/* Raw Count (No "Members filled", empty if capacity null) */}
-                {post.slots_capacity !== null && (
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container text-on-surface">
-                    {post.current_members}/{post.slots_capacity}
-                  </span>
-                )}
-              </div>
-              <h1 className="text-xl font-bold font-sans text-primary tracking-tight mt-0.5">
-                {post.project_name}
-              </h1>
-            </div>
-          </div>
-
-          {/* Quick Actions in Header */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {(isAuthor || isDeveloper) ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setManagingPost(post);
-                  setIsManageRequestsOpen(true);
-                }}
-                className="py-1.5 px-3 rounded-xl bg-primary/10 hover:bg-primary/20 text-xs font-semibold text-primary flex items-center gap-1.5 transition-all"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Manage Requests ({postRequests.length})</span>
-                {pendingReqCount > 0 && <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />}
-              </button>
-            ) : userRequest ? (
-              <span className="font-mono text-xs px-3 py-1.5 rounded-xl bg-surface-container text-secondary font-medium flex items-center gap-1.5">
-                {userRequest.status === 'accepted' ? (
-                  <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Accepted Member</span>
-                  </span>
-                ) : userRequest.status === 'waitlist' ? (
-                  <span className="text-amber-700 font-semibold flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>On Waitlist</span>
-                  </span>
-                ) : userRequest.status === 'rejected' ? (
-                  <span className="text-rose-700 font-semibold">Declined</span>
-                ) : (
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>Request Pending</span>
-                  </span>
-                )}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleRequestJoin(post)}
-                className="py-1.5 px-3.5 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{isFull ? 'Join Waitlist' : 'Request to Join Squad'}</span>
-              </button>
-            )}
-
-            {canModify && (
-              <button
-                type="button"
-                onClick={() => handleOpenEdit(post)}
-                className="p-2 rounded-xl text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
-                title="Edit Post"
-              >
-                <Edit3 className="w-4 h-4" />
-              </button>
-            )}
-
-            {canDelete && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDeletingPost(post);
-                  setIsDeleteOpen(true);
-                }}
-                className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                title="Delete Post"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-
-            {!canModify && (
-              <button
-                type="button"
-                onClick={() => setReportingPost(post)}
-                className="p-2 rounded-xl text-on-surface-variant hover:text-amber-600 transition-colors"
-                title="Report Post"
-              >
-                <Flag className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Floating Toasts */}
-        {toasts.length > 0 && (
-          <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-            {toasts.map((toast) => (
-              <div
-                key={toast.id}
-                className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
-                  toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
-                    {toast.message}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Main 2-Column Discussion Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* LEFT 2 COLUMNS: Dedicated Communication Thread */}
-          <div className="lg:col-span-2 bg-surface-container-lowest rounded-2xl border border-surface-container shadow-xs overflow-hidden flex flex-col h-[700px]">
-            {/* Chat Room Banner */}
-            <div className="p-4 bg-surface-container-low border-b border-surface-container flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                  <MessageSquare className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm text-primary">Squad Discussion Room</h3>
-                  <p className="text-[11px] text-on-surface-variant">
-                    Realtime strategy, role inquiries, and collaboration notes
-                  </p>
-                </div>
-              </div>
-              <span className="font-mono text-xs px-2.5 py-1 rounded-full bg-surface-container text-on-surface font-semibold">
-                {messages.length} messages
-              </span>
-            </div>
-
-            {/* Scrollable Messages Thread */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-3.5">
-              {messages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-8 space-y-2">
-                  <div className="w-12 h-12 rounded-2xl bg-surface-container flex items-center justify-center text-outline">
-                    <MessageSquare className="w-6 h-6" />
-                  </div>
-                  <h4 className="font-semibold text-sm text-primary">No messages yet</h4>
-                  <p className="text-xs text-on-surface-variant max-w-sm">
-                    Start the conversation! Introduce yourself, ask about required skillsets, or coordinate your hackathon submission.
-                  </p>
-                </div>
-              ) : (
-                messages.map((msg) => {
-                  const isSelf = user?.id && msg.sender_id === user.id;
-                  const isPostAuthor = msg.sender_id === post.author_id;
-
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}
-                    >
-                      <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px]">
-                        <span className="font-semibold text-on-surface">{msg.sender_name}</span>
-                        <span
-                          className={`px-1.5 py-0.2 rounded-md font-mono text-[9px] font-semibold ${
-                            isPostAuthor
-                              ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300'
-                              : msg.sender_role === 'Developer'
-                              ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-300'
-                              : msg.sender_role === 'Faculty'
-                              ? 'bg-blue-100 text-blue-900 dark:bg-blue-950/80 dark:text-blue-300'
-                              : 'bg-surface-container text-on-surface-variant'
-                          }`}
-                        >
-                          {isPostAuthor ? 'Squad Lead' : msg.sender_role}
-                        </span>
-                        <span className="text-outline text-[10px]">
-                          {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-
-                      <div
-                        className={`max-w-[85%] rounded-2xl p-3.5 text-xs leading-relaxed font-sans shadow-xs ${
-                          isSelf
-                            ? 'bg-primary text-on-primary rounded-tr-xs'
-                            : 'bg-surface-container-low text-on-surface border border-surface-container rounded-tl-xs'
-                        }`}
-                      >
-                        <p className="whitespace-pre-wrap break-words">{msg.message}</p>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Sticky Chat Input Bar */}
-            <div className="p-3 bg-surface-container-low border-t border-surface-container">
-              <div className="flex items-center gap-2">
-                <Input
-                  value={discussionMessageInput}
-                  onChange={(e) => setDiscussionMessageInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendDiscussionMessage();
-                    }
-                  }}
-                  placeholder={`Write a message to ${post.project_name} squad...`}
-                  className="rounded-xl text-xs bg-surface-container-lowest h-10 border-outline-variant/60"
-                  disabled={!user || isSendingDiscussionMessage}
-                />
-                <Button
-                  type="button"
-                  onClick={handleSendDiscussionMessage}
-                  disabled={!user || !discussionMessageInput.trim() || isSendingDiscussionMessage}
-                  className="rounded-xl bg-primary text-on-primary h-10 px-4 flex items-center gap-1.5 shrink-0"
-                >
-                  {isSendingDiscussionMessage ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <>
-                      <span>Send</span>
-                      <Send className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </Button>
-              </div>
-              {!user && (
-                <p className="text-[10px] text-amber-700 dark:text-amber-400 mt-1.5 px-1">
-                  Please log in to participate in the squad discussion thread.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* RIGHT 1 COLUMN: Squad Details & Roster Info */}
-          <div className="space-y-4">
-            {/* Squad Pitch Card */}
-            <div className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs space-y-3">
-              <div className="flex items-center gap-2">
-                <Compass className="w-4 h-4 text-primary" />
-                <h3 className="font-bold text-sm text-primary">Squad Pitch &amp; Vision</h3>
-              </div>
-              <p className="text-xs text-on-surface-variant font-sans leading-relaxed">
-                {post.description}
-              </p>
-
-              <div className="space-y-1.5 pt-2 border-t border-surface-container">
-                <span className="font-mono text-[10px] uppercase font-bold text-on-surface-variant block">
-                  Seeking Roles &amp; Skillsets:
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {(post.looking_for || []).map((role) => (
-                    <span
-                      key={role}
-                      className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium"
-                    >
-                      +{role}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Squad Lead Info */}
-            <div className="bg-surface-container-lowest p-4 rounded-2xl border border-surface-container shadow-xs flex items-center justify-between">
-              <div className="space-y-0.5">
-                <span className="text-[10px] text-on-surface-variant font-medium block">Squad Organizer</span>
-                <p className="font-bold text-xs text-primary">{post.author_name}</p>
-                <p className="text-[11px] text-secondary font-mono">
-                  {post.author_role} {post.author_section && `• Sec-${post.author_section}`}
-                </p>
-              </div>
-              <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
-                <Crown className="w-4 h-4" />
-              </div>
-            </div>
-
-            {/* Accepted Squad Roster */}
-            <div className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Users className="w-4 h-4 text-primary" />
-                  <h3 className="font-bold text-sm text-primary">Squad Roster</h3>
-                </div>
-                {post.slots_capacity !== null && (
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container">
-                    {post.current_members}/{post.slots_capacity}
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                {Array.isArray(post.members) && post.members.length > 0 ? (
-                  post.members.map((member, idx) => (
-                    <div
-                      key={member.id || idx}
-                      className="p-2.5 rounded-xl bg-surface-container-low flex items-center justify-between text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <span className="font-semibold text-on-surface block">{member.name}</span>
-                        {member.roll_no && (
-                          <span className="font-mono text-[10px] text-on-surface-variant block">
-                            {member.roll_no}
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-secondary font-medium">
-                        {member.role || 'Member'}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-on-surface-variant italic py-2">
-                    {post.author_name} (Lead)
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Quick Requests Preview for Author */}
-            {(isAuthor || isDeveloper) && postRequests.length > 0 && (
-              <div className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-xs text-primary flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-secondary" />
-                    <span>Pending Requests ({pendingReqCount})</span>
-                  </h4>
+          return (
+            <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
+              {/* Header Navigation Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-container pb-4">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => {
-                      setManagingPost(post);
-                      setIsManageRequestsOpen(true);
-                    }}
-                    className="text-[11px] text-primary font-semibold hover:underline"
+                    onClick={handleCloseDiscussion}
+                    className="p-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1.5 text-xs font-semibold"
                   >
-                    View All
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Back to Squads</span>
                   </button>
-                </div>
-
-                <div className="space-y-2">
-                  {postRequests.slice(0, 3).map((req) => (
-                    <div
-                      key={req.id}
-                      className="p-2.5 rounded-xl bg-surface-container-low flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="truncate">
-                        <span className="font-semibold block truncate">{req.applicant_name}</span>
-                        <span className="text-[10px] font-mono text-on-surface-variant">
-                          Status: {req.status}
-                        </span>
-                      </div>
-
-                      {req.status !== 'accepted' && (
-                        <button
-                          type="button"
-                          onClick={() => handleAcceptRequest(req, post)}
-                          className="px-2 py-1 bg-emerald-600 text-white rounded-lg text-[10px] font-semibold hover:bg-emerald-700"
-                        >
-                          Accept
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* MODALS RENDERED INSIDE DISCUSSION VIEW AS WELL */}
-        {/* MANAGE JOIN REQUESTS MODAL */}
-        <Dialog open={isManageRequestsOpen} onOpenChange={setIsManageRequestsOpen}>
-          <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
-                <Users className="w-5 h-5 text-primary" />
-                <span>Squad Join Requests</span>
-              </DialogTitle>
-              <DialogDescription className="text-xs text-on-surface-variant">
-                Accept applicants to add them as members and update squad size.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-2">
-              <div className="p-3 rounded-xl bg-surface-container-low flex items-center justify-between text-xs">
-                <span className="font-semibold text-on-surface">Squad Members:</span>
-                <span className="font-mono font-bold text-primary">
-                  {post.slots_capacity !== null
-                    ? `${post.current_members}/${post.slots_capacity}`
-                    : `${post.current_members} members`}
-                </span>
-              </div>
-
-              {postRequests.length === 0 ? (
-                <p className="text-xs text-on-surface-variant text-center py-6 italic">
-                  No applicants have requested to join this squad yet.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {postRequests.map((req) => (
-                    <div
-                      key={req.id}
-                      className="p-3 rounded-xl border border-surface-container bg-surface-container-lowest flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 font-semibold text-on-surface">
-                          <span>{req.applicant_name}</span>
-                          {req.applicant_section && (
-                            <span className="font-mono text-[10px] text-secondary">
-                              (Sec-{req.applicant_section})
-                            </span>
-                          )}
-                          {req.status === 'waitlist' && (
-                            <span className="px-2 py-0.2 rounded-full text-[10px] bg-amber-100 text-amber-800 font-semibold">
-                              Waitlist
-                            </span>
-                          )}
-                          {req.status === 'accepted' && (
-                            <span className="px-2 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-semibold">
-                              Accepted
-                            </span>
-                          )}
-                        </div>
-                        {req.message && (
-                          <p className="text-[11px] text-on-surface-variant italic">
-                            &ldquo;{req.message}&rdquo;
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {req.status !== 'accepted' && (
-                          <button
-                            type="button"
-                            onClick={() => handleAcceptRequest(req, post)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold text-[11px] flex items-center gap-1 hover:bg-emerald-700 shadow-xs"
-                          >
-                            <UserCheck className="w-3.5 h-3.5" />
-                            <span>Accept</span>
-                          </button>
-                        )}
-
-                        {req.status !== 'rejected' && (
-                          <button
-                            type="button"
-                            onClick={() => handleRejectRequest(req)}
-                            className="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold text-[11px] flex items-center gap-1"
-                          >
-                            <UserX className="w-3.5 h-3.5" />
-                            <span>Reject</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsManageRequestsOpen(false)}
-                className="rounded-xl"
-              >
-                Close
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* DELETE MODAL */}
-        <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-          <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-            <DialogHeader>
-              <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-                <Trash2 className="w-5 h-5 text-rose-600" />
-                <span>Delete Squad Post</span>
-              </DialogTitle>
-              <DialogDescription className="text-xs text-on-surface-variant">
-                Are you sure you want to delete this squad listing?
-              </DialogDescription>
-            </DialogHeader>
-
-            <DialogFooter className="gap-2 pt-3">
-              <Button type="button" variant="outline" onClick={() => setIsDeleteOpen(false)} className="rounded-xl">
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={handleConfirmDelete}
-                disabled={modalLoading}
-                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
-              >
-                {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-                <span>Delete Post</span>
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* REPORT MODAL */}
-        {reportingPost && (
-          <ReportIssueDialog
-            open={Boolean(reportingPost)}
-            onOpenChange={(open) => {
-              if (!open) setReportingPost(null);
-            }}
-            targetType="team"
-            targetId={reportingPost.id}
-            targetTitle={reportingPost.project_name}
-            targetIssuer={reportingPost.author_name}
-            onSubmitSuccess={(msg) => showToast(msg)}
-          />
-        )}
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // MAIN SQUAD LISTINGS VIEW
-  // =========================================================================
-  return (
-    <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
-      {/* Top Header */}
-      <div className="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-            <Compass className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold font-sans text-on-surface">
-              Campus Team Finder
-            </h2>
-            <p className="text-sm text-on-surface-variant font-sans">
-              Form multi-disciplinary squads for hackathons, engineering competitions, and capstones
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {isDeveloper && posts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setIsDeleteAllOpen(true)}
-              className="px-3 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95"
-              title="Delete all posts (Developer Only)"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete All</span>
-            </button>
-          )}
-
-          {/* Everyone has the ability to write / create post */}
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="px-4 py-2 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Squad Post</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Floating Toasts */}
-      {toasts.length > 0 && (
-        <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
-                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {toast.message}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Search Input */}
-      <div className="relative w-full max-w-md">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-        <Input
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search required roles (e.g. Next.js, AI/ML, Flutter)..."
-          className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
-        />
-      </div>
-
-      {/* Grid */}
-      {isLoading ? (
-        <div className="p-12 text-center text-xs text-on-surface-variant flex items-center justify-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          <span>Loading recruiting squads...</span>
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="p-12 text-center bg-surface-container-lowest rounded-2xl border border-surface-container space-y-2">
-          <Compass className="w-10 h-10 text-outline mx-auto" />
-          <h3 className="font-semibold text-sm text-primary">No squads found</h3>
-          <p className="text-xs text-on-surface-variant">Be the first to create a team post for upcoming competitions!</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((team) => {
-            const isAuthor = user?.id && team.author_id === user.id;
-            const canModify = isDeveloper || isAuthor;
-            const canDelete = isDeveloper || isFaculty || isGeneralPresident || isAuthor;
-
-            const postRequests = joinRequests[team.id] || [];
-            const userRequest = user ? postRequests.find((r) => r.applicant_id === user.id) : null;
-            const isFull = team.slots_capacity !== null && team.current_members >= team.slots_capacity;
-            const pendingReqCount = postRequests.filter((r) => r.status === 'pending' || r.status === 'waitlist').length;
-            const messages = postMessages[team.id] || [];
-
-            return (
-              <div
-                key={team.id}
-                className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs flex flex-col justify-between space-y-4 hover:border-primary/40 transition-all"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
-                      {team.event}
-                    </span>
-
-                    {/* Capacity Count: IF slots_capacity is provided, show raw count e.g. 2/4 (NO "Members filled"). If null, show NOTHING! */}
-                    {team.slots_capacity !== null && team.slots_capacity !== undefined && (
-                      <div className="flex items-center gap-1 font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container text-on-surface">
-                        <Users className="w-3.5 h-3.5 text-secondary" />
-                        <span>
-                          {team.current_members}/{team.slots_capacity}
-                        </span>
-                      </div>
-                    )}
-                  </div>
 
                   <div>
-                    <h3 className="text-base font-bold font-sans text-primary">
-                      {team.project_name}
-                    </h3>
-                    <p className="font-sans text-xs text-secondary font-medium mt-0.5 flex items-center gap-1">
-                      <span>Lead: {team.author_name}</span>
-                      <span className="text-outline">•</span>
-                      <span>{team.author_role}</span>
-                      {team.author_section && <span>(Sec-{team.author_section})</span>}
+                    <div className="flex items-center gap-2">
+                      <h1 className="text-xl md:text-2xl font-bold font-sans text-primary">
+                        {post.project_name}
+                      </h1>
+                      <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-secondary/10 text-secondary font-semibold">
+                        {post.event}
+                      </span>
+                    </div>
+                    <p className="text-xs text-on-surface-variant font-mono">
+                      Lead: <span className="text-primary font-semibold">{post.author_name}</span>{' '}
+                      {post.author_section && `• Sec-${post.author_section}`} • Squad Size:{' '}
+                      <span className="font-bold text-primary">
+                        {realCount}
+                        {post.slots_capacity !== null && `/${post.slots_capacity}`}
+                      </span>
                     </p>
                   </div>
+                </div>
 
-                  <p className="text-xs text-on-surface-variant font-sans leading-relaxed line-clamp-3">
-                    {team.description}
-                  </p>
+                {/* Actions Toolbar */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Join Request / Waitlist Button */}
+                  {!isAuthor && !myInvite && (
+                    <Button
+                      size="sm"
+                      disabled={userRequest?.status === 'pending' || userRequest?.status === 'accepted'}
+                      onClick={() => handleRequestJoin(post)}
+                      className={`rounded-xl text-xs font-semibold ${
+                        userRequest?.status === 'accepted'
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : userRequest?.status === 'waitlist'
+                          ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                          : isFull
+                          ? 'bg-secondary hover:bg-secondary/90 text-on-secondary'
+                          : 'bg-primary text-on-primary hover:bg-primary/90'
+                      }`}
+                    >
+                      {userRequest?.status === 'accepted' ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                          <span>Squad Member</span>
+                        </>
+                      ) : userRequest?.status === 'waitlist' ? (
+                        <>
+                          <Clock className="w-3.5 h-3.5 mr-1" />
+                          <span>On Waitlist</span>
+                        </>
+                      ) : userRequest?.status === 'pending' ? (
+                        <>
+                          <Clock className="w-3.5 h-3.5 mr-1" />
+                          <span>Request Pending</span>
+                        </>
+                      ) : isFull ? (
+                        <>
+                          <Clock className="w-3.5 h-3.5 mr-1" />
+                          <span>Join Waitlist</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-3.5 h-3.5 mr-1" />
+                          <span>Request to Join</span>
+                        </>
+                      )}
+                    </Button>
+                  )}
 
-                  <div className="space-y-1.5 pt-1">
-                    <span className="font-mono text-[10px] uppercase font-bold text-on-surface-variant block">
-                      Seeking Teammates In:
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(team.looking_for || []).map((role) => (
-                        <span
-                          key={role}
-                          className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium"
-                        >
-                          +{role}
+                  {/* Manage Requests Button for Author */}
+                  {(isAuthor || isDeveloper) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setManagingPost(post);
+                        setIsManageRequestsOpen(true);
+                      }}
+                      className="rounded-xl text-xs relative flex items-center gap-1.5"
+                    >
+                      <Users className="w-3.5 h-3.5 text-primary" />
+                      <span>Requests</span>
+                      {pendingReqCount > 0 && (
+                        <span className="w-4 h-4 rounded-full bg-primary text-on-primary text-[10px] flex items-center justify-center font-bold">
+                          {pendingReqCount}
                         </span>
-                      ))}
+                      )}
+                    </Button>
+                  )}
+
+                  {/* Edit Squad Button */}
+                  {canModify && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleOpenEdit(post)}
+                      className="rounded-xl text-xs flex items-center gap-1.5 hover:bg-surface-container"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Edit Squad</span>
+                    </Button>
+                  )}
+
+                  {/* Delete Squad Button */}
+                  {canDelete && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setDeletingPost(post);
+                        setIsDeleteOpen(true);
+                      }}
+                      className="rounded-xl text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  )}
+
+                  {/* Report Button */}
+                  {!isAuthor && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setReportingTarget({
+                          open: true,
+                          type: 'team_finder_post',
+                          id: post.id,
+                          title: post.project_name,
+                          issuer: post.author_name,
+                        })
+                      }
+                      className="rounded-xl text-xs text-on-surface-variant hover:text-rose-600"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* INVITATION CALLOUT BANNER (Requirement 2) */}
+              {myInvite && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      <h4 className="font-bold text-sm text-on-surface">
+                        You were invited to join this squad!
+                      </h4>
+                    </div>
+                    <p className="text-xs text-on-surface-variant font-sans">
+                      {post.author_name} selected you as an existing member for {post.project_name}.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      onClick={() => handleAcceptInvitation(post, myInvite)}
+                      className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Accept Invitation</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDeclineInvitation(post, myInvite)}
+                      className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs"
+                    >
+                      <span>Decline</span>
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* 2-COLUMN WORKSPACE: LEFT 2 COLS FOR LIVE CHAT, RIGHT 1 COL FOR SQUAD DETAILS */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* LEFT 2 COLUMNS: Real-Time Discussion Thread */}
+                <div className="lg:col-span-2 bg-surface-container-lowest rounded-2xl border border-surface-container shadow-xs flex flex-col h-[700px] overflow-hidden">
+                  <div className="p-4 border-b border-surface-container bg-surface-container-low/50 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4 text-primary" />
+                      <h3 className="font-bold text-sm text-primary">Squad Discussion Thread</h3>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-surface-container text-secondary font-semibold">
+                        {messages.length} messages
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span>Realtime Active</span>
+                    </div>
+                  </div>
+
+                  {/* Messages Feed */}
+                  <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                    {messages.length === 0 ? (
+                      <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2 text-on-surface-variant">
+                        <MessageSquare className="w-8 h-8 text-outline-variant/60" />
+                        <p className="text-xs font-medium">No messages yet in this squad thread.</p>
+                        <p className="text-[11px] text-outline max-w-sm">
+                          Ask about open roles, discuss project vision, or coordinate with the squad lead!
+                        </p>
+                      </div>
+                    ) : (
+                      messages.map((msg) => {
+                        const meta = getSenderMeta(msg.sender_id, post.author_id);
+                        const isOwn = user?.id === msg.sender_id;
+                        const isEditingThis = editingMessageId === msg.id;
+
+                        // Deleted Message Tombstone (Requirement 8)
+                        if (msg.is_deleted) {
+                          let tombstoneText = 'This message was deleted';
+                          if (msg.deleted_by_role === 'faculty') {
+                            tombstoneText = `This message was deleted by ${
+                              msg.deleted_by_name || 'Faculty'
+                            }`;
+                          } else if (msg.deleted_by_role === 'developer') {
+                            tombstoneText = 'This message was deleted by the developer';
+                          }
+
+                          return (
+                            <div
+                              key={msg.id}
+                              className="p-3 rounded-xl bg-surface-container-low/40 border border-dashed border-outline-variant/40 text-xs italic text-on-surface-variant flex items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2">
+                                <AlertCircle className="w-3.5 h-3.5 text-outline" />
+                                <span>{tombstoneText}</span>
+                              </div>
+                              {/* Dev purge option */}
+                              {isDeveloper && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeveloperDeleteMsg(msg);
+                                    setIsDevDeleteModalOpen(true);
+                                  }}
+                                  className="text-[10px] text-rose-600 hover:underline font-mono not-italic"
+                                >
+                                  Purge
+                                </button>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`group relative p-3 rounded-2xl transition-all ${
+                              isOwn
+                                ? 'bg-primary/5 border border-primary/15 ml-4 sm:ml-8'
+                                : 'bg-surface-container-low border border-surface-container-high/60 mr-4 sm:mr-8'
+                            }`}
+                          >
+                            {/* Message Header */}
+                            <div className="flex items-center justify-between text-xs gap-2 mb-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-on-surface">
+                                  {meta.displayName}
+                                </span>
+
+                                {/* Role Badge: hidden if student (Requirement 6) */}
+                                {meta.roleBadge && (
+                                  <span
+                                    className={`font-mono text-[10px] font-semibold px-2 py-0.2 rounded-full ${
+                                      meta.roleBadge === 'Squad Lead'
+                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                        : meta.roleBadge === 'Faculty'
+                                        ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300'
+                                        : meta.roleBadge === 'Developer'
+                                        ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                    }`}
+                                  >
+                                    {meta.roleBadge}
+                                  </span>
+                                )}
+
+                                {/* Section: shown for everyone EXCEPT faculty (Requirement 6) */}
+                                {meta.sectionText && (
+                                  <span className="font-mono text-[10px] text-secondary">
+                                    • {meta.sectionText}
+                                  </span>
+                                )}
+
+                                {msg.is_edited && (
+                                  <span className="text-[10px] text-outline font-mono italic">
+                                    (edited)
+                                  </span>
+                                )}
+                              </div>
+
+                              <span className="font-mono text-[10px] text-outline shrink-0">
+                                {new Date(msg.created_at).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+
+                            {/* Message Body or Inline Editor */}
+                            {isEditingThis ? (
+                              <div className="space-y-2 pt-1">
+                                <Input
+                                  value={editingMessageText}
+                                  onChange={(e) => setEditingMessageText(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                      e.preventDefault();
+                                      handleSaveMessageEdit(msg.id);
+                                    } else if (e.key === 'Escape') {
+                                      handleCancelEditMessage();
+                                    }
+                                  }}
+                                  className="text-xs h-9 rounded-xl"
+                                  autoFocus
+                                />
+                                <div className="flex items-center gap-2 justify-end">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={handleCancelEditMessage}
+                                    className="h-7 text-xs rounded-lg"
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => handleSaveMessageEdit(msg.id)}
+                                    disabled={isSavingMessageEdit || !editingMessageText.trim()}
+                                    className="h-7 text-xs rounded-lg bg-primary text-on-primary"
+                                  >
+                                    {isSavingMessageEdit ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <span>Save</span>
+                                    )}
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-on-surface font-sans leading-relaxed whitespace-pre-wrap">
+                                {msg.message}
+                              </p>
+                            )}
+
+                            {/* Hover Actions Toolbar (Requirement 8) */}
+                            {!isEditingThis && (
+                              <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity bg-surface-container-lowest/90 backdrop-blur-sm border border-surface-container rounded-lg p-1 flex items-center gap-1 shadow-xs">
+                                {/* Edit: Own message or Developer */}
+                                {(isOwn || isDeveloper) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditMessage(msg)}
+                                    className="p-1 rounded text-on-surface-variant hover:text-primary hover:bg-surface-container text-xs"
+                                    title="Edit message"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                )}
+
+                                {/* Delete: Own message, Faculty, or Developer */}
+                                {(isOwn || isFaculty || isDeveloper) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMessage(msg)}
+                                    className="p-1 rounded text-on-surface-variant hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs"
+                                    title="Delete message"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+
+                                {/* Report: Other users' messages */}
+                                {!isOwn && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setReportingTarget({
+                                        open: true,
+                                        type: 'team_post_message',
+                                        id: msg.id,
+                                        title: `Message by ${msg.sender_name} in ${post.project_name}`,
+                                        issuer: msg.sender_name,
+                                      })
+                                    }
+                                    className="p-1 rounded text-on-surface-variant hover:text-amber-600 hover:bg-surface-container text-xs"
+                                    title="Report message"
+                                  >
+                                    <Flag className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                    <div ref={messagesEndRef} />
+                  </div>
+
+                  {/* Message Input Bottom Bar */}
+                  <div className="p-3 bg-surface-container-low border-t border-surface-container">
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={discussionMessageInput}
+                        onChange={(e) => setDiscussionMessageInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSendDiscussionMessage();
+                          }
+                        }}
+                        placeholder={`Write message to ${post.project_name} squad...`}
+                        className="rounded-xl text-xs bg-surface-container-lowest h-10 border-outline-variant/60"
+                        disabled={!user || isSendingDiscussionMessage}
+                      />
+                      <Button
+                        type="button"
+                        onClick={handleSendDiscussionMessage}
+                        disabled={!user || !discussionMessageInput.trim() || isSendingDiscussionMessage}
+                        className="rounded-xl bg-primary text-on-primary h-10 px-4 flex items-center gap-1.5 shrink-0"
+                      >
+                        {isSendingDiscussionMessage ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <>
+                            <span>Send</span>
+                            <Send className="w-3.5 h-3.5" />
+                          </>
+                        )}
+                      </Button>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-surface-container space-y-3">
-                  {/* Actions Bar: Request to Join, Discussion Button & Management */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    {/* If user is Author or Developer: Show Manage Requests button if there are requests */}
-                    {(isAuthor || isDeveloper) ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setManagingPost(team);
-                          setIsManageRequestsOpen(true);
-                        }}
-                        className="py-1.5 px-3 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-semibold text-primary flex items-center gap-1.5 transition-all"
-                      >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>Requests ({postRequests.length})</span>
-                        {pendingReqCount > 0 && (
-                          <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                        )}
-                      </button>
-                    ) : userRequest ? (
-                      <div className="font-mono text-xs px-3 py-1.5 rounded-xl bg-surface-container flex items-center gap-1.5">
-                        {userRequest.status === 'accepted' ? (
-                          <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Accepted</span>
+                {/* RIGHT 1 COLUMN: Squad Details & Roster Info */}
+                <div className="space-y-4">
+                  {/* Squad Pitch Card */}
+                  <div className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Compass className="w-4 h-4 text-primary" />
+                      <h3 className="font-bold text-sm text-primary">Squad Pitch &amp; Vision</h3>
+                    </div>
+                    <p className="text-xs text-on-surface-variant font-sans leading-relaxed">
+                      {post.description}
+                    </p>
+
+                    <div className="space-y-1.5 pt-2 border-t border-surface-container">
+                      <span className="font-mono text-[10px] uppercase font-bold text-on-surface-variant block">
+                        Seeking Roles &amp; Skillsets:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(post.looking_for || []).map((skill) => (
+                          <span
+                            key={skill}
+                            className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium"
+                          >
+                            +{skill}
                           </span>
-                        ) : userRequest.status === 'waitlist' ? (
-                          <span className="text-amber-700 font-semibold flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Waitlist</span>
-                          </span>
-                        ) : userRequest.status === 'rejected' ? (
-                          <span className="text-rose-700 font-semibold">Declined</span>
-                        ) : (
-                          <span className="text-secondary font-medium flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>Pending</span>
-                          </span>
-                        )}
+                        ))}
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleRequestJoin(team)}
-                        className="py-1.5 px-3 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>{isFull ? 'Waitlist' : 'Join'}</span>
-                      </button>
-                    )}
+                    </div>
+                  </div>
 
-                    {/* Dedicated Discussion Page Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDiscussion(team)}
-                      className="py-1.5 px-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-semibold text-primary flex items-center gap-1.5 transition-all"
-                      title="Open dedicated discussion page"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5 text-secondary" />
-                      <span>Chat ({messages.length})</span>
-                    </button>
+                  {/* Squad Organizer */}
+                  <div className="bg-surface-container-lowest p-4 rounded-2xl border border-surface-container shadow-xs flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <span className="text-[10px] text-on-surface-variant font-medium block">
+                        Squad Organizer
+                      </span>
+                      <p className="font-bold text-xs text-primary">{post.author_name}</p>
+                      <p className="text-[11px] text-secondary font-mono">
+                        {post.author_role || 'Squad Lead'}{' '}
+                        {post.author_section && `• Sec-${post.author_section}`}
+                      </p>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+                      <Crown className="w-4 h-4" />
+                    </div>
+                  </div>
 
-                    {/* Authority & Management Buttons */}
-                    <div className="flex items-center gap-1">
-                      {/* Edit button: Strictly Developer and Author only */}
-                      {canModify && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(team)}
-                          className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
-                          title="Modify post (Author/Developer)"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
+                  {/* SQUAD ROSTER (Requirements 1, 2) */}
+                  <div className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-primary" />
+                        <h3 className="font-bold text-sm text-primary">Squad Roster</h3>
+                      </div>
+                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container">
+                        {realCount}
+                        {post.slots_capacity !== null && `/${post.slots_capacity}`}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {Array.isArray(post.members) && post.members.length > 0 ? (
+                        post.members.map((member, idx) => {
+                          const isAuthorMember = member.id === post.author_id;
+                          const isDeclined = member.status === 'rejected';
+                          const isInvited = member.status === 'invited';
+
+                          return (
+                            <div
+                              key={member.id || idx}
+                              className={`p-2.5 rounded-xl flex items-center justify-between text-xs transition-colors ${
+                                isDeclined
+                                  ? 'bg-surface-container-low/40 opacity-40'
+                                  : isInvited
+                                  ? 'bg-surface-container-low/70 opacity-75'
+                                  : 'bg-surface-container-low'
+                              }`}
+                            >
+                              <div className="space-y-0.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`font-semibold ${
+                                      isDeclined
+                                        ? 'line-through text-on-surface-variant'
+                                        : isInvited
+                                        ? 'italic text-on-surface-variant'
+                                        : 'text-on-surface'
+                                    }`}
+                                  >
+                                    {member.name}
+                                  </span>
+                                  {isAuthorMember && <Crown className="w-3 h-3 text-amber-500" />}
+                                </div>
+                                {member.roll_no && (
+                                  <span
+                                    className={`font-mono text-[10px] text-on-surface-variant block ${
+                                      isDeclined ? 'line-through' : ''
+                                    }`}
+                                  >
+                                    {member.roll_no}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Member Status Badge */}
+                              {isDeclined ? (
+                                <span className="font-mono text-[9px] px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 font-semibold">
+                                  Declined
+                                </span>
+                              ) : isInvited ? (
+                                <span className="font-mono text-[9px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold">
+                                  Pending Invite
+                                </span>
+                              ) : (
+                                <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-secondary font-medium">
+                                  {member.role || (isAuthorMember ? 'Squad Lead' : 'Member')}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <p className="text-xs text-on-surface-variant italic py-2">
+                          {post.author_name} (Lead)
+                        </p>
                       )}
+                    </div>
+                  </div>
 
-                      {/* Delete button: Devs, Faculties, General Club President, and Author */}
-                      {canDelete && (
+                  {/* Quick Requests Preview for Author */}
+                  {(isAuthor || isDeveloper) && postRequests.length > 0 && (
+                    <div className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-bold text-xs text-primary flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-secondary" />
+                          <span>Pending Requests ({pendingReqCount})</span>
+                        </h4>
                         <button
                           type="button"
                           onClick={() => {
-                            setDeletingPost(team);
-                            setIsDeleteOpen(true);
+                            setManagingPost(post);
+                            setIsManageRequestsOpen(true);
                           }}
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                          title="Delete post"
+                          className="text-[11px] text-primary font-semibold hover:underline"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          View All
                         </button>
-                      )}
+                      </div>
 
-                      {/* Report button for other students */}
-                      {!canModify && (
-                        <button
-                          type="button"
-                          onClick={() => setReportingPost(team)}
-                          className="p-1.5 rounded-lg text-on-surface-variant hover:text-amber-600 transition-colors"
-                          title="Report post"
-                        >
-                          <Flag className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div className="space-y-2">
+                        {postRequests
+                          .filter((r) => r.status === 'pending' || r.status === 'waitlist')
+                          .slice(0, 3)
+                          .map((req) => (
+                            <div
+                              key={req.id}
+                              className="p-2.5 rounded-xl bg-surface-container-low flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="truncate">
+                                <span className="font-semibold block truncate">
+                                  {req.applicant_name}
+                                </span>
+                                <span className="text-[10px] font-mono text-on-surface-variant">
+                                  Status: {req.status}
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => handleAcceptRequest(req, post)}
+                                className="px-2 py-1 bg-emerald-600 text-white rounded-lg text-[10px] font-semibold hover:bg-emerald-700"
+                              >
+                                Accept
+                              </button>
+                            </div>
+                          ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
-            );
-          })}
+            </div>
+          );
+        })()
+      ) : (
+        // -------------------------------------------------------------------
+        // MAIN SQUAD FINDER LIST VIEW
+        // -------------------------------------------------------------------
+        <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-container pb-6">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Compass className="w-6 h-6 text-primary" />
+                <h1 className="text-2xl md:text-3xl font-bold font-sans text-primary">
+                  Team Finder
+                </h1>
+              </div>
+              <p className="text-xs md:text-sm text-on-surface-variant font-sans">
+                Form or join squads for Hackathons, Smart India Hackathon, and Campus Competitions.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {/* Developer Bulk Delete All Button */}
+              {isDeveloper && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsDeleteAllOpen(true)}
+                  className="rounded-xl border-rose-300 dark:border-rose-800 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete All</span>
+                </Button>
+              )}
+
+              {/* Everyone has ability to post a squad */}
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleOpenCreate}
+                className="rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Team</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* Search bar */}
+          <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-outline" />
+              <Input
+                placeholder="Search squads, roles, events..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 h-10 rounded-xl bg-surface-container-lowest border-outline-variant/60 text-xs"
+              />
+            </div>
+            <span className="text-xs text-on-surface-variant font-mono self-end sm:self-center">
+              Showing {filteredPosts.length} squads
+            </span>
+          </div>
+
+          {/* Squad Grid */}
+          {isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-64 rounded-2xl bg-surface-container-low animate-pulse"
+                />
+              ))}
+            </div>
+          ) : filteredPosts.length === 0 ? (
+            <div className="p-12 text-center rounded-2xl bg-surface-container-low border border-surface-container space-y-3">
+              <Compass className="w-10 h-10 text-outline mx-auto" />
+              <h3 className="font-bold text-base text-on-surface">No squads found</h3>
+              <p className="text-xs text-on-surface-variant max-w-sm mx-auto">
+                Be the first to create a team for an upcoming competition!
+              </p>
+              <Button
+                size="sm"
+                onClick={handleOpenCreate}
+                className="rounded-xl bg-primary text-on-primary text-xs"
+              >
+                Create Squad
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredPosts.map((team) => {
+                const isAuthor = user?.id && team.author_id === user.id;
+                const canModify = isDeveloper || isAuthor;
+                const canDelete =
+                  isDeveloper || isFaculty || isGeneralPresident || isAuthor;
+
+                const postRequests = joinRequests[team.id] || [];
+                const userRequest = user
+                  ? postRequests.find((r) => r.applicant_id === user.id)
+                  : null;
+                const messages = postMessages[team.id] || [];
+
+                const realCount = getRealMemberCount(team);
+                const isFull =
+                  team.slots_capacity !== null && realCount >= team.slots_capacity;
+                const pendingReqCount = postRequests.filter(
+                  (r) => r.status === 'pending' || r.status === 'waitlist'
+                ).length;
+                const myInvite = postRequests.find(
+                  (r) => r.applicant_id === user?.id && r.status === 'invited'
+                );
+
+                return (
+                  <div
+                    key={team.id}
+                    className="group bg-surface-container-lowest rounded-2xl border border-surface-container p-5 hover:border-outline-variant transition-all hover:shadow-md flex flex-col justify-between space-y-4"
+                  >
+                    <div className="space-y-3">
+                      {/* Top Badges */}
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-secondary/10 text-secondary">
+                          {team.event}
+                        </span>
+
+                        {/* Real Count ratio: Raw numbers e.g. 2/4 or 2 */}
+                        <div className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container text-on-surface">
+                          {realCount}
+                          {team.slots_capacity !== null && `/${team.slots_capacity}`}
+                        </div>
+                      </div>
+
+                      {/* Project Title */}
+                      <h3 className="font-bold text-base text-primary font-sans leading-tight">
+                        {team.project_name}
+                      </h3>
+
+                      {/* Description */}
+                      <p className="text-xs text-on-surface-variant font-sans line-clamp-3">
+                        {team.description}
+                      </p>
+
+                      {/* Seeking Skills Chips */}
+                      <div className="space-y-1.5 pt-1">
+                        <span className="font-mono text-[10px] text-on-surface-variant font-bold uppercase block">
+                          Seeking:
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {(team.looking_for || []).map((skill) => (
+                            <span
+                              key={skill}
+                              className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium"
+                            >
+                              +{skill}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bottom Area */}
+                    <div className="pt-3 border-t border-surface-container space-y-3">
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="space-y-0.5">
+                          <span className="text-[10px] text-on-surface-variant font-mono block">
+                            Squad Lead
+                          </span>
+                          <span className="font-semibold text-primary">{team.author_name}</span>
+                          <span className="text-[10px] text-secondary font-mono block">
+                            {team.author_role || 'Squad Lead'}{' '}
+                            {team.author_section && `• Sec-${team.author_section}`}
+                          </span>
+                        </div>
+
+                        {/* Join / Waitlist Action Button */}
+                        {!isAuthor && !myInvite && (
+                          <Button
+                            size="sm"
+                            disabled={
+                              userRequest?.status === 'pending' ||
+                              userRequest?.status === 'accepted'
+                            }
+                            onClick={() => handleRequestJoin(team)}
+                            className={`rounded-xl text-xs font-semibold ${
+                              userRequest?.status === 'accepted'
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : userRequest?.status === 'waitlist'
+                                ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                                : isFull
+                                ? 'bg-secondary hover:bg-secondary/90 text-on-secondary'
+                                : 'bg-primary text-on-primary hover:bg-primary/90'
+                            }`}
+                          >
+                            {userRequest?.status === 'accepted' ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                                <span>Member</span>
+                              </>
+                            ) : userRequest?.status === 'waitlist' ? (
+                              <>
+                                <Clock className="w-3.5 h-3.5 mr-1" />
+                                <span>Waitlist</span>
+                              </>
+                            ) : userRequest?.status === 'pending' ? (
+                              <>
+                                <Clock className="w-3.5 h-3.5 mr-1" />
+                                <span>Pending</span>
+                              </>
+                            ) : isFull ? (
+                              <>
+                                <Clock className="w-3.5 h-3.5 mr-1" />
+                                <span>Join Waitlist</span>
+                              </>
+                            ) : (
+                              <>
+                                <UserPlus className="w-3.5 h-3.5 mr-1" />
+                                <span>Join Squad</span>
+                              </>
+                            )}
+                          </Button>
+                        )}
+
+                        {/* Invited button state */}
+                        {!isAuthor && myInvite && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDiscussion(team)}
+                            className="py-1 px-2.5 rounded-xl bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold text-xs flex items-center gap-1"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Invited</span>
+                          </button>
+                        )}
+
+                        {/* Author Manage Requests */}
+                        {(isAuthor || isDeveloper) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManagingPost(team);
+                              setIsManageRequestsOpen(true);
+                            }}
+                            className="py-1 px-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold flex items-center gap-1 transition-colors"
+                          >
+                            <Users className="w-3.5 h-3.5" />
+                            <span>Requests</span>
+                            {pendingReqCount > 0 && (
+                              <span className="w-4 h-4 rounded-full bg-primary text-on-primary text-[10px] flex items-center justify-center font-bold">
+                                {pendingReqCount}
+                              </span>
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Bottom Footer Toolbar */}
+                      <div className="flex items-center justify-between pt-1">
+                        {/* Dedicated Discussion Page Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDiscussion(team)}
+                          className="py-1.5 px-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-semibold text-primary flex items-center gap-1.5 transition-all"
+                          title="Open dedicated discussion page"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5 text-secondary" />
+                          <span>Chat ({messages.length})</span>
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          {/* Edit button */}
+                          {canModify && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(team)}
+                              className="p-1.5 rounded-lg text-on-surface-variant hover:text-blue-600 hover:bg-surface-container transition-colors"
+                              title="Modify Squad Listing"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {/* Delete button */}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeletingPost(team);
+                                setIsDeleteOpen(true);
+                              }}
+                              className="p-1.5 rounded-lg text-on-surface-variant hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                              title="Delete Squad"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {/* Report button */}
+                          {!isAuthor && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReportingTarget({
+                                  open: true,
+                                  type: 'team_finder_post',
+                                  id: team.id,
+                                  title: team.project_name,
+                                  issuer: team.author_name,
+                                })
+                              }
+                              className="p-1.5 rounded-lg text-on-surface-variant hover:text-rose-600 hover:bg-surface-container transition-colors"
+                              title="Report Squad"
+                            >
+                              <Flag className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {/* CREATE TEAM POST MODAL (Everyone can write) */}
+      {/* ===================================================================== */}
+      {/* SHARED MODALS (Rendered at top-level so they work everywhere!) */}
+      {/* ===================================================================== */}
+
+      {/* 1. CREATE SQUAD MODAL */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
               <Compass className="w-5 h-5 text-primary" />
-              <span>Create Squad Recruitment Post</span>
+              <span>Create Team / Squad</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Post your hackathon or capstone project and find peers to team up with.
+              Post your project vision and recruit campus teammates.
             </DialogDescription>
           </DialogHeader>
 
           {modalError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 text-xs font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{modalError}</span>
             </div>
           )}
 
-          <form onSubmit={handleSaveCreate} className="space-y-3.5 py-2">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Project Name *</Label>
+          <form onSubmit={handleSaveCreate} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Project Name <span className="text-rose-500">*</span>
+              </Label>
               <Input
-                value={createProjectName}
-                onChange={(e) => setCreateProjectName(e.target.value)}
-                placeholder="e.g. Autonomous Agriculture Rover"
+                value={formProjectName}
+                onChange={(e) => setFormProjectName(e.target.value)}
+                placeholder="e.g. AI Crop Disease Predictor"
+                className="rounded-xl border-outline-variant text-xs"
                 required
-                className="rounded-xl text-xs"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Target Event / Hackathon *</Label>
-                <Input
-                  value={createEvent}
-                  onChange={(e) => setCreateEvent(e.target.value)}
-                  placeholder="e.g. Smart India Hackathon 2026"
-                  required
-                  className="rounded-xl text-xs"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Your Role *</Label>
-                <Input
-                  value={createAuthorRole}
-                  onChange={(e) => setCreateAuthorRole(e.target.value)}
-                  placeholder="e.g. Project Lead / Embedded Dev"
-                  required
-                  className="rounded-xl text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Current Members Count</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={createCurrentMembers}
-                  onChange={(e) => setCreateCurrentMembers(e.target.value)}
-                  placeholder="1"
-                  required
-                  className="rounded-xl text-xs"
-                />
-              </div>
-
-              {/* Slots / Capacity limit: EMPTY by default */}
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">
-                  Slots / Capacity Limit <span className="text-[10px] text-secondary font-normal">(optional)</span>
-                </Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={createSlotsCapacity}
-                  onChange={(e) => setCreateSlotsCapacity(e.target.value)}
-                  placeholder="Leave empty for unspecified"
-                  className="rounded-xl text-xs"
-                />
-                <p className="text-[10px] text-on-surface-variant">
-                  If left empty, no capacity label will be displayed.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Seeking Roles / Skills (comma separated) *</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Target Competition / Event <span className="text-rose-500">*</span>
+              </Label>
               <Input
-                value={createLookingFor}
-                onChange={(e) => setCreateLookingFor(e.target.value)}
-                placeholder="e.g. Next.js Developer, Computer Vision Specialist, UI/UX"
+                value={formEvent}
+                onChange={(e) => setFormEvent(e.target.value)}
+                placeholder="e.g. Smart India Hackathon 2026"
+                className="rounded-xl border-outline-variant text-xs"
                 required
-                className="rounded-xl text-xs"
               />
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Project Description &amp; Pitch *</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Squad Pitch &amp; Description <span className="text-rose-500">*</span>
+              </Label>
               <Textarea
-                value={createDescription}
-                onChange={(e) => setCreateDescription(e.target.value)}
-                rows={3}
-                placeholder="Describe your solution, hardware/software stack, and who you want on the squad..."
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                placeholder="Describe your project goal, vision, and timeline..."
+                className="rounded-xl border-outline-variant text-xs min-h-[80px]"
                 required
-                className="rounded-xl text-xs"
+              />
+            </div>
+
+            {/* TAGS-LIKE SKILLS INPUT (Requirement 9) */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-on-surface">
+                Seeking Roles &amp; Skillsets <span className="text-rose-500">*</span>
+              </Label>
+
+              {/* Tag Badges Container */}
+              <div className="flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-xl border border-outline-variant bg-surface-container-lowest focus-within:border-primary">
+                {formSkills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/10 text-primary"
+                  >
+                    <span>{skill}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSkill(skill)}
+                      className="hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  value={customSkillInput}
+                  onChange={(e) => setCustomSkillInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      handleAddSkill(customSkillInput);
+                    }
+                  }}
+                  placeholder={formSkills.length === 0 ? 'Type skill and press Enter...' : '+ Add skill...'}
+                  className="flex-1 min-w-[120px] bg-transparent text-xs outline-none text-on-surface placeholder:text-outline"
+                />
+              </div>
+
+              {/* Prefilled Popular Skills Picker */}
+              <div className="space-y-1">
+                <span className="text-[10px] text-on-surface-variant font-medium block">
+                  Suggested Skill Tags (click to add):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {POPULAR_SKILLS.filter((s) => !formSkills.includes(s))
+                    .slice(0, 10)
+                    .map((skill) => (
+                      <button
+                        key={skill}
+                        type="button"
+                        onClick={() => handleAddSkill(skill)}
+                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                      >
+                        +{skill}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            </div>
+
+            {/* OPTIONAL YOUR ROLE FIELD (Requirement 3) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">Your Role in Squad</Label>
+                <span className="text-[10px] text-on-surface-variant font-normal">Optional</span>
+              </div>
+              <Input
+                value={formAuthorRole}
+                onChange={(e) => setFormAuthorRole(e.target.value)}
+                placeholder="e.g. Squad Lead, Full Stack Dev (default: Squad Lead)"
+                className="rounded-xl border-outline-variant text-xs"
+              />
+            </div>
+
+            {/* CURRENT MEMBERS COUNT CHECKBOX & TEAM SELECTOR (Requirement 2) */}
+            <div className="space-y-3 p-3.5 rounded-2xl bg-surface-container-low border border-surface-container">
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label className="text-xs font-semibold text-on-surface block">
+                    Existing Team Members
+                  </Label>
+                  <p className="text-[11px] text-on-surface-variant font-normal">
+                    Check if you already have confirmed teammates
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Checkbox
+                    id="create-has-members"
+                    checked={formHasExistingMembers}
+                    onCheckedChange={(val) => setFormHasExistingMembers(Boolean(val))}
+                  />
+                  <label
+                    htmlFor="create-has-members"
+                    className="text-xs font-medium text-on-surface cursor-pointer select-none"
+                  >
+                    Include members
+                  </label>
+                </div>
+              </div>
+
+              {formHasExistingMembers && (
+                <div className="space-y-3 pt-2 border-t border-surface-container">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Current Members Count (including yourself)
+                      </Label>
+                      <span className="font-mono text-xs font-bold text-primary">
+                        {formCurrentMembersCount} members
+                      </span>
+                    </div>
+                    <Input
+                      type="number"
+                      min={2}
+                      max={20}
+                      value={formCurrentMembersCount}
+                      onChange={(e) => setFormCurrentMembersCount(parseInt(e.target.value, 10) || 2)}
+                      className="rounded-xl border-outline-variant text-xs h-9"
+                    />
+                  </div>
+
+                  {/* Multi-Select Student Search */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Select Team Members ({formSelectedMembers.length} / {formCurrentMembersCount - 1} selected)
+                      </Label>
+                      {formSelectedMembers.length === formCurrentMembersCount - 1 ? (
+                        <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" /> Count matched
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-amber-600 font-semibold">
+                          Need {formCurrentMembersCount - 1 - formSelectedMembers.length} more
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Selected Members Chips */}
+                    {formSelectedMembers.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pb-1">
+                        {formSelectedMembers.map((m) => (
+                          <span
+                            key={m.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary/10 text-primary"
+                          >
+                            <span>{m.full_name}</span>
+                            {m.section && <span className="font-mono text-[10px]">(Sec-{m.section})</span>}
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectMember(m)}
+                              className="hover:text-rose-600"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Search Input for Students */}
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-outline" />
+                      <Input
+                        value={memberSearchQuery}
+                        onChange={(e) => setMemberSearchQuery(e.target.value)}
+                        placeholder="Search student by name or roll number..."
+                        className="pl-8 text-xs h-9 rounded-xl bg-surface-container-lowest"
+                      />
+                    </div>
+
+                    {/* Candidate Profiles List */}
+                    <div className="max-h-36 overflow-y-auto rounded-xl border border-surface-container bg-surface-container-lowest divide-y divide-surface-container">
+                      {filteredCandidateProfiles.length === 0 ? (
+                        <p className="text-[11px] text-on-surface-variant text-center py-2.5 italic">
+                          No matching students found
+                        </p>
+                      ) : (
+                        filteredCandidateProfiles.map((candidate) => {
+                          const isSelected = formSelectedMembers.some((m) => m.id === candidate.id);
+                          return (
+                            <div
+                              key={candidate.id}
+                              onClick={() => toggleSelectMember(candidate)}
+                              className={`p-2 flex items-center justify-between text-xs cursor-pointer hover:bg-surface-container-low transition-colors ${
+                                isSelected ? 'bg-primary/5 font-semibold text-primary' : 'text-on-surface'
+                              }`}
+                            >
+                              <div className="space-y-0.5">
+                                <span className="block">{candidate.full_name}</span>
+                                <span className="font-mono text-[10px] text-on-surface-variant block">
+                                  {candidate.roll_no || 'No Roll #'} {candidate.section && `• Sec-${candidate.section}`}
+                                </span>
+                              </div>
+                              <Checkbox checked={isSelected} />
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* CAPACITY SLOTS */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Slots / Capacity Limit{' '}
+                <span className="text-[10px] text-secondary font-normal">(unfilled = unlimited)</span>
+              </Label>
+              <Input
+                type="number"
+                min={2}
+                value={formSlotsCapacity}
+                onChange={(e) => setFormSlotsCapacity(e.target.value)}
+                placeholder="e.g. 4 (Leave blank if open squad)"
+                className="rounded-xl border-outline-variant text-xs"
               />
             </div>
 
             <DialogFooter className="gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} className="rounded-xl">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCreateOpen(false)}
+                className="rounded-xl"
+              >
                 Cancel
               </Button>
-              <Button type="submit" disabled={modalLoading} className="rounded-xl bg-primary text-on-primary">
+              <Button
+                type="submit"
+                disabled={
+                  modalLoading ||
+                  (formHasExistingMembers &&
+                    formSelectedMembers.length !== formCurrentMembersCount - 1)
+                }
+                className="rounded-xl bg-primary text-on-primary"
+              >
                 {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-                <span>Post Squad Listing</span>
+                <span>Publish Squad</span>
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* EDIT TEAM POST MODAL (Author and Developer Only) */}
+      {/* 2. EDIT SQUAD MODAL (Requirement 5: now works from inside discussion page!) */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
               <Edit3 className="w-5 h-5 text-blue-600" />
-              <span>Modify Squad Post</span>
+              <span>Modify Squad Listing</span>
             </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Update project details, skills, and squad settings.
+            </DialogDescription>
           </DialogHeader>
 
           {modalError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 text-xs font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{modalError}</span>
             </div>
           )}
 
-          <form onSubmit={handleSaveEdit} className="space-y-3.5 py-2">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Project Name *</Label>
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Project Name <span className="text-rose-500">*</span>
+              </Label>
               <Input
-                value={createProjectName}
-                onChange={(e) => setCreateProjectName(e.target.value)}
+                value={formProjectName}
+                onChange={(e) => setFormProjectName(e.target.value)}
+                className="rounded-xl border-outline-variant text-xs"
                 required
-                className="rounded-xl text-xs"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Event *</Label>
-                <Input
-                  value={createEvent}
-                  onChange={(e) => setCreateEvent(e.target.value)}
-                  required
-                  className="rounded-xl text-xs"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Your Role</Label>
-                <Input
-                  value={createAuthorRole}
-                  onChange={(e) => setCreateAuthorRole(e.target.value)}
-                  required
-                  className="rounded-xl text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Current Members Count</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={createCurrentMembers}
-                  onChange={(e) => setCreateCurrentMembers(e.target.value)}
-                  required
-                  className="rounded-xl text-xs"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Slots / Capacity Limit</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={createSlotsCapacity}
-                  onChange={(e) => setCreateSlotsCapacity(e.target.value)}
-                  placeholder="Leave empty for none"
-                  className="rounded-xl text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Seeking Roles</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Target Competition / Event <span className="text-rose-500">*</span>
+              </Label>
               <Input
-                value={createLookingFor}
-                onChange={(e) => setCreateLookingFor(e.target.value)}
+                value={formEvent}
+                onChange={(e) => setFormEvent(e.target.value)}
+                className="rounded-xl border-outline-variant text-xs"
                 required
-                className="rounded-xl text-xs"
               />
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Description</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Squad Pitch &amp; Description <span className="text-rose-500">*</span>
+              </Label>
               <Textarea
-                value={createDescription}
-                onChange={(e) => setCreateDescription(e.target.value)}
-                rows={3}
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                className="rounded-xl border-outline-variant text-xs min-h-[80px]"
                 required
-                className="rounded-xl text-xs"
+              />
+            </div>
+
+            {/* TAGS-LIKE SKILLS INPUT */}
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-on-surface">
+                Seeking Roles &amp; Skillsets <span className="text-rose-500">*</span>
+              </Label>
+
+              <div className="flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-xl border border-outline-variant bg-surface-container-lowest focus-within:border-primary">
+                {formSkills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/10 text-primary"
+                  >
+                    <span>{skill}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSkill(skill)}
+                      className="hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  value={customSkillInput}
+                  onChange={(e) => setCustomSkillInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      handleAddSkill(customSkillInput);
+                    }
+                  }}
+                  placeholder={formSkills.length === 0 ? 'Type skill and press Enter...' : '+ Add skill...'}
+                  className="flex-1 min-w-[120px] bg-transparent text-xs outline-none text-on-surface placeholder:text-outline"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[10px] text-on-surface-variant font-medium block">
+                  Suggested Skill Tags (click to add):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {POPULAR_SKILLS.filter((s) => !formSkills.includes(s))
+                    .slice(0, 10)
+                    .map((skill) => (
+                      <button
+                        key={skill}
+                        type="button"
+                        onClick={() => handleAddSkill(skill)}
+                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                      >
+                        +{skill}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            </div>
+
+            {/* OPTIONAL YOUR ROLE FIELD */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-on-surface">Your Role in Squad</Label>
+                <span className="text-[10px] text-on-surface-variant font-normal">Optional</span>
+              </div>
+              <Input
+                value={formAuthorRole}
+                onChange={(e) => setFormAuthorRole(e.target.value)}
+                placeholder="e.g. Squad Lead, Full Stack Dev"
+                className="rounded-xl border-outline-variant text-xs"
+              />
+            </div>
+
+            {/* EXISTING MEMBERS MANAGEMENT */}
+            <div className="space-y-3 p-3.5 rounded-2xl bg-surface-container-low border border-surface-container">
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label className="text-xs font-semibold text-on-surface block">
+                    Existing Team Members
+                  </Label>
+                  <p className="text-[11px] text-on-surface-variant font-normal">
+                    Check if you already have confirmed teammates
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Checkbox
+                    id="edit-has-members"
+                    checked={formHasExistingMembers}
+                    onCheckedChange={(val) => setFormHasExistingMembers(Boolean(val))}
+                  />
+                  <label
+                    htmlFor="edit-has-members"
+                    className="text-xs font-medium text-on-surface cursor-pointer select-none"
+                  >
+                    Include members
+                  </label>
+                </div>
+              </div>
+
+              {formHasExistingMembers && (
+                <div className="space-y-3 pt-2 border-t border-surface-container">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Current Members Count (including yourself)
+                      </Label>
+                      <span className="font-mono text-xs font-bold text-primary">
+                        {formCurrentMembersCount} members
+                      </span>
+                    </div>
+                    <Input
+                      type="number"
+                      min={2}
+                      max={20}
+                      value={formCurrentMembersCount}
+                      onChange={(e) => setFormCurrentMembersCount(parseInt(e.target.value, 10) || 2)}
+                      className="rounded-xl border-outline-variant text-xs h-9"
+                    />
+                  </div>
+
+                  {/* Multi-Select Student Search */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Select Team Members ({formSelectedMembers.length} / {formCurrentMembersCount - 1} selected)
+                      </Label>
+                      {formSelectedMembers.length === formCurrentMembersCount - 1 ? (
+                        <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" /> Count matched
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-amber-600 font-semibold">
+                          Need {formCurrentMembersCount - 1 - formSelectedMembers.length} more
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Selected Members Chips */}
+                    {formSelectedMembers.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pb-1">
+                        {formSelectedMembers.map((m) => (
+                          <span
+                            key={m.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary/10 text-primary"
+                          >
+                            <span>{m.full_name}</span>
+                            {m.section && <span className="font-mono text-[10px]">(Sec-{m.section})</span>}
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectMember(m)}
+                              className="hover:text-rose-600"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Search Input for Students */}
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-outline" />
+                      <Input
+                        value={memberSearchQuery}
+                        onChange={(e) => setMemberSearchQuery(e.target.value)}
+                        placeholder="Search student by name or roll number..."
+                        className="pl-8 text-xs h-9 rounded-xl bg-surface-container-lowest"
+                      />
+                    </div>
+
+                    {/* Candidate Profiles List */}
+                    <div className="max-h-36 overflow-y-auto rounded-xl border border-surface-container bg-surface-container-lowest divide-y divide-surface-container">
+                      {filteredCandidateProfiles.length === 0 ? (
+                        <p className="text-[11px] text-on-surface-variant text-center py-2.5 italic">
+                          No matching students found
+                        </p>
+                      ) : (
+                        filteredCandidateProfiles.map((candidate) => {
+                          const isSelected = formSelectedMembers.some((m) => m.id === candidate.id);
+                          return (
+                            <div
+                              key={candidate.id}
+                              onClick={() => toggleSelectMember(candidate)}
+                              className={`p-2 flex items-center justify-between text-xs cursor-pointer hover:bg-surface-container-low transition-colors ${
+                                isSelected ? 'bg-primary/5 font-semibold text-primary' : 'text-on-surface'
+                              }`}
+                            >
+                              <div className="space-y-0.5">
+                                <span className="block">{candidate.full_name}</span>
+                                <span className="font-mono text-[10px] text-on-surface-variant block">
+                                  {candidate.roll_no || 'No Roll #'} {candidate.section && `• Sec-${candidate.section}`}
+                                </span>
+                              </div>
+                              <Checkbox checked={isSelected} />
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Slots / Capacity Limit{' '}
+                <span className="text-[10px] text-secondary font-normal">(unfilled = unlimited)</span>
+              </Label>
+              <Input
+                type="number"
+                min={2}
+                value={formSlotsCapacity}
+                onChange={(e) => setFormSlotsCapacity(e.target.value)}
+                className="rounded-xl border-outline-variant text-xs"
               />
             </div>
 
             <DialogFooter className="gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)} className="rounded-xl">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditOpen(false)}
+                className="rounded-xl"
+              >
                 Cancel
               </Button>
-              <Button type="submit" disabled={modalLoading} className="rounded-xl bg-primary text-on-primary">
+              <Button
+                type="submit"
+                disabled={
+                  modalLoading ||
+                  (formHasExistingMembers &&
+                    formSelectedMembers.length !== formCurrentMembersCount - 1)
+                }
+                className="rounded-xl bg-primary text-on-primary"
+              >
                 {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
                 <span>Save Changes</span>
               </Button>
@@ -1727,39 +2919,36 @@ export function TeamFinderView() {
         </DialogContent>
       </Dialog>
 
-      {/* MANAGE JOIN REQUESTS & WAITLIST MODAL */}
+      {/* 3. MANAGE SQUAD JOIN REQUESTS MODAL */}
       <Dialog open={isManageRequestsOpen} onOpenChange={setIsManageRequestsOpen}>
         <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
               <Users className="w-5 h-5 text-primary" />
-              <span>Squad Join Requests: {managingPost?.project_name}</span>
+              <span>Squad Join Requests</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Accept applicants to add them as members and update squad size, or manage waitlisted students.
+              Accept applicants to add them as members and update squad size.
             </DialogDescription>
           </DialogHeader>
 
           {managingPost && (
             <div className="space-y-4 py-2">
-              {/* Current capacity status */}
               <div className="p-3 rounded-xl bg-surface-container-low flex items-center justify-between text-xs">
-                <span className="font-semibold text-on-surface">Squad Members:</span>
+                <span className="font-semibold text-on-surface">Active Members:</span>
                 <span className="font-mono font-bold text-primary">
-                  {managingPost.slots_capacity !== null
-                    ? `${managingPost.current_members}/${managingPost.slots_capacity}`
-                    : `${managingPost.current_members} members`}
+                  {getRealMemberCount(managingPost)}
+                  {managingPost.slots_capacity !== null && `/${managingPost.slots_capacity}`}
                 </span>
               </div>
 
-              {/* Requests list */}
-              {(!joinRequests[managingPost.id] || joinRequests[managingPost.id].length === 0) ? (
+              {(joinRequests[managingPost.id] || []).length === 0 ? (
                 <p className="text-xs text-on-surface-variant text-center py-6 italic">
                   No applicants have requested to join this squad yet.
                 </p>
               ) : (
                 <div className="space-y-2.5">
-                  {joinRequests[managingPost.id].map((req) => (
+                  {(joinRequests[managingPost.id] || []).map((req) => (
                     <div
                       key={req.id}
                       className="p-3 rounded-xl border border-surface-container bg-surface-container-lowest flex items-center justify-between gap-3 text-xs"
@@ -1780,6 +2969,11 @@ export function TeamFinderView() {
                           {req.status === 'accepted' && (
                             <span className="px-2 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-semibold">
                               Accepted
+                            </span>
+                          )}
+                          {req.status === 'invited' && (
+                            <span className="px-2 py-0.2 rounded-full text-[10px] bg-blue-100 text-blue-800 font-semibold">
+                              Invited
                             </span>
                           )}
                         </div>
@@ -1796,7 +2990,6 @@ export function TeamFinderView() {
                             type="button"
                             onClick={() => handleAcceptRequest(req, managingPost)}
                             className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold text-[11px] flex items-center gap-1 hover:bg-emerald-700 shadow-xs"
-                            title="Accept into squad"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Accept</span>
@@ -1808,7 +3001,6 @@ export function TeamFinderView() {
                             type="button"
                             onClick={() => handleRejectRequest(req)}
                             className="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold text-[11px] flex items-center gap-1"
-                            title="Reject"
                           >
                             <UserX className="w-3.5 h-3.5" />
                             <span>Reject</span>
@@ -1835,13 +3027,85 @@ export function TeamFinderView() {
         </DialogContent>
       </Dialog>
 
-      {/* DELETE SINGLE POST MODAL */}
+      {/* 4. DEVELOPER DELETE MESSAGE CHOICE MODAL (Requirement 8) */}
+      <Dialog open={isDevDeleteModalOpen} onOpenChange={setIsDevDeleteModalOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold font-sans text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" />
+              <span>Developer Message Deletion</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              How would you like to delete this discussion message?
+            </DialogDescription>
+          </DialogHeader>
+
+          {developerDeleteMsg && (
+            <div className="p-3 rounded-xl bg-surface-container-low border border-surface-container space-y-1 text-xs my-2">
+              <span className="font-semibold text-primary block">
+                {developerDeleteMsg.sender_name}:
+              </span>
+              <p className="text-on-surface italic">&ldquo;{developerDeleteMsg.message}&rdquo;</p>
+            </div>
+          )}
+
+          <div className="space-y-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {/* Option 1: Anonymous Delete */}
+              <button
+                type="button"
+                onClick={handleDeveloperAnonymousDelete}
+                className="p-3.5 rounded-xl border border-outline-variant hover:border-primary bg-surface-container-lowest hover:bg-primary/5 transition-all text-left space-y-1 flex flex-col justify-between"
+              >
+                <div className="flex items-center gap-1.5 font-bold text-xs text-primary">
+                  <EyeOff className="w-4 h-4 text-secondary" />
+                  <span>Delete Anonymously</span>
+                </div>
+                <p className="text-[11px] text-on-surface-variant font-normal leading-tight">
+                  Hard deletes from database. No placeholder will appear in the thread.
+                </p>
+              </button>
+
+              {/* Option 2: Public Delete */}
+              <button
+                type="button"
+                onClick={handleDeveloperPublicDelete}
+                className="p-3.5 rounded-xl border border-outline-variant hover:border-rose-500 bg-surface-container-lowest hover:bg-rose-500/5 transition-all text-left space-y-1 flex flex-col justify-between"
+              >
+                <div className="flex items-center gap-1.5 font-bold text-xs text-rose-600">
+                  <AlertCircle className="w-4 h-4" />
+                  <span>Delete Publicly</span>
+                </div>
+                <p className="text-[11px] text-on-surface-variant font-normal leading-tight">
+                  Shows &ldquo;This message was deleted by the developer&rdquo; tombstone.
+                </p>
+              </button>
+            </div>
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setIsDevDeleteModalOpen(false);
+                setDeveloperDeleteMsg(null);
+              }}
+              className="rounded-xl text-xs"
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 5. SINGLE SQUAD DELETE MODAL */}
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
               <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Delete Team Recruitment Post</span>
+              <span>Delete Squad Listing</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
               Are you sure you want to delete this squad listing?
@@ -1849,14 +3113,19 @@ export function TeamFinderView() {
           </DialogHeader>
 
           {deletingPost && (
-            <div className="p-3 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
-              <p className="font-semibold text-on-surface">{deletingPost.project_name}</p>
-              <p className="text-on-surface-variant font-mono">{deletingPost.event} • Lead: {deletingPost.author_name}</p>
+            <div className="p-3 rounded-xl bg-surface-container-low border border-surface-container space-y-1 my-2">
+              <p className="font-bold text-sm text-on-surface">{deletingPost.project_name}</p>
+              <p className="text-xs text-on-surface-variant font-mono">{deletingPost.event}</p>
             </div>
           )}
 
           <DialogFooter className="gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsDeleteOpen(false)} className="rounded-xl">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsDeleteOpen(false)}
+              className="rounded-xl"
+            >
               Cancel
             </Button>
             <Button
@@ -1867,27 +3136,32 @@ export function TeamFinderView() {
               className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
             >
               {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete Post</span>
+              <span>Delete Squad</span>
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* DELETE ALL TEAM POSTS (Developer Only) */}
+      {/* 6. DEVELOPER BULK DELETE ALL MODAL */}
       <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
         <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
               <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Purge All Team Finder Posts</span>
+              <span>Developer: Delete All Squads</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to permanently delete ALL {posts.length} squad listings? This developer action cannot be undone.
+              Warning: This action permanently deletes ALL squad finder listings across campus.
             </DialogDescription>
           </DialogHeader>
 
           <DialogFooter className="gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsDeleteAllOpen(false)} className="rounded-xl">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsDeleteAllOpen(false)}
+              className="rounded-xl"
+            >
               Cancel
             </Button>
             <Button
@@ -1898,26 +3172,37 @@ export function TeamFinderView() {
               className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
             >
               {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete All Posts</span>
+              <span>Delete Everything</span>
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* REPORT ISSUE DIALOG */}
-      {reportingPost && (
-        <ReportIssueDialog
-          open={Boolean(reportingPost)}
-          onOpenChange={(open) => {
-            if (!open) setReportingPost(null);
-          }}
-          targetType="team"
-          targetId={reportingPost.id}
-          targetTitle={reportingPost.project_name}
-          targetIssuer={reportingPost.author_name}
-          onSubmitSuccess={(msg) => showToast(msg)}
-        />
-      )}
+      {/* 7. REPORT ISSUE MODAL */}
+      <ReportIssueDialog
+        open={reportingTarget.open}
+        onOpenChange={(open) => setReportingTarget((prev) => ({ ...prev, open }))}
+        targetType={reportingTarget.type}
+        targetId={reportingTarget.id}
+        targetTitle={reportingTarget.title}
+        targetIssuer={reportingTarget.issuer}
+        onSubmitSuccess={(msg) => showToast(msg)}
+      />
+
+      {/* 8. TOAST NOTIFICATIONS */}
+      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5 max-w-sm pointer-events-none">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-surface-container-highest/95 backdrop-blur-md border border-outline-variant text-on-surface text-xs font-medium shadow-xl transition-all duration-300 ${
+              toast.isExiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'
+            }`}
+          >
+            <Sparkles className="w-4 h-4 text-primary shrink-0" />
+            <span className="flex-1">{toast.message}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

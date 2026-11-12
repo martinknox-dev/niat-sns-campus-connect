@@ -335,6 +335,10 @@ export type Database = {
           sender_role: string
           message: string
           created_at: string
+          is_deleted: boolean
+          deleted_by_name: string | null
+          deleted_by_role: string | null
+          is_edited: boolean
         }
         Insert: {
           id?: string
@@ -344,6 +348,10 @@ export type Database = {
           sender_role?: string
           message: string
           created_at?: string
+          is_deleted?: boolean
+          deleted_by_name?: string | null
+          deleted_by_role?: string | null
+          is_edited?: boolean
         }
         Update: {
           id?: string
@@ -353,6 +361,10 @@ export type Database = {
           sender_role?: string
           message?: string
           created_at?: string
+          is_deleted?: boolean
+          deleted_by_name?: string | null
+          deleted_by_role?: string | null
+          is_edited?: boolean
         }
         Relationships: [
           {
