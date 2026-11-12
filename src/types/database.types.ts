@@ -95,6 +95,127 @@ export type Database = {
           }
         ]
       }
+      campus_opportunities: {
+        Row: {
+          id: string
+          title: string
+          issuer: string
+          type: string
+          reward: string
+          deadline: string
+          description: string
+          tags: string[]
+          apply_url: string
+          status: string
+          likes_count: number
+          liked_by: string[]
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          title: string
+          issuer: string
+          type?: string
+          reward?: string
+          deadline: string
+          description: string
+          tags?: string[]
+          apply_url: string
+          status?: string
+          likes_count?: number
+          liked_by?: string[]
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          issuer?: string
+          type?: string
+          reward?: string
+          deadline?: string
+          description?: string
+          tags?: string[]
+          apply_url?: string
+          status?: string
+          likes_count?: number
+          liked_by?: string[]
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_opportunities_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      campus_showcases: {
+        Row: {
+          id: string
+          title: string
+          team: string
+          category: string
+          description: string
+          tech_stack: string[]
+          github_url: string
+          demo_url: string | null
+          stars: number
+          liked_by: string[]
+          status: string
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          title: string
+          team: string
+          category?: string
+          description: string
+          tech_stack?: string[]
+          github_url: string
+          demo_url?: string | null
+          stars?: number
+          liked_by?: string[]
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          team?: string
+          category?: string
+          description?: string
+          tech_stack?: string[]
+          github_url?: string
+          demo_url?: string | null
+          stars?: number
+          liked_by?: string[]
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_showcases_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       campus_events: {
         Row: {
           id: string

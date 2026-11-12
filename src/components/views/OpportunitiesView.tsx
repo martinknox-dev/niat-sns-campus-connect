@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Briefcase,
   Search,
@@ -10,10 +10,34 @@ import {
   Building2,
   CheckCircle2,
   Sparkles,
+  Heart,
+  Flag,
+  Plus,
+  Trash2,
+  Edit3,
+  Loader2,
+  AlertCircle,
+  Clock,
+  ShieldCheck,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { useAuth } from '@/context/AuthContext';
+import { createClient } from '@/lib/supabase/client';
+import { logClientAction } from '@/lib/auditLogger';
+import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 
-interface Opportunity {
+export interface OpportunityItem {
   id: string;
   title: string;
   issuer: string;
@@ -22,78 +46,377 @@ interface Opportunity {
   deadline: string;
   description: string;
   tags: string[];
-  applyUrl: string;
+  apply_url: string;
+  status: 'published' | 'pending_review';
+  likes_count: number;
+  liked_by: string[];
+  created_by?: string | null;
+  created_at: string;
 }
 
-const OPPORTUNITIES_DATA: Opportunity[] = [
-  {
-    id: 'opp-1',
-    title: 'Google Developer Student Clubs Core Team 2026',
-    issuer: 'GDG Campus Chapter',
-    type: 'fellowship',
-    reward: 'Certificate & Mentorship',
-    deadline: 'Aug 30, 2026',
-    description: 'Looking for enthusiastic student leads in Web, Cloud, AI/ML, and Community Outreach to organize technical workshops.',
-    tags: ['Community', 'Leadership', 'Google Cloud', 'Events'],
-    applyUrl: 'https://gdg.community.dev',
-  },
-  {
-    id: 'opp-2',
-    title: 'Summer AI Research Fellow - Smart Campus Mobility',
-    issuer: 'Centre for Intelligent Systems (SNSCT)',
-    type: 'research',
-    reward: '₹12,000 / month',
-    deadline: 'Sep 10, 2026',
-    description: 'Undergraduate research opportunity working on real-time computer vision models for campus shuttle and pedestrian flow analysis.',
-    tags: ['PyTorch', 'Computer Vision', 'Edge AI', 'Research'],
-    applyUrl: 'https://snsct.org/research',
-  },
-  {
-    id: 'opp-3',
-    title: 'Smart India Hackathon 2026 - Internal College Round',
-    issuer: 'Innovation & Incubation Cell',
-    type: 'hackathon',
-    reward: '₹1,00,000 Prize Pool',
-    deadline: 'Aug 25, 2026',
-    description: 'Submit your solution for government problem statements. Top 5 teams represent SNS Institutions at the national level.',
-    tags: ['National Hackathon', 'GovTech', 'Product', 'Hardware/Software'],
-    applyUrl: 'https://sih.gov.in',
-  },
-  {
-    id: 'opp-4',
-    title: 'Frontend Engineer Intern (Next.js & Supabase)',
-    issuer: 'Campus Tech Innovations',
-    type: 'internship',
-    reward: '₹15,000 / month',
-    deadline: 'Sep 05, 2026',
-    description: 'Hands-on development role building modern web applications for campus automation and student club portals.',
-    tags: ['Next.js', 'TypeScript', 'Tailwind', 'Supabase'],
-    applyUrl: 'https://careers.snsct.org',
-  },
-];
-
 export function OpportunitiesView() {
+  const { user, isDeveloper } = useAuth();
+  const isFaculty = user?.system_role === 'faculty';
+  const canManage = isDeveloper || isFaculty;
+  const isStudent = !user || user.system_role === 'student';
+  const [supabase] = useState(() => createClient());
+
+  const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
+  const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
-  const filtered = OPPORTUNITIES_DATA.filter((item) => {
-    const matchesSearch =
-      item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.issuer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.tags.some((t) => t.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Modals state
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createTitle, setCreateTitle] = useState('');
+  const [createIssuer, setCreateIssuer] = useState('');
+  const [createType, setCreateType] = useState<'internship' | 'hackathon' | 'research' | 'fellowship'>('internship');
+  const [createReward, setCreateReward] = useState('');
+  const [createDeadline, setCreateDeadline] = useState('');
+  const [createDescription, setCreateDescription] = useState('');
+  const [createTags, setCreateTags] = useState('');
+  const [createApplyUrl, setCreateApplyUrl] = useState('');
+  const [createPublishDirectly, setCreatePublishDirectly] = useState(canManage);
 
-    const matchesType = selectedType === 'all' || item.type === selectedType;
-    return matchesSearch && matchesType;
-  });
+  const [editingItem, setEditingItem] = useState<OpportunityItem | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [deletingItem, setDeletingItem] = useState<OpportunityItem | null>(null);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
+  const [reportingItem, setReportingItem] = useState<OpportunityItem | null>(null);
+
+  const [modalLoading, setModalLoading] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const showToast = (message: string) => {
+    const id = `toast-${Date.now()}`;
+    setToasts((prev) => [{ id, message }, ...prev]);
+    setTimeout(() => {
+      setToasts((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
+      );
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 300);
+    }, 4500);
+  };
+
+  const fetchOpportunities = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('campus_opportunities')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching opportunities:', error);
+      } else if (data) {
+        setOpportunities(data as OpportunityItem[]);
+      }
+    } catch (err) {
+      console.error('Failed to load opportunities:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    fetchOpportunities();
+
+    const channel = supabase
+      .channel('realtime:campus_opportunities')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_opportunities' },
+        () => fetchOpportunities()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [supabase, fetchOpportunities]);
 
   const handleApply = (id: string, url: string) => {
     setAppliedIds((prev) => new Set(prev).add(id));
-    window.open(url, '_blank', 'noopener,noreferrer');
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } else {
+      window.open(`https://${url}`, '_blank', 'noopener,noreferrer');
+    }
   };
 
+  const handleToggleLike = async (item: OpportunityItem) => {
+    const currentUserId = user?.id;
+    if (!currentUserId) {
+      showToast('Please log in to like opportunities.');
+      return;
+    }
+
+    const hasLiked = item.liked_by?.includes(currentUserId);
+    const updatedLikedBy = hasLiked
+      ? (item.liked_by || []).filter((id) => id !== currentUserId)
+      : [...(item.liked_by || []), currentUserId];
+    const newLikesCount = hasLiked ? Math.max(0, item.likes_count - 1) : item.likes_count + 1;
+
+    setOpportunities((prev) =>
+      prev.map((op) =>
+        op.id === item.id
+          ? { ...op, likes_count: newLikesCount, liked_by: updatedLikedBy }
+          : op
+      )
+    );
+
+    try {
+      await supabase
+        .from('campus_opportunities')
+        .update({
+          likes_count: newLikesCount,
+          liked_by: updatedLikedBy,
+        })
+        .eq('id', item.id);
+    } catch (err) {
+      console.error('Failed to update like:', err);
+      fetchOpportunities();
+    }
+  };
+
+  const handleOpenCreate = () => {
+    setCreateTitle('');
+    setCreateIssuer(user?.full_name ? `${user.full_name}'s Dept / Club` : 'Campus Department');
+    setCreateType('internship');
+    setCreateReward('₹10,000 / month');
+    setCreateDeadline('Sep 30, 2026');
+    setCreateDescription('');
+    setCreateTags('Internship, Mentorship, Web');
+    setCreateApplyUrl('https://careers.snsct.org');
+    setCreatePublishDirectly(canManage);
+    setModalError(null);
+    setIsCreateOpen(true);
+  };
+
+  const handleSaveCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!createTitle.trim() || !createIssuer.trim() || !createApplyUrl.trim()) {
+      setModalError('Title, Issuer, and Application URL are required.');
+      return;
+    }
+
+    setModalLoading(true);
+    setModalError(null);
+
+    const status = canManage && createPublishDirectly ? 'published' : 'pending_review';
+    const tagArray = createTags
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    try {
+      const { data, error } = await supabase
+        .from('campus_opportunities')
+        .insert({
+          title: createTitle.trim(),
+          issuer: createIssuer.trim(),
+          type: createType,
+          reward: createReward.trim() || 'Certificate',
+          deadline: createDeadline.trim() || 'Rolling Basis',
+          description: createDescription.trim(),
+          tags: tagArray,
+          apply_url: createApplyUrl.trim(),
+          status,
+          created_by: user?.id || null,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'account.update',
+        category: 'club',
+        description: `Created opportunity listing: "${createTitle.trim()}" (${status})`,
+      });
+
+      setIsCreateOpen(false);
+      showToast(
+        status === 'published'
+          ? `Opportunity "${createTitle}" published directly to campus.`
+          : `Opportunity submitted for review! Authority verification pending.`
+      );
+      fetchOpportunities();
+    } catch (err: any) {
+      setModalError(err.message || 'Failed to submit opportunity.');
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const handleOpenEdit = (item: OpportunityItem) => {
+    setEditingItem(item);
+    setCreateTitle(item.title);
+    setCreateIssuer(item.issuer);
+    setCreateType(item.type);
+    setCreateReward(item.reward);
+    setCreateDeadline(item.deadline);
+    setCreateDescription(item.description);
+    setCreateTags((item.tags || []).join(', '));
+    setCreateApplyUrl(item.apply_url);
+    setCreatePublishDirectly(item.status === 'published');
+    setModalError(null);
+    setIsEditOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+
+    setModalLoading(true);
+    setModalError(null);
+    const tagArray = createTags
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    try {
+      const { error } = await supabase
+        .from('campus_opportunities')
+        .update({
+          title: createTitle.trim(),
+          issuer: createIssuer.trim(),
+          type: createType,
+          reward: createReward.trim(),
+          deadline: createDeadline.trim(),
+          description: createDescription.trim(),
+          tags: tagArray,
+          apply_url: createApplyUrl.trim(),
+          status: createPublishDirectly ? 'published' : 'pending_review',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', editingItem.id);
+
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'account.update',
+        category: 'club',
+        description: `Updated opportunity: "${createTitle.trim()}"`,
+      });
+
+      setIsEditOpen(false);
+      showToast(`Opportunity "${createTitle}" updated successfully.`);
+      fetchOpportunities();
+    } catch (err: any) {
+      setModalError(err.message || 'Failed to update opportunity.');
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const handleApprovePublish = async (item: OpportunityItem) => {
+    if (!canManage) return;
+    try {
+      const { error } = await supabase
+        .from('campus_opportunities')
+        .update({ status: 'published', updated_at: new Date().toISOString() })
+        .eq('id', item.id);
+
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'account.update',
+        category: 'club',
+        description: `Approved and published opportunity: "${item.title}"`,
+      });
+
+      showToast(`Approved & published "${item.title}" to campus!`);
+      fetchOpportunities();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to approve listing.');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingItem || !canManage) return;
+    setModalLoading(true);
+    try {
+      const { error } = await supabase
+        .from('campus_opportunities')
+        .delete()
+        .eq('id', deletingItem.id);
+
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'account.update',
+        category: 'club',
+        description: `Deleted opportunity listing: "${deletingItem.title}"`,
+      });
+
+      setIsDeleteOpen(false);
+      showToast(`Opportunity "${deletingItem.title}" deleted.`);
+      fetchOpportunities();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete listing.');
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const handleConfirmDeleteAll = async () => {
+    if (!isDeveloper) return;
+    setModalLoading(true);
+    try {
+      const { error } = await supabase
+        .from('campus_opportunities')
+        .delete()
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'account.update',
+        category: 'club',
+        description: 'Purged all campus opportunities (Developer Bulk Action)',
+      });
+
+      setIsDeleteAllOpen(false);
+      showToast('All campus opportunities have been deleted.');
+      fetchOpportunities();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete all opportunities.');
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const pendingCount = opportunities.filter((o) => o.status === 'pending_review').length;
+
+  const filtered = opportunities.filter((item) => {
+    const query = searchTerm.toLowerCase();
+    const matchesSearch =
+      item.title.toLowerCase().includes(query) ||
+      item.issuer.toLowerCase().includes(query) ||
+      (item.tags || []).some((t) => t.toLowerCase().includes(query));
+
+    if (!matchesSearch) return false;
+
+    if (selectedType === 'pending') {
+      return item.status === 'pending_review';
+    }
+
+    if (item.status === 'pending_review' && selectedType !== 'pending') {
+      return canManage; // Authorities can see pending in other tabs as well
+    }
+
+    const matchesType = selectedType === 'all' || item.type === selectedType;
+    return matchesType;
+  });
+
   return (
-    <div className="w-full max-w-7xl mx-auto px-6 py-8 space-y-6">
+    <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
       {/* Top Header */}
       <div className="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -109,16 +432,57 @@ export function OpportunitiesView() {
             </p>
           </div>
         </div>
-        <span className="font-mono text-xs px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold self-start sm:self-auto">
-          {filtered.length} Active Listings
-        </span>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {isDeveloper && opportunities.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsDeleteAllOpen(true)}
+              className="px-3 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95"
+              title="Delete all opportunities (Developer Only)"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete All</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="px-4 py-2 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{canManage ? 'Post Opportunity' : 'Submit Opportunity'}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Floating Toasts */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
+                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  {toast.message}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Filter Bar & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { id: 'all', label: 'All Opportunities' },
+            { id: 'all', label: `All Opportunities (${opportunities.filter((o) => o.status === 'published').length})` },
             { id: 'internship', label: 'Internships' },
             { id: 'hackathon', label: 'Hackathons' },
             { id: 'research', label: 'Research' },
@@ -137,6 +501,21 @@ export function OpportunitiesView() {
               {tab.label}
             </button>
           ))}
+
+          {canManage && pendingCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedType('pending')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
+                selectedType === 'pending'
+                  ? 'bg-amber-600 text-white font-semibold shadow-xs'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Pending Review ({pendingCount})</span>
+            </button>
+          )}
         </div>
 
         <div className="relative w-full md:w-72">
@@ -151,83 +530,532 @@ export function OpportunitiesView() {
       </div>
 
       {/* Opportunities Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filtered.map((item) => {
-          const isApplied = appliedIds.has(item.id);
-          return (
-            <div
-              key={item.id}
-              className="bg-surface-container-lowest p-5 rounded-2xl border border-surface-container shadow-xs flex flex-col justify-between space-y-4 hover:border-primary/40 transition-all"
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
-                    {item.type}
-                  </span>
-                  <div className="flex items-center gap-1 font-mono text-xs text-on-surface-variant">
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span>Closes {item.deadline}</span>
+      {isLoading ? (
+        <div className="p-12 text-center text-xs text-on-surface-variant flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          <span>Loading campus opportunities...</span>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="p-12 text-center bg-surface-container-lowest rounded-2xl border border-surface-container space-y-2">
+          <Briefcase className="w-10 h-10 text-outline mx-auto" />
+          <h3 className="font-semibold text-sm text-primary">No opportunities found</h3>
+          <p className="text-xs text-on-surface-variant">Try searching for other keywords or clear filter categories.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filtered.map((item) => {
+            const isApplied = appliedIds.has(item.id);
+            const isLiked = user?.id && item.liked_by?.includes(user.id);
+            const isPending = item.status === 'pending_review';
+
+            return (
+              <div
+                key={item.id}
+                className={`bg-surface-container-lowest p-5 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4 hover:border-primary/40 transition-all ${
+                  isPending ? 'border-amber-300 bg-amber-50/20 dark:border-amber-700/60' : 'border-surface-container'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
+                        {item.type}
+                      </span>
+                      {isPending && (
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 font-semibold border border-amber-300 dark:border-amber-700 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>Pending Review</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 font-mono text-xs text-on-surface-variant">
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>Closes {item.deadline}</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-bold font-sans text-primary">
+                      {item.title}
+                    </h3>
+                    <div className="flex items-center gap-1.5 font-sans text-xs text-secondary font-medium mt-0.5">
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>{item.issuer}</span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-on-surface-variant font-sans leading-relaxed">
+                    {item.description}
+                  </p>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(item.tags || []).map((tag) => (
+                      <span
+                        key={tag}
+                        className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-surface-container text-on-surface"
+                      >
+                        #{tag}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
-                <div>
-                  <h3 className="text-base font-bold font-sans text-primary">
-                    {item.title}
-                  </h3>
-                  <div className="flex items-center gap-1.5 font-sans text-xs text-secondary font-medium mt-0.5">
-                    <Building2 className="w-3.5 h-3.5" />
-                    <span>{item.issuer}</span>
-                  </div>
-                </div>
+                <div className="pt-3 border-t border-surface-container flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1 font-mono text-xs text-emerald-700 font-semibold">
+                      <DollarSign className="w-3.5 h-3.5" />
+                      <span>{item.reward}</span>
+                    </div>
 
-                <p className="text-xs text-on-surface-variant font-sans leading-relaxed">
-                  {item.description}
-                </p>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {item.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-surface-container text-on-surface"
+                    {/* Like Action Button */}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleLike(item)}
+                      className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors ${
+                        isLiked
+                          ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/40'
+                          : 'text-on-surface-variant hover:text-rose-500 hover:bg-surface-container'
+                      }`}
+                      title={isLiked ? 'Unlike' : 'Like'}
                     >
-                      #{tag}
-                    </span>
-                  ))}
+                      <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                      <span className="font-mono text-[11px] font-semibold">{item.likes_count || 0}</span>
+                    </button>
+
+                    {/* Report Button */}
+                    <button
+                      type="button"
+                      onClick={() => setReportingItem(item)}
+                      className="p-1.5 text-on-surface-variant hover:text-amber-600 rounded-lg transition-colors"
+                      title="Report this opportunity"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {/* Authority Actions: Approve, Edit, Delete */}
+                    {canManage && isPending && (
+                      <button
+                        type="button"
+                        onClick={() => handleApprovePublish(item)}
+                        className="px-2.5 py-1 rounded-full bg-emerald-600 text-white font-sans text-xs font-semibold hover:bg-emerald-700 flex items-center gap-1 shadow-xs"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Approve</span>
+                      </button>
+                    )}
+
+                    {canManage && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(item)}
+                          className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
+                          title="Edit Opportunity"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingItem(item);
+                            setIsDeleteOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                          title="Delete Opportunity"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+
+                    {/* Apply Button */}
+                    <button
+                      type="button"
+                      onClick={() => handleApply(item.id, item.apply_url)}
+                      className={`px-4 py-1.5 rounded-full font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 ${
+                        isApplied
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-primary text-on-primary hover:bg-primary-container shadow-2xs'
+                      }`}
+                    >
+                      {isApplied ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Applied</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Apply</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
+            );
+          })}
+        </div>
+      )}
 
-              <div className="pt-3 border-t border-surface-container flex items-center justify-between gap-3">
-                <div className="flex items-center gap-1 font-mono text-xs text-emerald-700 font-semibold">
-                  <DollarSign className="w-3.5 h-3.5" />
-                  <span>{item.reward}</span>
-                </div>
+      {/* CREATE / SUBMIT OPPORTUNITY MODAL */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
+              <Briefcase className="w-5 h-5 text-primary" />
+              <span>{canManage ? 'Post New Opportunity' : 'Submit Opportunity for Review'}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              {canManage
+                ? 'Create a verified internship, hackathon, fellowship or research posting.'
+                : 'Share an opportunity with the campus. Faculty or developer authority will review and publish it.'}
+            </DialogDescription>
+          </DialogHeader>
 
-                <button
-                  type="button"
-                  onClick={() => handleApply(item.id, item.applyUrl)}
-                  className={`px-4 py-1.5 rounded-full font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 ${
-                    isApplied
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-primary text-on-primary hover:bg-primary-container shadow-2xs'
-                  }`}
+          {modalError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{modalError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveCreate} className="space-y-3.5 py-2">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Title *</Label>
+              <Input
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+                placeholder="e.g. Summer AI Research Fellow"
+                required
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Issuer / Organization *</Label>
+                <Input
+                  value={createIssuer}
+                  onChange={(e) => setCreateIssuer(e.target.value)}
+                  placeholder="e.g. Centre for Intelligent Systems"
+                  required
+                  className="rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Category Type</Label>
+                <select
+                  value={createType}
+                  onChange={(e) => setCreateType(e.target.value as any)}
+                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
                 >
-                  {isApplied ? (
-                    <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Applied</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Apply Now</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </button>
+                  <option value="internship">Internship</option>
+                  <option value="hackathon">Hackathon</option>
+                  <option value="research">Research Fellowship</option>
+                  <option value="fellowship">Campus Fellowship</option>
+                </select>
               </div>
             </div>
-          );
-        })}
-      </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Reward / Stipend</Label>
+                <Input
+                  value={createReward}
+                  onChange={(e) => setCreateReward(e.target.value)}
+                  placeholder="e.g. ₹15,000 / month"
+                  className="rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Application Deadline</Label>
+                <Input
+                  value={createDeadline}
+                  onChange={(e) => setCreateDeadline(e.target.value)}
+                  placeholder="e.g. Sep 30, 2026"
+                  className="rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Application Link / URL *</Label>
+              <Input
+                value={createApplyUrl}
+                onChange={(e) => setCreateApplyUrl(e.target.value)}
+                placeholder="https://..."
+                required
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Tags (comma separated)</Label>
+              <Input
+                value={createTags}
+                onChange={(e) => setCreateTags(e.target.value)}
+                placeholder="e.g. Next.js, AI, Python, Hardware"
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Description &amp; Requirements</Label>
+              <Textarea
+                value={createDescription}
+                onChange={(e) => setCreateDescription(e.target.value)}
+                rows={3}
+                placeholder="Role summary, qualifications, and submission instructions..."
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            {canManage && (
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low border border-surface-container text-xs">
+                <input
+                  type="checkbox"
+                  id="direct-publish"
+                  checked={createPublishDirectly}
+                  onChange={(e) => setCreatePublishDirectly(e.target.checked)}
+                  className="w-4 h-4 rounded text-primary focus:ring-primary"
+                />
+                <label htmlFor="direct-publish" className="cursor-pointer font-medium text-on-surface">
+                  Publish directly to campus (bypass authority review queue)
+                </label>
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} className="rounded-xl">
+                Cancel
+              </Button>
+              <Button type="submit" disabled={modalLoading} className="rounded-xl bg-primary text-on-primary">
+                {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
+                <span>{canManage && createPublishDirectly ? 'Publish Now' : 'Submit for Review'}</span>
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* EDIT OPPORTUNITY MODAL (Authority Only) */}
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
+              <Edit3 className="w-5 h-5 text-blue-600" />
+              <span>Edit Opportunity</span>
+            </DialogTitle>
+          </DialogHeader>
+
+          {modalError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{modalError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveEdit} className="space-y-3.5 py-2">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Title *</Label>
+              <Input
+                value={createTitle}
+                onChange={(e) => setCreateTitle(e.target.value)}
+                required
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Issuer *</Label>
+                <Input
+                  value={createIssuer}
+                  onChange={(e) => setCreateIssuer(e.target.value)}
+                  required
+                  className="rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Category Type</Label>
+                <select
+                  value={createType}
+                  onChange={(e) => setCreateType(e.target.value as any)}
+                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
+                >
+                  <option value="internship">Internship</option>
+                  <option value="hackathon">Hackathon</option>
+                  <option value="research">Research Fellowship</option>
+                  <option value="fellowship">Campus Fellowship</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Reward / Stipend</Label>
+                <Input
+                  value={createReward}
+                  onChange={(e) => setCreateReward(e.target.value)}
+                  className="rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Application Deadline</Label>
+                <Input
+                  value={createDeadline}
+                  onChange={(e) => setCreateDeadline(e.target.value)}
+                  className="rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Application Link / URL *</Label>
+              <Input
+                value={createApplyUrl}
+                onChange={(e) => setCreateApplyUrl(e.target.value)}
+                required
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Tags (comma separated)</Label>
+              <Input
+                value={createTags}
+                onChange={(e) => setCreateTags(e.target.value)}
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Description</Label>
+              <Textarea
+                value={createDescription}
+                onChange={(e) => setCreateDescription(e.target.value)}
+                rows={3}
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low border border-surface-container text-xs">
+              <input
+                type="checkbox"
+                id="edit-direct-publish"
+                checked={createPublishDirectly}
+                onChange={(e) => setCreatePublishDirectly(e.target.checked)}
+                className="w-4 h-4 rounded text-primary focus:ring-primary"
+              />
+              <label htmlFor="edit-direct-publish" className="cursor-pointer font-medium text-on-surface">
+                Published publicly to all campus students
+              </label>
+            </div>
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)} className="rounded-xl">
+                Cancel
+              </Button>
+              <Button type="submit" disabled={modalLoading} className="rounded-xl bg-primary text-on-primary">
+                {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
+                <span>Save Changes</span>
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE MODAL (Authority Only) */}
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" />
+              <span>Delete Opportunity</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Are you sure you want to permanently delete this opportunity listing?
+            </DialogDescription>
+          </DialogHeader>
+
+          {deletingItem && (
+            <div className="p-3 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
+              <p className="font-semibold text-on-surface">{deletingItem.title}</p>
+              <p className="text-on-surface-variant font-mono">{deletingItem.issuer} • {deletingItem.type}</p>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 pt-3">
+            <Button type="button" variant="outline" onClick={() => setIsDeleteOpen(false)} className="rounded-xl">
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={modalLoading}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
+              <span>Delete Opportunity</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE ALL OPPORTUNITIES (Developer Only) */}
+      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" />
+              <span>Purge All Opportunities</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Are you sure you want to permanently delete ALL {opportunities.length} opportunities? This developer action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="gap-2 pt-3">
+            <Button type="button" variant="outline" onClick={() => setIsDeleteAllOpen(false)} className="rounded-xl">
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDeleteAll}
+              disabled={modalLoading}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
+              <span>Delete All Opportunities</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* REPORT ISSUE DIALOG */}
+      {reportingItem && (
+        <ReportIssueDialog
+          open={Boolean(reportingItem)}
+          onOpenChange={(open) => {
+            if (!open) setReportingItem(null);
+          }}
+          targetType="opportunity"
+          targetId={reportingItem.id}
+          targetTitle={reportingItem.title}
+          targetIssuer={reportingItem.issuer}
+          onSubmitSuccess={(msg) => showToast(msg)}
+        />
+      )}
     </div>
   );
 }
