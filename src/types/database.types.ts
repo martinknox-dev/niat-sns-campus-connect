@@ -109,6 +109,7 @@ export type Database = {
           registered_count: number
           entry_type: string
           description: string | null
+          category: string | null
           created_by: string | null
           created_at: string
           updated_at: string
@@ -126,6 +127,7 @@ export type Database = {
           registered_count?: number
           entry_type?: string
           description?: string | null
+          category?: string | null
           created_by?: string | null
           created_at?: string
           updated_at?: string
@@ -143,6 +145,7 @@ export type Database = {
           registered_count?: number
           entry_type?: string
           description?: string | null
+          category?: string | null
           created_by?: string | null
           created_at?: string
           updated_at?: string
@@ -206,6 +209,7 @@ export type Database = {
           name: string
           president_id: string | null
           slug: string
+          tag: string | null
           vice_president_id: string | null
         }
         Insert: {
@@ -217,6 +221,7 @@ export type Database = {
           name: string
           president_id?: string | null
           slug: string
+          tag?: string | null
           vice_president_id?: string | null
         }
         Update: {
@@ -228,6 +233,7 @@ export type Database = {
           name?: string
           president_id?: string | null
           slug?: string
+          tag?: string | null
           vice_president_id?: string | null
         }
         Relationships: [

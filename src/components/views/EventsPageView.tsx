@@ -47,6 +47,25 @@ import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import type { EventPass, StudentProfile } from '@/types';
 
+export const EVENT_CATEGORIES = [
+  'All',
+  'General',
+  'Sports',
+  'Media',
+  'GenAI',
+  'Robotics',
+  'Arts',
+  'Entrepreneurship',
+] as const;
+
+export type EventCategory = (typeof EVENT_CATEGORIES)[number];
+
+interface ClubOption {
+  id: string;
+  name: string;
+  tag: string | null;
+}
+
 interface EventsPageViewProps {
   student: StudentProfile;
   events: EventPass[];
@@ -114,16 +133,19 @@ export function EventsPageView({
 }: EventsPageViewProps) {
   const { user } = useAuth();
   const isStudent = !user || user.system_role === 'student';
+  const isDeveloper = user?.system_role === 'developer';
   const [supabase] = useState(() => createClient());
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterTab, setFilterTab] = useState<'all' | 'free' | 'pass' | 'saved'>('all');
+  const [filterCategory, setFilterCategory] = useState<string>('All');
+  const [availableClubs, setAvailableClubs] = useState<ClubOption[]>([]);
   const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
   // Create event modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
   const [createClub, setCreateClub] = useState('');
+  const [createCategory, setCreateCategory] = useState<string>('General');
   const [createVenue, setCreateVenue] = useState('');
   const [createTimePicker, setCreateTimePicker] = useState('');
   const [createEndTimePicker, setCreateEndTimePicker] = useState('');
@@ -139,6 +161,7 @@ export function EventsPageView({
   const [editingEvent, setEditingEvent] = useState<EventPass | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editClub, setEditClub] = useState('');
+  const [editCategory, setEditCategory] = useState<string>('General');
   const [editVenue, setEditVenue] = useState('');
   const [editTimePicker, setEditTimePicker] = useState('');
   const [editEndTimePicker, setEditEndTimePicker] = useState('');
@@ -150,6 +173,28 @@ export function EventsPageView({
   // Delete event confirmation modal state
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deletingEvent, setDeletingEvent] = useState<EventPass | null>(null);
+
+  // Bulk Delete All state (Strictly Developer only)
+  const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
+  const [deleteAllLoading, setDeleteAllLoading] = useState(false);
+
+  // Load registered clubs to populate tags and dropdowns
+  useEffect(() => {
+    async function loadClubs() {
+      try {
+        const { data, error } = await supabase
+          .from('clubs')
+          .select('id, name, tag')
+          .order('name', { ascending: true });
+        if (!error && data) {
+          setAvailableClubs(data);
+        }
+      } catch (err) {
+        console.error('Failed to load clubs for events:', err);
+      }
+    }
+    loadClubs();
+  }, [supabase]);
 
   // Hash highlight double blink effect on mount/hash changes
   useEffect(() => {
@@ -198,7 +243,8 @@ export function EventsPageView({
 
   const handleOpenCreate = () => {
     setCreateTitle('');
-    setCreateClub(user?.full_name ? `${user.full_name}'s Club` : 'Campus Chapter');
+    setCreateClub(user?.full_name ? `${user.full_name}'s Club` : 'General Club Council');
+    setCreateCategory('General');
     setCreateVenue('Seminar Hall 1');
     const defaultDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -269,6 +315,7 @@ export function EventsPageView({
         isWaitlist,
         slotsInfo,
         entryType: createEntryType.trim() || 'Digital Pass Required',
+        category: createCategory || 'General',
         actionLabel: 'View',
         description: createDescription.trim(),
         attendeeName: student.fullName,
@@ -301,6 +348,7 @@ export function EventsPageView({
     setEditingEvent(event);
     setEditTitle(event.title);
     setEditClub(event.club);
+    setEditCategory(event.category || 'General');
     setEditVenue(event.venue);
     const startPicker = event.startTime ? parseEventTimeToPicker(event.startTime) : parseEventTimeToPicker(event.time);
     setEditTimePicker(startPicker);
@@ -379,6 +427,7 @@ export function EventsPageView({
         isWaitlist,
         slotsInfo,
         entryType: editEntryType.trim(),
+        category: editCategory || 'General',
         description: editDescription.trim(),
       };
 
@@ -433,6 +482,33 @@ export function EventsPageView({
     }
   };
 
+  const handleConfirmDeleteAll = async () => {
+    setDeleteAllLoading(true);
+    try {
+      const { error } = await supabase
+        .from('campus_events')
+        .delete()
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+      if (error) throw error;
+
+      await logClientAction(supabase, {
+        actionType: 'event.delete',
+        category: 'club',
+        description: 'Purged all campus events (Developer Bulk Action)',
+      });
+
+      if (onDeleteEvent) {
+        events.forEach((ev) => onDeleteEvent(ev.id));
+      }
+      setIsDeleteAllOpen(false);
+      showToast('All campus events have been deleted.');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete all events.');
+    } finally {
+      setDeleteAllLoading(false);
+    }
+  };
+
   const handleToggleSave = (eventId: string, title: string) => {
     if (onToggleSaveEvent) {
       onToggleSaveEvent(eventId);
@@ -452,21 +528,34 @@ export function EventsPageView({
     const matchesSearch =
       event.title.toLowerCase().includes(query) ||
       event.club.toLowerCase().includes(query) ||
-      event.venue.toLowerCase().includes(query);
+      event.venue.toLowerCase().includes(query) ||
+      (event.category && event.category.toLowerCase().includes(query));
 
     if (!matchesSearch) return false;
 
-    if (filterTab === 'free') {
-      return (
-        event.entryType?.toLowerCase().includes('open') ||
-        event.slotsInfo?.toLowerCase().includes('open')
-      );
-    }
-    if (filterTab === 'pass') {
-      return event.entryType?.toLowerCase().includes('pass');
-    }
-    if (filterTab === 'saved') {
-      return Boolean(event.saved);
+    if (filterCategory !== 'All') {
+      const selected = filterCategory.toLowerCase();
+      const cat = (event.category || '').toLowerCase();
+      const club = (event.club || '').toLowerCase();
+
+      if (selected === 'entrepreneurship' || selected === 'enterpunership') {
+        const matches =
+          cat.includes('entrepreneur') ||
+          cat.includes('enterpuner') ||
+          club.includes('entrepreneur') ||
+          club.includes('startup');
+        if (!matches) return false;
+      } else if (selected === 'genai') {
+        const matches =
+          cat.includes('genai') ||
+          cat === 'ai' ||
+          club.includes('genai') ||
+          club.includes('ai');
+        if (!matches) return false;
+      } else {
+        const matches = cat === selected || cat.includes(selected) || club.includes(selected);
+        if (!matches) return false;
+      }
     }
 
     return true;
@@ -486,16 +575,30 @@ export function EventsPageView({
           </p>
         </div>
 
-        {!isStudent && (
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="px-4 py-2.5 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0 self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Event</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {isDeveloper && events.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsDeleteAllOpen(true)}
+              className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0"
+              title="Delete all campus events (Developer Only)"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Delete All</span>
+            </button>
+          )}
+
+          {!isStudent && (
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="px-4 py-2.5 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create Event</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 2. Floating Toasts */}
@@ -532,25 +635,61 @@ export function EventsPageView({
       {/* 3. Filter Bar & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container pb-3">
         <div className="flex items-center overflow-x-auto gap-2 no-scrollbar py-1">
-          {[
-            { id: 'all', label: `All Events (${events.length})` },
-            { id: 'pass', label: 'Pass Required' },
-            { id: 'free', label: 'Open Entry' },
-            { id: 'saved', label: 'My Saved' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilterTab(tab.id as any)}
-              className={`px-4 py-2 rounded-full font-sans text-xs font-medium transition-all whitespace-nowrap ${
-                filterTab === tab.id
-                  ? 'bg-primary text-on-primary shadow-xs'
-                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          {EVENT_CATEGORIES.map((cat) => {
+            const count =
+              cat === 'All'
+                ? events.length
+                : events.filter((e) => {
+                    const evCat = (e.category || '').toLowerCase();
+                    const evClub = (e.club || '').toLowerCase();
+                    const target = cat.toLowerCase();
+                    if (target === 'entrepreneurship') {
+                      return (
+                        evCat.includes('entrepreneur') ||
+                        evCat.includes('enterpuner') ||
+                        evClub.includes('entrepreneur') ||
+                        evClub.includes('startup')
+                      );
+                    }
+                    if (target === 'genai') {
+                      return (
+                        evCat.includes('genai') ||
+                        evCat === 'ai' ||
+                        evClub.includes('genai') ||
+                        evClub.includes('ai')
+                      );
+                    }
+                    return (
+                      evCat === target ||
+                      evCat.includes(target) ||
+                      evClub.includes(target)
+                    );
+                  }).length;
+
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setFilterCategory(cat)}
+                className={`px-3.5 py-1.5 rounded-full font-sans text-xs font-medium transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                  filterCategory === cat
+                    ? 'bg-primary text-on-primary shadow-xs font-semibold'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                <span>{cat}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                    filterCategory === cat
+                      ? 'bg-white/20 text-white'
+                      : 'bg-surface-container-high text-on-surface-variant'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="relative w-full sm:w-64">
@@ -589,6 +728,9 @@ export function EventsPageView({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
                       {event.entryType || 'Event Pass'}
+                    </span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                      {event.category || 'General'}
                     </span>
                     {event.slotsInfo && (
                       <span
@@ -765,27 +907,80 @@ export function EventsPageView({
                 <Label className="text-xs font-semibold text-on-surface">
                   Organizing Club <span className="text-rose-500">*</span>
                 </Label>
-                <Input
-                  value={createClub}
-                  onChange={(e) => setCreateClub(e.target.value)}
-                  placeholder="e.g. Aero Club"
-                  className="rounded-xl border-outline-variant text-xs"
-                  required
-                />
+                {availableClubs.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <select
+                      value={createClub}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCreateClub(val);
+                        const match = availableClubs.find((c) => c.name === val);
+                        if (match && match.tag) {
+                          const tagMatch = EVENT_CATEGORIES.find(
+                            (c) => c.toLowerCase() === match.tag?.toLowerCase()
+                          );
+                          if (tagMatch) setCreateCategory(tagMatch);
+                        }
+                      }}
+                      className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                      {availableClubs.map((c) => (
+                        <option key={c.id} value={c.name}>
+                          {c.name} {c.tag ? `[Tag: ${c.tag}]` : ''}
+                        </option>
+                      ))}
+                      <option value="custom">Other / Custom Club...</option>
+                    </select>
+                    {!availableClubs.some((c) => c.name === createClub) && (
+                      <Input
+                        value={createClub === 'custom' ? '' : createClub}
+                        onChange={(e) => setCreateClub(e.target.value)}
+                        placeholder="Enter custom club name"
+                        className="rounded-xl border-outline-variant text-xs"
+                        required
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <Input
+                    value={createClub}
+                    onChange={(e) => setCreateClub(e.target.value)}
+                    placeholder="e.g. General Club Council"
+                    className="rounded-xl border-outline-variant text-xs"
+                    required
+                  />
+                )}
               </div>
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-on-surface">
-                  Venue / Location <span className="text-rose-500">*</span>
+                  Category <span className="text-rose-500">*</span>
                 </Label>
-                <Input
-                  value={createVenue}
-                  onChange={(e) => setCreateVenue(e.target.value)}
-                  placeholder="e.g. Ground South"
-                  className="rounded-xl border-outline-variant text-xs"
-                  required
-                />
+                <select
+                  value={createCategory}
+                  onChange={(e) => setCreateCategory(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  {EVENT_CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Venue / Location <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                value={createVenue}
+                onChange={(e) => setCreateVenue(e.target.value)}
+                placeholder="e.g. Ground South"
+                className="rounded-xl border-outline-variant text-xs"
+                required
+              />
             </div>
 
             {/* Start Date & Time */}
@@ -939,25 +1134,78 @@ export function EventsPageView({
                 <Label className="text-xs font-semibold text-on-surface">
                   Organizing Club <span className="text-rose-500">*</span>
                 </Label>
-                <Input
-                  value={editClub}
-                  onChange={(e) => setEditClub(e.target.value)}
-                  className="rounded-xl border-outline-variant text-xs"
-                  required
-                />
+                {availableClubs.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <select
+                      value={editClub}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEditClub(val);
+                        const match = availableClubs.find((c) => c.name === val);
+                        if (match && match.tag) {
+                          const tagMatch = EVENT_CATEGORIES.find(
+                            (c) => c.toLowerCase() === match.tag?.toLowerCase()
+                          );
+                          if (tagMatch) setEditCategory(tagMatch);
+                        }
+                      }}
+                      className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                    >
+                      {availableClubs.map((c) => (
+                        <option key={c.id} value={c.name}>
+                          {c.name} {c.tag ? `[Tag: ${c.tag}]` : ''}
+                        </option>
+                      ))}
+                      <option value="custom">Other / Custom Club...</option>
+                    </select>
+                    {!availableClubs.some((c) => c.name === editClub) && (
+                      <Input
+                        value={editClub === 'custom' ? '' : editClub}
+                        onChange={(e) => setEditClub(e.target.value)}
+                        placeholder="Enter custom club name"
+                        className="rounded-xl border-outline-variant text-xs"
+                        required
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <Input
+                    value={editClub}
+                    onChange={(e) => setEditClub(e.target.value)}
+                    className="rounded-xl border-outline-variant text-xs"
+                    required
+                  />
+                )}
               </div>
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-on-surface">
-                  Venue / Location <span className="text-rose-500">*</span>
+                  Category <span className="text-rose-500">*</span>
                 </Label>
-                <Input
-                  value={editVenue}
-                  onChange={(e) => setEditVenue(e.target.value)}
-                  className="rounded-xl border-outline-variant text-xs"
-                  required
-                />
+                <select
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  {EVENT_CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Venue / Location <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                value={editVenue}
+                onChange={(e) => setEditVenue(e.target.value)}
+                className="rounded-xl border-outline-variant text-xs"
+                required
+              />
             </div>
 
             {/* Start Date & Time */}
@@ -1111,6 +1359,47 @@ export function EventsPageView({
             >
               {modalLoading && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Delete Event</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE ALL EVENTS DIALOG (Developer Only) */}
+      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" />
+              <span>Purge All Campus Events</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Are you sure you want to permanently delete ALL {events.length} campus events? This developer action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300">
+            <strong>Warning:</strong> All upcoming events and passes will be cleared from the database immediately.
+          </div>
+
+          <DialogFooter className="gap-2 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsDeleteAllOpen(false)}
+              className="rounded-xl"
+              disabled={deleteAllLoading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDeleteAll}
+              disabled={deleteAllLoading}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
+            >
+              {deleteAllLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Delete All Events</span>
             </Button>
           </DialogFooter>
         </DialogContent>

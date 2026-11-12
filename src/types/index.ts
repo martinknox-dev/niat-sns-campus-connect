@@ -118,6 +118,7 @@ export interface EventPass {
   registeredCount?: number;
   slotsInfo?: string;
   entryType?: string;
+  category?: string;
   actionLabel?: string;
   description?: string;
   saved?: boolean;

@@ -79,6 +79,7 @@ export function ClubManagementView() {
   // Add Form fields
   const [clubName, setClubName] = useState('')
   const [clubSlug, setClubSlug] = useState('')
+  const [clubTag, setClubTag] = useState('')
   const [clubDescription, setClubDescription] = useState('')
   const [clubLogoUrl, setClubLogoUrl] = useState('')
   const [clubAdvisorId, setClubAdvisorId] = useState<string>('')
@@ -88,6 +89,7 @@ export function ClubManagementView() {
   // Edit Form fields
   const [editName, setEditName] = useState('')
   const [editSlug, setEditSlug] = useState('')
+  const [editTag, setEditTag] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editLogoUrl, setEditLogoUrl] = useState('')
   const [editAdvisorId, setEditAdvisorId] = useState<string>('')
@@ -126,6 +128,7 @@ export function ClubManagementView() {
           id: item.id,
           name: item.name,
           slug: item.slug,
+          tag: item.tag || null,
           description: item.description,
           logo_url: item.logo_url,
           faculty_advisor_id: item.faculty_advisor_id,
@@ -177,6 +180,7 @@ export function ClubManagementView() {
       !query ||
       c.name.toLowerCase().includes(query) ||
       c.slug.toLowerCase().includes(query) ||
+      c.tag?.toLowerCase().includes(query) ||
       c.description?.toLowerCase().includes(query) ||
       c.president_name?.toLowerCase().includes(query) ||
       c.vice_president_name?.toLowerCase().includes(query)
@@ -197,6 +201,7 @@ export function ClubManagementView() {
   const handleOpenAdd = () => {
     setClubName('')
     setClubSlug('')
+    setClubTag('')
     setClubDescription('')
     setClubLogoUrl('')
     setClubAdvisorId('')
@@ -223,6 +228,7 @@ export function ClubManagementView() {
         .insert({
           name: clubName.trim(),
           slug: clubSlug.trim().toLowerCase(),
+          tag: clubTag.trim() || null,
           description: clubDescription.trim() || null,
           logo_url: clubLogoUrl.trim() || null,
           faculty_advisor_id: clubAdvisorId ? clubAdvisorId : null,
@@ -286,6 +292,7 @@ export function ClubManagementView() {
     setSelectedClub(club)
     setEditName(club.name)
     setEditSlug(club.slug)
+    setEditTag(club.tag || '')
     setEditDescription(club.description || '')
     setEditLogoUrl(club.logo_url || '')
     setEditAdvisorId(club.faculty_advisor_id || '')
@@ -313,6 +320,7 @@ export function ClubManagementView() {
         .update({
           name: editName.trim(),
           slug: editSlug.trim().toLowerCase(),
+          tag: editTag.trim() || null,
           description: editDescription.trim() || null,
           logo_url: editLogoUrl.trim() || null,
           faculty_advisor_id: editAdvisorId ? editAdvisorId : null,
@@ -551,9 +559,14 @@ export function ClubManagementView() {
                   <h3 className="font-bold text-base font-sans text-on-surface line-clamp-1">
                     {club.name}
                   </h3>
-                  <span className="font-mono text-xs text-primary block mb-2">
-                    /{club.slug}
-                  </span>
+                  <div className="flex items-center gap-2 mb-2 flex-wrap">
+                    <span className="font-mono text-xs text-primary">/{club.slug}</span>
+                    {club.tag && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20">
+                        Tag: {club.tag}
+                      </span>
+                    )}
+                  </div>
 
                   <p className="text-xs text-on-surface-variant line-clamp-2 leading-relaxed mb-4">
                     {club.description || 'No description provided yet.'}
@@ -639,6 +652,21 @@ export function ClubManagementView() {
                 required
                 className="rounded-xl border-outline-variant font-mono text-xs"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Club Tag / Identifier
+              </Label>
+              <Input
+                value={clubTag}
+                onChange={(e) => setClubTag(e.target.value)}
+                placeholder="e.g. General, Robotics, GenAI, Sports"
+                className="rounded-xl border-outline-variant text-xs"
+              />
+              <p className="text-[11px] text-on-surface-variant">
+                Clean short name used in dropdowns, event category filters, and cross-module referencing (e.g. &apos;General&apos; for NxtWave General Council).
+              </p>
             </div>
 
             {/* Club President (Mandatory or Recommended) */}
@@ -790,6 +818,21 @@ export function ClubManagementView() {
                 required
                 className="rounded-xl border-outline-variant font-mono text-xs"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Club Tag / Identifier
+              </Label>
+              <Input
+                value={editTag}
+                onChange={(e) => setEditTag(e.target.value)}
+                placeholder="e.g. General, Robotics, GenAI, Sports"
+                className="rounded-xl border-outline-variant text-xs"
+              />
+              <p className="text-[11px] text-on-surface-variant">
+                Clean short name used in dropdowns, event category filters, and cross-module referencing.
+              </p>
             </div>
 
             {/* Club President */}
