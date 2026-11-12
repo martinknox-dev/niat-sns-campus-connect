@@ -43,8 +43,12 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { eventSchema } from '@/lib/validations';
 import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { formatEventDateTime, parseDateToPicker } from '@/lib/dateUtils';
+import { toast } from 'sonner';
 import type { EventPass, StudentProfile } from '@/types';
 
 export const EVENT_CATEGORIES = [
@@ -72,53 +76,10 @@ interface EventsPageViewProps {
   onAddEvent?: (event: EventPass) => void;
   onEditEvent?: (event: EventPass) => void;
   onDeleteEvent?: (eventId: string) => void;
+  onClearAllEvents?: () => void;
   onToggleSaveEvent?: (eventId: string) => void;
   onViewPass?: (pass: EventPass) => void;
   isLoading?: boolean;
-}
-
-function formatEventRange(startVal: string, endVal?: string | null, hasEnd: boolean = true): string {
-  if (!startVal) return '';
-  const s = new Date(startVal);
-  if (isNaN(s.getTime())) return startVal;
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const month = monthNames[s.getMonth()];
-  const day = s.getDate();
-  let shours = s.getHours();
-  const sminutes = String(s.getMinutes()).padStart(2, '0');
-  const sampm = shours >= 12 ? 'PM' : 'AM';
-  shours = shours % 12 || 12;
-  const startStr = `${month} ${day}, ${String(shours).padStart(2, '0')}:${sminutes} ${sampm}`;
-
-  if (hasEnd && endVal) {
-    const e = new Date(endVal);
-    if (!isNaN(e.getTime())) {
-      let ehours = e.getHours();
-      const eminutes = String(e.getMinutes()).padStart(2, '0');
-      const eampm = ehours >= 12 ? 'PM' : 'AM';
-      ehours = ehours % 12 || 12;
-
-      if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth() && s.getDate() === e.getDate()) {
-        return `${startStr} – ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`;
-      } else {
-        const emonth = monthNames[e.getMonth()];
-        const eday = e.getDate();
-        return `${startStr} – ${emonth} ${eday}, ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`;
-      }
-    }
-  }
-  return startStr;
-}
-
-function parseEventTimeToPicker(timeText: string): string {
-  if (!timeText) return '';
-  const parsed = Date.parse(timeText);
-  if (!isNaN(parsed)) {
-    const d = new Date(parsed);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-  return '';
 }
 
 export function EventsPageView({
@@ -127,6 +88,7 @@ export function EventsPageView({
   onAddEvent,
   onEditEvent,
   onDeleteEvent,
+  onClearAllEvents,
   onToggleSaveEvent,
   onViewPass,
   isLoading = false,
@@ -141,7 +103,6 @@ export function EventsPageView({
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('All');
   const [availableClubs, setAvailableClubs] = useState<ClubOption[]>([]);
-  const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
   // Create event modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -226,21 +187,8 @@ export function EventsPageView({
     return () => window.removeEventListener('hashchange', triggerHighlight);
   }, [events.length, searchTerm]);
 
-  const dismissToast = (id: string) => {
-    setToasts((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
-    );
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 300);
-  };
-
   const showToast = (message: string) => {
-    const id = `toast-${Date.now()}`;
-    setToasts((prev) => [{ id, message }, ...prev]);
-    setTimeout(() => {
-      dismissToast(id);
-    }, 4500);
+    toast(message);
   };
 
   const handleOpenCreate = () => {
@@ -263,40 +211,35 @@ export function EventsPageView({
 
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createTitle.trim() || !createClub.trim() || !createVenue.trim() || !createTimePicker) {
-      setModalError('Title, Club, Venue, and Start Time are required.');
+
+    const parsedCapacity = createSlotsCapacity.trim() ? parseInt(createSlotsCapacity.trim(), 10) : null;
+    const parseResult = eventSchema.safeParse({
+      title: createTitle,
+      club: createClub,
+      venue: createVenue,
+      category: createCategory,
+      startTime: createTimePicker,
+      endTime: createHasEndTime ? createEndTimePicker : null,
+      hasEndTime: createHasEndTime,
+      slotsCapacity: isNaN(parsedCapacity as number) ? null : parsedCapacity,
+      description: createDescription,
+      entryType: createEntryType,
+    });
+
+    if (!parseResult.success) {
+      const msg = parseResult.error.issues[0].message;
+      setModalError(msg);
+      toast.error(msg);
       return;
     }
 
-    if (createHasEndTime) {
-      if (!createEndTimePicker) {
-        setModalError('End date and time is required when "Include End Time" is checked.');
-        return;
-      }
-      if (createTimePicker === createEndTimePicker) {
-        setModalError('End time cannot be the exact same as start time. Please select an end time after the start time.');
-        return;
-      }
-      if (new Date(createEndTimePicker).getTime() < new Date(createTimePicker).getTime()) {
-        setModalError('End time must be after the start time.');
-        return;
-      }
-    }
-
-    let capNum: number | null = null;
-    if (createSlotsCapacity.trim()) {
-      capNum = parseInt(createSlotsCapacity.trim(), 10);
-      if (isNaN(capNum) || capNum < 1) {
-        setModalError('Slots / Capacity must be a positive number.');
-        return;
-      }
-    }
+    const capNum = parseResult.data.slotsCapacity ?? null;
 
     setModalLoading(true);
     setModalError(null);
 
     try {
-      const timeString = formatEventRange(createTimePicker, createEndTimePicker, createHasEndTime);
+      const timeString = formatEventDateTime(createTimePicker, createEndTimePicker, createHasEndTime);
       const isWaitlist = capNum !== null && 0 >= capNum;
       let slotsInfo = 'Open Entry';
       if (capNum !== null) {
@@ -352,12 +295,12 @@ export function EventsPageView({
     setEditClub(event.club);
     setEditCategory(event.category || 'General');
     setEditVenue(event.venue);
-    const startPicker = event.startTime ? parseEventTimeToPicker(event.startTime) : parseEventTimeToPicker(event.time);
+    const startPicker = event.startTime ? parseDateToPicker(event.startTime) : parseDateToPicker(event.time);
     setEditTimePicker(startPicker);
     const hasEnd = event.hasEndTime ?? Boolean(event.endTime);
     setEditHasEndTime(hasEnd);
     setEditEndTimePicker(
-      event.endTime ? parseEventTimeToPicker(event.endTime) : startPicker
+      event.endTime ? parseDateToPicker(event.endTime) : startPicker
     );
     setEditSlotsCapacity(
       event.slotsCapacity !== null && event.slotsCapacity !== undefined
@@ -374,40 +317,34 @@ export function EventsPageView({
     e.preventDefault();
     if (!editingEvent) return;
 
-    if (!editTitle.trim() || !editClub.trim() || !editVenue.trim() || !editTimePicker) {
-      setModalError('Title, Club, Venue, and Start Time are required.');
+    const parsedCapacity = editSlotsCapacity.trim() ? parseInt(editSlotsCapacity.trim(), 10) : null;
+    const parseResult = eventSchema.safeParse({
+      title: editTitle,
+      club: editClub,
+      venue: editVenue,
+      category: editCategory,
+      startTime: editTimePicker,
+      endTime: editHasEndTime ? editEndTimePicker : null,
+      hasEndTime: editHasEndTime,
+      slotsCapacity: isNaN(parsedCapacity as number) ? null : parsedCapacity,
+      description: editDescription,
+      entryType: editEntryType,
+    });
+
+    if (!parseResult.success) {
+      const msg = parseResult.error.issues[0].message;
+      setModalError(msg);
+      toast.error(msg);
       return;
     }
 
-    if (editHasEndTime) {
-      if (!editEndTimePicker) {
-        setModalError('End date and time is required when "Include End Time" is checked.');
-        return;
-      }
-      if (editTimePicker === editEndTimePicker) {
-        setModalError('End time cannot be the exact same as start time. Please select an end time after the start time.');
-        return;
-      }
-      if (new Date(editEndTimePicker).getTime() < new Date(editTimePicker).getTime()) {
-        setModalError('End time must be after the start time.');
-        return;
-      }
-    }
-
-    let capNum: number | null = null;
-    if (editSlotsCapacity.trim()) {
-      capNum = parseInt(editSlotsCapacity.trim(), 10);
-      if (isNaN(capNum) || capNum < 1) {
-        setModalError('Slots / Capacity must be a positive number.');
-        return;
-      }
-    }
+    const capNum = parseResult.data.slotsCapacity ?? null;
 
     setModalLoading(true);
     setModalError(null);
 
     try {
-      const timeString = formatEventRange(editTimePicker, editEndTimePicker, editHasEndTime);
+      const timeString = formatEventDateTime(editTimePicker, editEndTimePicker, editHasEndTime);
       const regCount = editingEvent.registeredCount || 0;
       const isWaitlist = capNum !== null && regCount >= capNum;
       let slotsInfo = 'Open Entry';
@@ -499,13 +436,11 @@ export function EventsPageView({
         description: 'Purged all campus events (Developer Bulk Action)',
       });
 
-      if (onDeleteEvent) {
-        events.forEach((ev) => onDeleteEvent(ev.id));
-      }
+      onClearAllEvents?.();
       setIsDeleteAllOpen(false);
-      showToast('All campus events have been deleted.');
+      toast.success('All campus events have been deleted.');
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete all events.');
+      toast.error(err.message || 'Failed to delete all events.');
     } finally {
       setDeleteAllLoading(false);
     }
@@ -602,37 +537,6 @@ export function EventsPageView({
           )}
         </div>
       </div>
-
-      {/* 2. Floating Toasts */}
-      {toasts.length > 0 && (
-        <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
-                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {toast.message}
-                </span>
-              </div>
-
-              {/* Progress indicator shrinking and fading to the left */}
-              <div className="absolute bottom-0 left-0 right-0 h-1 bg-emerald-100/70 dark:bg-emerald-950/40 overflow-hidden">
-                <div
-                  className="h-full bg-emerald-500 animate-shrink-progress"
-                  style={{
-                    ['--toast-duration' as any]: '4500ms',
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* 3. Filter Bar & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container pb-3">
@@ -1324,89 +1228,40 @@ export function EventsPageView({
       </Dialog>
 
       {/* DELETE EVENT DIALOG */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Delete Campus Event</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to delete this event from the campus calendar?
-            </DialogDescription>
-          </DialogHeader>
-
-          {deletingEvent && (
-            <div className="p-3.5 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
-              <p className="font-semibold text-on-surface">{deletingEvent.title}</p>
-              <p className="text-on-surface-variant font-mono">{deletingEvent.club} • {deletingEvent.time}</p>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Campus Event"
+        confirmLabel="Delete Event"
+        isLoading={modalLoading}
+        description={
+          deletingEvent ? (
+            <div className="space-y-2">
+              <p>Are you sure you want to delete this event from the campus calendar?</p>
+              <div className="p-3.5 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
+                <p className="font-semibold text-on-surface">{deletingEvent.title}</p>
+                <p className="text-on-surface-variant font-mono">
+                  {deletingEvent.club} • {deletingEvent.time}
+                </p>
+              </div>
             </div>
-          )}
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteOpen(false)}
-              className="rounded-xl"
-              disabled={modalLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={modalLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
-            >
-              {modalLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Delete Event</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ) : (
+            'Are you sure you want to delete this event from the campus calendar?'
+          )
+        }
+      />
 
       {/* DELETE ALL EVENTS DIALOG (Developer Only) */}
-      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Purge All Campus Events</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to permanently delete ALL {events.length} campus events? This developer action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300">
-            <strong>Warning:</strong> All upcoming events and passes will be cleared from the database immediately.
-          </div>
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteAllOpen(false)}
-              className="rounded-xl"
-              disabled={deleteAllLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDeleteAll}
-              disabled={deleteAllLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
-            >
-              {deleteAllLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Delete All Events</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteAllOpen}
+        onClose={() => setIsDeleteAllOpen(false)}
+        onConfirm={handleConfirmDeleteAll}
+        title="Purge All Campus Events"
+        confirmLabel="Delete All Events"
+        isLoading={deleteAllLoading}
+        description="Are you sure you want to permanently delete ALL campus events? All upcoming events and passes will be cleared from the database immediately. This developer action cannot be undone."
+      />
 
       {/* Student Report Modal */}
       {reportingEvent && (
@@ -1420,7 +1275,7 @@ export function EventsPageView({
           targetTitle={reportingEvent.title}
           targetIssuer={reportingEvent.club}
           onSubmitSuccess={(msg) => {
-            showToast(msg);
+            toast.success(msg);
           }}
         />
       )}

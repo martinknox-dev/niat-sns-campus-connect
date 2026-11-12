@@ -40,9 +40,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ReportsManagementSkeleton } from '@/components/skeletons/CampusSkeletons';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { formatDateWithTime } from '@/lib/dateUtils';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { toast } from 'sonner';
 import type { CampusReport, StudentProfile } from '@/types';
 
 interface ReportsManagementViewProps {
@@ -54,6 +57,7 @@ interface ReportsManagementViewProps {
     notes?: string
   ) => Promise<boolean>;
   onDeleteReport?: (reportId: string) => Promise<boolean>;
+  onClearAllReports?: () => void;
   isLoading?: boolean;
 }
 
@@ -62,6 +66,7 @@ export function ReportsManagementView({
   reports = [],
   onUpdateStatus,
   onDeleteReport,
+  onClearAllReports,
   isLoading = false,
 }: ReportsManagementViewProps) {
   const { isDeveloper } = useAuth();
@@ -225,11 +230,7 @@ export function ReportsManagementView({
         description: 'Purged all campus reports (Developer Bulk Action)',
       });
 
-      if (onDeleteReport) {
-        for (const rep of reports) {
-          await onDeleteReport(rep.id);
-        }
-      }
+      onClearAllReports?.();
       setIsDeleteAllOpen(false);
     } catch (err: any) {
       console.error('Failed to delete all reports:', err);
@@ -238,22 +239,7 @@ export function ReportsManagementView({
     }
   };
 
-  const formatTimestamp = (iso: string) => {
-    try {
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return iso;
-      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const month = monthNames[d.getMonth()];
-      const day = d.getDate();
-      let hours = d.getHours();
-      const minutes = String(d.getMinutes()).padStart(2, '0');
-      const ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12 || 12;
-      return `${month} ${day}, ${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
-    } catch {
-      return iso;
-    }
-  };
+  const formatTimestamp = (iso: string) => formatDateWithTime(iso);
 
   const getTargetTypeBadge = (report: CampusReport) => {
     switch (report.targetType) {
@@ -894,104 +880,40 @@ export function ReportsManagementView({
       </Dialog>
 
       {/* 6. Delete Confirmation Dialog */}
-      <Dialog
-        open={Boolean(deletingReport)}
-        onOpenChange={(open) => {
-          if (!open) setDeletingReport(null);
-        }}
-      >
-        <DialogContent className="max-w-md w-full bg-surface-container-lowest border border-outline-variant/60 shadow-2xl rounded-2xl p-6">
-          <DialogHeader className="space-y-1.5 text-left">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center">
-                <Trash2 className="w-4 h-4" />
+      <ConfirmDeleteDialog
+        isOpen={Boolean(deletingReport)}
+        onClose={() => setDeletingReport(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Report Record"
+        confirmLabel="Delete Permanently"
+        isLoading={isDeleteSubmitting}
+        description={
+          deletingReport ? (
+            <div className="space-y-2">
+              <p>Are you sure you want to delete this report? This cannot be undone.</p>
+              <div className="p-3 rounded-xl bg-surface-container text-xs space-y-1">
+                <p className="font-semibold text-primary">{deletingReport.targetTitle}</p>
+                <p className="text-on-surface-variant font-mono">
+                  {deletingReport.reason} • {deletingReport.reporterName}
+                </p>
               </div>
-              <DialogTitle className="font-sans text-base font-semibold text-primary">
-                Delete Report Record
-              </DialogTitle>
             </div>
-            <DialogDescription className="font-sans text-xs text-on-surface-variant">
-              Are you sure you want to delete this report? This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-
-          {deletingReport && (
-            <div className="p-3 rounded-xl bg-surface-container text-xs space-y-1">
-              <p className="font-semibold text-primary">{deletingReport.targetTitle}</p>
-              <p className="text-on-surface-variant font-mono">
-                {deletingReport.reason} • {deletingReport.reporterName}
-              </p>
-            </div>
-          )}
-
-          <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-surface-container">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isDeleteSubmitting}
-              onClick={() => setDeletingReport(null)}
-              className="rounded-xl text-xs"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={isDeleteSubmitting}
-              onClick={handleConfirmDelete}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs flex items-center gap-1.5"
-            >
-              {isDeleteSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Delete Permanently</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ) : (
+            'Are you sure you want to delete this report?'
+          )
+        }
+      />
 
       {/* DELETE ALL REPORTS DIALOG (Developer Only) */}
-      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader className="space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center">
-                <Trash2 className="w-4 h-4" />
-              </div>
-              <DialogTitle className="font-sans text-base font-semibold text-primary">
-                Purge All Campus Reports
-              </DialogTitle>
-            </div>
-            <DialogDescription className="text-xs text-on-surface-variant leading-relaxed">
-              Are you sure you want to permanently delete ALL {reports.length} report records? This developer action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300">
-            <strong>Warning:</strong> All pending, investigating, and resolved report tickets will be wiped immediately from the database.
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-surface-container">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isDeleteAllSubmitting}
-              onClick={() => setIsDeleteAllOpen(false)}
-              className="rounded-xl text-xs"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={isDeleteAllSubmitting}
-              onClick={handleConfirmDeleteAll}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs flex items-center gap-1.5"
-            >
-              {isDeleteAllSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Delete All Reports</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteAllOpen}
+        onClose={() => setIsDeleteAllOpen(false)}
+        onConfirm={handleConfirmDeleteAll}
+        title="Purge All Campus Reports"
+        confirmLabel="Delete All Reports"
+        isLoading={isDeleteAllSubmitting}
+        description="Are you sure you want to permanently delete ALL report records? All pending, investigating, and resolved report tickets will be wiped immediately from the database. This developer action cannot be undone."
+      />
     </div>
   );
 }

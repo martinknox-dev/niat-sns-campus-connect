@@ -47,15 +47,9 @@ import { logClientAction } from '@/lib/auditLogger';
 import { StudentProfile, ComplianceForm, SubmittedFormRecord } from '@/types';
 import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
-
-interface ToastItem {
-  id: string;
-  formId: string;
-  formTitle: string;
-  message: string;
-  duration: number; // in ms
-  isExiting?: boolean;
-}
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { formatPickerToDeadline, parseDateToPicker } from '@/lib/dateUtils';
+import { toast } from 'sonner';
 
 interface FormsComplianceViewProps {
   student: StudentProfile;
@@ -64,33 +58,6 @@ interface FormsComplianceViewProps {
   onCompleteForm: (formId: string) => void;
   onUndoComplete: (formId: string) => void;
   isLoading?: boolean;
-}
-
-function formatPickerToDeadline(pickerVal: string): string {
-  if (!pickerVal) return '';
-  const d = new Date(pickerVal);
-  if (isNaN(d.getTime())) return pickerVal;
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const month = monthNames[d.getMonth()];
-  const day = d.getDate();
-  const year = d.getFullYear();
-  let hours = d.getHours();
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12 || 12;
-  const hoursStr = String(hours).padStart(2, '0');
-  return `${month} ${day}, ${year} • ${hoursStr}:${minutes} ${ampm}`;
-}
-
-function parseDeadlineToPicker(deadlineText: string): string {
-  if (!deadlineText) return '';
-  const parsed = Date.parse(deadlineText.replace('•', ''));
-  if (!isNaN(parsed)) {
-    const d = new Date(parsed);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-  return '';
 }
 
 export function FormsComplianceView({
@@ -120,9 +87,6 @@ export function FormsComplianceView({
   
   // Track locally ticked/completed forms so they stay visible with tick animation until reload
   const [locallyCompletedIds, setLocallyCompletedIds] = useState<Set<string>>(new Set());
-
-  // Stack of active toast messages
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   // Selected history record to inspect in Dialog modal
   const [selectedHistoryForm, setSelectedHistoryForm] =
@@ -189,7 +153,7 @@ export function FormsComplianceView({
     triggerHighlight();
     window.addEventListener('hashchange', triggerHighlight);
     return () => window.removeEventListener('hashchange', triggerHighlight);
-  }, [localForms.length, activeTab]);
+  }, [localForms, activeTab]);
 
   // Active pending forms filtered by student section internally
   const visibleActiveForms = localForms.filter(
@@ -267,29 +231,8 @@ export function FormsComplianceView({
     window.open(targetUrl, '_blank', 'noopener,noreferrer');
   };
 
-  // Dismiss a toast by ID with smooth exit animation
-  const dismissToast = (id: string) => {
-    setToasts((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
-    );
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 300);
-  };
-
   const showNotificationToast = (message: string) => {
-    const toastId = `notification-${Date.now()}`;
-    const newToast: ToastItem = {
-      id: toastId,
-      formId: 'system',
-      formTitle: 'Notice',
-      message,
-      duration: 5000,
-    };
-    setToasts((prev) => [newToast, ...prev]);
-    setTimeout(() => {
-      dismissToast(toastId);
-    }, 5000);
+    toast(message);
   };
 
   const isValidUuid = (id?: string) =>
@@ -387,7 +330,7 @@ export function FormsComplianceView({
     setEditTitle(form.title);
     setEditIssuer(form.issuer);
     setEditDeadline(form.deadline || '');
-    setEditDeadlinePicker(parseDeadlineToPicker(form.deadline || ''));
+    setEditDeadlinePicker(parseDateToPicker(form.deadline || ''));
     setEditDescription(form.description || '');
     setEditCategory(form.category || 'Academic & LMS');
     setEditTargetSection((form.targetSection as any) || 'ALL');
@@ -515,48 +458,31 @@ export function FormsComplianceView({
     const isCurrentlyDone = locallyCompletedIds.has(formId);
 
     if (isCurrentlyDone) {
-      // Unmark / Undo
       setLocallyCompletedIds((prev) => {
         const next = new Set(prev);
         next.delete(formId);
         return next;
       });
       onUndoComplete(formId);
-      // Remove any existing toast for this form
-      setToasts((prev) => prev.filter((t) => t.formId !== formId));
+      toast.info(`Unmarked "${formTitle}".`);
     } else {
-      // Mark as completed: card stays in place with tick animation
       setLocallyCompletedIds((prev) => new Set(prev).add(formId));
       onCompleteForm(formId);
 
-      // Stack new toast with 5s duration & auto-removal
-      const toastId = `${formId}-${Date.now()}`;
-      const duration = 5000;
-      const newToast: ToastItem = {
-        id: toastId,
-        formId,
-        formTitle,
-        message: `Marked "${formTitle}" as completed.`,
-        duration,
-      };
-
-      setToasts((prev) => [newToast, ...prev]);
-
-      setTimeout(() => {
-        dismissToast(toastId);
-      }, duration);
+      toast.success(`Marked "${formTitle}" as completed.`, {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            setLocallyCompletedIds((prev) => {
+              const next = new Set(prev);
+              next.delete(formId);
+              return next;
+            });
+            onUndoComplete(formId);
+          },
+        },
+      });
     }
-  };
-
-  // Handle undo from a specific toast
-  const handleToastUndo = (formId: string, toastId: string) => {
-    setLocallyCompletedIds((prev) => {
-      const next = new Set(prev);
-      next.delete(formId);
-      return next;
-    });
-    onUndoComplete(formId);
-    dismissToast(toastId);
   };
 
   // Globally pinned forms toggle (Restricted to Authorities only; shows at top for everyone)
@@ -678,45 +604,6 @@ export function FormsComplianceView({
             </button>
           )}
         </div>
-      </div>
-
-      {/* 2. Floating Stacked Toast Notifications with Progress Indicator Fading to Left */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
-              toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {toast.message}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleToastUndo(toast.formId, toast.id)}
-                className="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 rounded-full font-sans text-xs font-semibold flex items-center gap-1 transition-all shadow-xs active:scale-95 shrink-0 whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Undo</span>
-              </button>
-            </div>
-
-            {/* Progress indicator fading to the left */}
-            <div className="absolute bottom-0 left-0 right-0 h-1 bg-emerald-100/70 overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 animate-shrink-progress"
-                style={{
-                  ['--toast-duration' as any]: `${toast.duration}ms`,
-                }}
-              />
-            </div>
-          </div>
-        ))}
       </div>
 
       {/* 3. Metrics Bar & Spreadsheet Tool */}
@@ -1651,96 +1538,38 @@ export function FormsComplianceView({
       </Dialog>
 
       {/* DELETE COMPLIANCE FORM DIALOG */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Delete Compliance Form</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to delete this compliance form? It will no longer be visible to students in their due list.
-            </DialogDescription>
-          </DialogHeader>
-
-          {modalError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{modalError}</span>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Compliance Form"
+        confirmLabel="Delete Form"
+        isLoading={actionLoading}
+        description={
+          deletingForm ? (
+            <div className="space-y-2">
+              <p>Are you sure you want to delete this compliance form? It will no longer be visible to students in their due list.</p>
+              <div className="p-3.5 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
+                <p className="font-semibold text-on-surface">{deletingForm.title}</p>
+                <p className="text-on-surface-variant font-mono">Issuer: {deletingForm.issuer}</p>
+              </div>
             </div>
-          )}
-
-          {deletingForm && (
-            <div className="p-3.5 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
-              <p className="font-semibold text-on-surface">{deletingForm.title}</p>
-              <p className="text-on-surface-variant font-mono">Issuer: {deletingForm.issuer}</p>
-            </div>
-          )}
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteOpen(false)}
-              className="rounded-xl"
-              disabled={actionLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={actionLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
-            >
-              {actionLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Delete Form</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ) : (
+            'Are you sure you want to delete this compliance form?'
+          )
+        }
+      />
 
       {/* DELETE ALL FORMS DIALOG (Developer Only) */}
-      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Purge All Compliance Forms</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to permanently delete ALL {localForms.length} compliance forms? This developer action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300">
-            <strong>Warning:</strong> All compliance records, surveys, and tracking entries will be wiped immediately.
-          </div>
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteAllOpen(false)}
-              className="rounded-xl"
-              disabled={deleteAllLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDeleteAll}
-              disabled={deleteAllLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
-            >
-              {deleteAllLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Delete All Forms</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteAllOpen}
+        onClose={() => setIsDeleteAllOpen(false)}
+        onConfirm={handleConfirmDeleteAll}
+        title="Purge All Compliance Forms"
+        confirmLabel="Delete All Forms"
+        isLoading={deleteAllLoading}
+        description="Are you sure you want to permanently delete ALL compliance forms? All compliance records, surveys, and tracking entries will be wiped immediately. This developer action cannot be undone."
+      />
 
       {/* Student Report Modal */}
       {reportingForm && (
@@ -1754,7 +1583,7 @@ export function FormsComplianceView({
           targetTitle={reportingForm.title}
           targetIssuer={reportingForm.issuer}
           onSubmitSuccess={(msg) => {
-            showNotificationToast(msg);
+            toast.success(msg);
           }}
         />
       )}

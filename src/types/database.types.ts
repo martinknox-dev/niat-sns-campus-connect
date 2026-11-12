@@ -14,68 +14,195 @@ export type Database = {
   }
   public: {
     Tables: {
-      campus_reports: {
+      campus_events: {
         Row: {
+          category: string | null
+          club_name: string
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          end_time: string | null
+          entry_type: string | null
+          has_end_time: boolean | null
           id: string
-          reporter_id: string | null
-          reporter_name: string
-          reporter_email: string | null
-          reporter_roll_no: string | null
-          reporter_section: string | null
-          target_type: string
-          target_id: string
-          target_title: string
-          target_issuer: string | null
-          reason: string
-          description: string
-          status: string
-          priority: string
-          resolution_notes: string | null
-          resolved_by: string | null
-          resolved_at: string | null
+          registered_count: number | null
+          slots_capacity: number | null
+          start_time: string
+          time_display: string | null
+          title: string
+          updated_at: string | null
+          venue: string
+        }
+        Insert: {
+          category?: string | null
+          club_name: string
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          end_time?: string | null
+          entry_type?: string | null
+          has_end_time?: boolean | null
+          id?: string
+          registered_count?: number | null
+          slots_capacity?: number | null
+          start_time: string
+          time_display?: string | null
+          title: string
+          updated_at?: string | null
+          venue: string
+        }
+        Update: {
+          category?: string | null
+          club_name?: string
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          end_time?: string | null
+          entry_type?: string | null
+          has_end_time?: boolean | null
+          id?: string
+          registered_count?: number | null
+          slots_capacity?: number | null
+          start_time?: string
+          time_display?: string | null
+          title?: string
+          updated_at?: string | null
+          venue?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_events_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campus_opportunities: {
+        Row: {
+          apply_url: string
           created_at: string
+          created_by: string | null
+          deadline: string
+          description: string
+          id: string
+          issuer: string
+          liked_by: string[] | null
+          likes_count: number
+          reward: string
+          status: string
+          tags: string[] | null
+          title: string
+          type: string
           updated_at: string
         }
         Insert: {
-          id?: string
-          reporter_id?: string | null
-          reporter_name: string
-          reporter_email?: string | null
-          reporter_roll_no?: string | null
-          reporter_section?: string | null
-          target_type: string
-          target_id: string
-          target_title: string
-          target_issuer?: string | null
-          reason: string
-          description: string
-          status?: string
-          priority?: string
-          resolution_notes?: string | null
-          resolved_by?: string | null
-          resolved_at?: string | null
+          apply_url: string
           created_at?: string
+          created_by?: string | null
+          deadline: string
+          description: string
+          id?: string
+          issuer: string
+          liked_by?: string[] | null
+          likes_count?: number
+          reward?: string
+          status?: string
+          tags?: string[] | null
+          title: string
+          type?: string
           updated_at?: string
         }
         Update: {
+          apply_url?: string
+          created_at?: string
+          created_by?: string | null
+          deadline?: string
+          description?: string
           id?: string
-          reporter_id?: string | null
-          reporter_name?: string
+          issuer?: string
+          liked_by?: string[] | null
+          likes_count?: number
+          reward?: string
+          status?: string
+          tags?: string[] | null
+          title?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_opportunities_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campus_reports: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          priority: string
+          reason: string
+          reporter_email: string | null
+          reporter_id: string | null
+          reporter_name: string
+          reporter_roll_no: string | null
+          reporter_section: string | null
+          resolution_notes: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          target_id: string
+          target_issuer: string | null
+          target_title: string
+          target_type: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description: string
+          id?: string
+          priority?: string
+          reason: string
           reporter_email?: string | null
+          reporter_id?: string | null
+          reporter_name: string
           reporter_roll_no?: string | null
           reporter_section?: string | null
-          target_type?: string
-          target_id?: string
-          target_title?: string
-          target_issuer?: string | null
-          reason?: string
-          description?: string
-          status?: string
-          priority?: string
           resolution_notes?: string | null
-          resolved_by?: string | null
           resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          target_id: string
+          target_issuer?: string | null
+          target_title: string
+          target_type: string
+          updated_at?: string
+        }
+        Update: {
           created_at?: string
+          description?: string
+          id?: string
+          priority?: string
+          reason?: string
+          reporter_email?: string | null
+          reporter_id?: string | null
+          reporter_name?: string
+          reporter_roll_no?: string | null
+          reporter_section?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          target_id?: string
+          target_issuer?: string | null
+          target_title?: string
+          target_type?: string
           updated_at?: string
         }
         Relationships: [
@@ -92,118 +219,56 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
-          }
-        ]
-      }
-      campus_opportunities: {
-        Row: {
-          id: string
-          title: string
-          issuer: string
-          type: string
-          reward: string
-          deadline: string
-          description: string
-          tags: string[]
-          apply_url: string
-          status: string
-          likes_count: number
-          liked_by: string[]
-          created_by: string | null
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          title: string
-          issuer: string
-          type?: string
-          reward?: string
-          deadline: string
-          description: string
-          tags?: string[]
-          apply_url: string
-          status?: string
-          likes_count?: number
-          liked_by?: string[]
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          title?: string
-          issuer?: string
-          type?: string
-          reward?: string
-          deadline?: string
-          description?: string
-          tags?: string[]
-          apply_url?: string
-          status?: string
-          likes_count?: number
-          liked_by?: string[]
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "campus_opportunities_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          }
+          },
         ]
       }
       campus_showcases: {
         Row: {
-          id: string
-          title: string
-          team: string
           category: string
-          description: string
-          tech_stack: string[]
-          github_url: string
-          demo_url: string | null
-          stars: number
-          liked_by: string[]
-          status: string
-          created_by: string | null
           created_at: string
+          created_by: string | null
+          demo_url: string | null
+          description: string
+          github_url: string
+          id: string
+          liked_by: string[] | null
+          stars: number
+          status: string
+          team: string
+          tech_stack: string[] | null
+          title: string
           updated_at: string
         }
         Insert: {
-          id?: string
-          title: string
-          team: string
           category?: string
-          description: string
-          tech_stack?: string[]
-          github_url: string
-          demo_url?: string | null
-          stars?: number
-          liked_by?: string[]
-          status?: string
-          created_by?: string | null
           created_at?: string
+          created_by?: string | null
+          demo_url?: string | null
+          description: string
+          github_url: string
+          id?: string
+          liked_by?: string[] | null
+          stars?: number
+          status?: string
+          team: string
+          tech_stack?: string[] | null
+          title: string
           updated_at?: string
         }
         Update: {
-          id?: string
-          title?: string
-          team?: string
           category?: string
-          description?: string
-          tech_stack?: string[]
-          github_url?: string
-          demo_url?: string | null
-          stars?: number
-          liked_by?: string[]
-          status?: string
-          created_by?: string | null
           created_at?: string
+          created_by?: string | null
+          demo_url?: string | null
+          description?: string
+          github_url?: string
+          id?: string
+          liked_by?: string[] | null
+          stars?: number
+          status?: string
+          team?: string
+          tech_stack?: string[] | null
+          title?: string
           updated_at?: string
         }
         Relationships: [
@@ -213,239 +278,7 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
-          }
-        ]
-      }
-      team_finder_posts: {
-        Row: {
-          id: string
-          project_name: string
-          event: string
-          description: string
-          looking_for: string[]
-          current_members: number
-          slots_capacity: number | null
-          members: Json
-          author_id: string | null
-          author_name: string
-          author_role: string
-          author_section: string | null
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          project_name: string
-          event: string
-          description: string
-          looking_for?: string[]
-          current_members?: number
-          slots_capacity?: number | null
-          members?: Json
-          author_id?: string | null
-          author_name: string
-          author_role?: string
-          author_section?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          project_name?: string
-          event?: string
-          description?: string
-          looking_for?: string[]
-          current_members?: number
-          slots_capacity?: number | null
-          members?: Json
-          author_id?: string | null
-          author_name?: string
-          author_role?: string
-          author_section?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "team_finder_posts_author_id_fkey"
-            columns: ["author_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
-      team_join_requests: {
-        Row: {
-          id: string
-          post_id: string
-          applicant_id: string
-          applicant_name: string
-          applicant_roll_no: string | null
-          applicant_section: string | null
-          message: string | null
-          status: string
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          post_id: string
-          applicant_id: string
-          applicant_name: string
-          applicant_roll_no?: string | null
-          applicant_section?: string | null
-          message?: string | null
-          status?: string
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          post_id?: string
-          applicant_id?: string
-          applicant_name?: string
-          applicant_roll_no?: string | null
-          applicant_section?: string | null
-          message?: string | null
-          status?: string
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "team_join_requests_applicant_id_fkey"
-            columns: ["applicant_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "team_join_requests_post_id_fkey"
-            columns: ["post_id"]
-            isOneToOne: false
-            referencedRelation: "team_finder_posts"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
-      team_post_messages: {
-        Row: {
-          id: string
-          post_id: string
-          sender_id: string
-          sender_name: string
-          sender_role: string
-          message: string
-          created_at: string
-          is_deleted: boolean
-          deleted_by_name: string | null
-          deleted_by_role: string | null
-          is_edited: boolean
-        }
-        Insert: {
-          id?: string
-          post_id: string
-          sender_id: string
-          sender_name: string
-          sender_role?: string
-          message: string
-          created_at?: string
-          is_deleted?: boolean
-          deleted_by_name?: string | null
-          deleted_by_role?: string | null
-          is_edited?: boolean
-        }
-        Update: {
-          id?: string
-          post_id?: string
-          sender_id?: string
-          sender_name?: string
-          sender_role?: string
-          message?: string
-          created_at?: string
-          is_deleted?: boolean
-          deleted_by_name?: string | null
-          deleted_by_role?: string | null
-          is_edited?: boolean
-        }
-        Relationships: [
-          {
-            foreignKeyName: "team_post_messages_post_id_fkey"
-            columns: ["post_id"]
-            isOneToOne: false
-            referencedRelation: "team_finder_posts"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "team_post_messages_sender_id_fkey"
-            columns: ["sender_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
-      campus_events: {
-        Row: {
-          id: string
-          title: string
-          club_name: string
-          venue: string
-          start_time: string
-          end_time: string | null
-          has_end_time: boolean
-          time_display: string | null
-          slots_capacity: number | null
-          registered_count: number
-          entry_type: string
-          description: string | null
-          category: string | null
-          created_by: string | null
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          title: string
-          club_name: string
-          venue: string
-          start_time: string
-          end_time?: string | null
-          has_end_time?: boolean
-          time_display?: string | null
-          slots_capacity?: number | null
-          registered_count?: number
-          entry_type?: string
-          description?: string | null
-          category?: string | null
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          title?: string
-          club_name?: string
-          venue?: string
-          start_time?: string
-          end_time?: string | null
-          has_end_time?: boolean
-          time_display?: string | null
-          slots_capacity?: number | null
-          registered_count?: number
-          entry_type?: string
-          description?: string | null
-          category?: string | null
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "campus_events_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          }
         ]
       }
       club_memberships: {
@@ -557,11 +390,11 @@ export type Database = {
           description: string | null
           form_type: string | null
           id: string
+          is_pinned: boolean | null
           issuer_name: string
           prefill_url: string
           target_section: Database["public"]["Enums"]["target_audience"]
           title: string
-          is_pinned: boolean | null
         }
         Insert: {
           category?: string | null
@@ -571,11 +404,11 @@ export type Database = {
           description?: string | null
           form_type?: string | null
           id?: string
+          is_pinned?: boolean | null
           issuer_name: string
           prefill_url: string
           target_section?: Database["public"]["Enums"]["target_audience"]
           title: string
-          is_pinned?: boolean | null
         }
         Update: {
           category?: string | null
@@ -585,11 +418,11 @@ export type Database = {
           description?: string | null
           form_type?: string | null
           id?: string
+          is_pinned?: boolean | null
           issuer_name?: string
           prefill_url?: string
           target_section?: Database["public"]["Enums"]["target_audience"]
           title?: string
-          is_pinned?: boolean | null
         }
         Relationships: []
       }
@@ -650,6 +483,42 @@ export type Database = {
           },
         ]
       }
+      opportunity_likes: {
+        Row: {
+          created_at: string
+          id: string
+          opportunity_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          opportunity_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          opportunity_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunity_likes_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "campus_opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunity_likes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -680,6 +549,42 @@ export type Database = {
         }
         Relationships: []
       }
+      showcase_stars: {
+        Row: {
+          created_at: string
+          id: string
+          showcase_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          showcase_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          showcase_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "showcase_stars_showcase_id_fkey"
+            columns: ["showcase_id"]
+            isOneToOne: false
+            referencedRelation: "campus_showcases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "showcase_stars_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       system_audit_logs: {
         Row: {
           action_type: string
@@ -688,10 +593,10 @@ export type Database = {
           actor_name: string
           actor_role: Database["public"]["Enums"]["system_role"]
           category: string
-          created_at: string
+          created_at: string | null
           description: string
           id: string
-          metadata: Json
+          metadata: Json | null
         }
         Insert: {
           action_type: string
@@ -700,10 +605,10 @@ export type Database = {
           actor_name: string
           actor_role?: Database["public"]["Enums"]["system_role"]
           category: string
-          created_at?: string
+          created_at?: string | null
           description: string
           id?: string
-          metadata?: Json
+          metadata?: Json | null
         }
         Update: {
           action_type?: string
@@ -712,15 +617,224 @@ export type Database = {
           actor_name?: string
           actor_role?: Database["public"]["Enums"]["system_role"]
           category?: string
-          created_at?: string
+          created_at?: string | null
           description?: string
           id?: string
-          metadata?: Json
+          metadata?: Json | null
         }
         Relationships: [
           {
             foreignKeyName: "system_audit_logs_actor_id_fkey"
             columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_finder_posts: {
+        Row: {
+          author_id: string | null
+          author_name: string
+          author_role: string
+          author_section: string | null
+          created_at: string
+          current_members: number
+          description: string
+          event: string
+          id: string
+          looking_for: string[] | null
+          members: Json | null
+          project_name: string
+          slots_capacity: number | null
+          updated_at: string
+        }
+        Insert: {
+          author_id?: string | null
+          author_name: string
+          author_role?: string
+          author_section?: string | null
+          created_at?: string
+          current_members?: number
+          description: string
+          event: string
+          id?: string
+          looking_for?: string[] | null
+          members?: Json | null
+          project_name: string
+          slots_capacity?: number | null
+          updated_at?: string
+        }
+        Update: {
+          author_id?: string | null
+          author_name?: string
+          author_role?: string
+          author_section?: string | null
+          created_at?: string
+          current_members?: number
+          description?: string
+          event?: string
+          id?: string
+          looking_for?: string[] | null
+          members?: Json | null
+          project_name?: string
+          slots_capacity?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_finder_posts_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_join_requests: {
+        Row: {
+          applicant_id: string | null
+          applicant_name: string
+          applicant_roll_no: string | null
+          applicant_section: string | null
+          created_at: string
+          id: string
+          message: string | null
+          post_id: string | null
+          status: string
+        }
+        Insert: {
+          applicant_id?: string | null
+          applicant_name: string
+          applicant_roll_no?: string | null
+          applicant_section?: string | null
+          created_at?: string
+          id?: string
+          message?: string | null
+          post_id?: string | null
+          status?: string
+        }
+        Update: {
+          applicant_id?: string | null
+          applicant_name?: string
+          applicant_roll_no?: string | null
+          applicant_section?: string | null
+          created_at?: string
+          id?: string
+          message?: string | null
+          post_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_join_requests_applicant_id_fkey"
+            columns: ["applicant_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_join_requests_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "team_finder_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_post_members: {
+        Row: {
+          id: string
+          joined_at: string
+          post_id: string
+          role: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          joined_at?: string
+          post_id: string
+          role?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          joined_at?: string
+          post_id?: string
+          role?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_post_members_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "team_finder_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_post_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_post_messages: {
+        Row: {
+          created_at: string
+          deleted_by_name: string | null
+          deleted_by_role: string | null
+          id: string
+          is_deleted: boolean | null
+          is_edited: boolean | null
+          message: string
+          post_id: string | null
+          sender_id: string | null
+          sender_name: string
+          sender_role: string
+        }
+        Insert: {
+          created_at?: string
+          deleted_by_name?: string | null
+          deleted_by_role?: string | null
+          id?: string
+          is_deleted?: boolean | null
+          is_edited?: boolean | null
+          message: string
+          post_id?: string | null
+          sender_id?: string | null
+          sender_name: string
+          sender_role?: string
+        }
+        Update: {
+          created_at?: string
+          deleted_by_name?: string | null
+          deleted_by_role?: string | null
+          id?: string
+          is_deleted?: boolean | null
+          is_edited?: boolean | null
+          message?: string
+          post_id?: string | null
+          sender_id?: string | null
+          sender_name?: string
+          sender_role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_post_messages_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "team_finder_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_post_messages_sender_id_fkey"
+            columns: ["sender_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -777,28 +891,23 @@ export type Database = {
           p_password: string
           p_roll_no?: string | null
           p_section?: string | null
-          p_system_role?: string
+          p_system_role: string
         }
         Returns: string
       }
-      admin_delete_account: {
-        Args: {
-          p_user_id: string
-        }
-        Returns: boolean
-      }
+      admin_delete_account: { Args: { p_user_id: string }; Returns: boolean }
       admin_get_accounts: {
         Args: never
         Returns: {
-          avatar_url: string | null
-          club_id: string | null
-          club_name: string | null
+          avatar_url: string
+          club_id: string
+          club_name: string
           created_at: string
-          email: string | null
+          email: string
           full_name: string
           id: string
-          roll_no: string | null
-          section: Database["public"]["Enums"]["user_section"] | null
+          roll_no: string
+          section: Database["public"]["Enums"]["user_section"]
           system_role: Database["public"]["Enums"]["system_role"]
         }[]
       }
@@ -811,16 +920,25 @@ export type Database = {
           p_new_password?: string | null
           p_roll_no?: string | null
           p_section?: string | null
-          p_system_role?: string
+          p_system_role: string
           p_user_id: string
         }
         Returns: boolean
       }
+      authenticate_roll_no: {
+        Args: {
+          p_roll_no: string
+          p_password: string
+        }
+        Returns: Json
+      }
+      can_manage_reports: { Args: never; Returns: boolean }
       get_email_by_roll_no: { Args: { p_roll_no: string }; Returns: string }
       get_my_section: {
         Args: never
         Returns: Database["public"]["Enums"]["user_section"]
       }
+      is_authorized_staff: { Args: never; Returns: boolean }
       is_club_admin: {
         Args: { check_club_id: string; check_user_id?: string }
         Returns: boolean
@@ -830,6 +948,8 @@ export type Database = {
         Returns: boolean
       }
       is_developer: { Args: never; Returns: boolean }
+      is_faculty: { Args: never; Returns: boolean }
+      is_general_president: { Args: never; Returns: boolean }
       log_audit_event: {
         Args: {
           p_action_type: string
@@ -839,12 +959,26 @@ export type Database = {
         }
         Returns: string
       }
+      toggle_opportunity_like: {
+        Args: { p_opportunity_id: string }
+        Returns: Json
+      }
+      toggle_showcase_star: { Args: { p_showcase_id: string }; Returns: Json }
     }
     Enums: {
       club_role: "member" | "core_lead" | "vice_president" | "president"
       form_status: "pending" | "submitted"
-      post_status: "pending_general_review" | "pending_faculty_review" | "published" | "archived"
-      system_role: "student" | "faculty" | "developer" | "president" | "vice_president"
+      post_status:
+        | "pending_general_review"
+        | "pending_faculty_review"
+        | "published"
+        | "archived"
+      system_role:
+        | "student"
+        | "faculty"
+        | "developer"
+        | "president"
+        | "vice_president"
       target_audience: "ALL" | "A" | "B"
       user_section: "A" | "B"
     }
@@ -995,7 +1129,6 @@ export const Constants = {
   },
 } as const
 
-// Convenience table & enum helper types
 export type Profile = Tables<"profiles">
 export type ProfileInsert = TablesInsert<"profiles">
 export type ProfileUpdate = TablesUpdate<"profiles">
@@ -1023,6 +1156,41 @@ export type UserFormSubmissionUpdate = TablesUpdate<"user_form_submissions">
 export type SystemAuditLogRow = Tables<"system_audit_logs">
 export type SystemAuditLogInsert = TablesInsert<"system_audit_logs">
 export type SystemAuditLogUpdate = TablesUpdate<"system_audit_logs">
+
+export type CampusEventRow = Tables<"campus_events">
+export type CampusEventInsert = TablesInsert<"campus_events">
+export type CampusEventUpdate = TablesUpdate<"campus_events">
+
+export type CampusOpportunityRow = Tables<"campus_opportunities">
+export type CampusOpportunityInsert = TablesInsert<"campus_opportunities">
+export type CampusOpportunityUpdate = TablesUpdate<"campus_opportunities">
+
+export type CampusShowcaseRow = Tables<"campus_showcases">
+export type CampusShowcaseInsert = TablesInsert<"campus_showcases">
+export type CampusShowcaseUpdate = TablesUpdate<"campus_showcases">
+
+export type CampusReportRow = Tables<"campus_reports">
+export type CampusReportInsert = TablesInsert<"campus_reports">
+export type CampusReportUpdate = TablesUpdate<"campus_reports">
+
+export type TeamFinderPostRow = Tables<"team_finder_posts">
+export type TeamFinderPostInsert = TablesInsert<"team_finder_posts">
+export type TeamFinderPostUpdate = TablesUpdate<"team_finder_posts">
+
+export type TeamJoinRequestRow = Tables<"team_join_requests">
+export type TeamJoinRequestInsert = TablesInsert<"team_join_requests">
+export type TeamJoinRequestUpdate = TablesUpdate<"team_join_requests">
+
+export type TeamPostMemberRow = Tables<"team_post_members">
+export type TeamPostMemberInsert = TablesInsert<"team_post_members">
+export type TeamPostMemberUpdate = TablesUpdate<"team_post_members">
+
+export type TeamPostMessageRow = Tables<"team_post_messages">
+export type TeamPostMessageInsert = TablesInsert<"team_post_messages">
+export type TeamPostMessageUpdate = TablesUpdate<"team_post_messages">
+
+export type ShowcaseStarRow = Tables<"showcase_stars">
+export type OpportunityLikeRow = Tables<"opportunity_likes">
 
 export type UserSection = Enums<"user_section">
 export type SystemRole = Enums<"system_role">

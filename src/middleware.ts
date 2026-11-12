@@ -33,8 +33,83 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  // Refresh auth token
-  await supabase.auth.getUser()
+  const { pathname } = request.nextUrl
+  const isDevRoute = pathname.startsWith('/dev')
+  const isReportsRoute = pathname.startsWith('/reports')
+
+  // Fast path for non-restricted routes (refresh session token)
+  if (!isDevRoute && !isReportsRoute) {
+    await supabase.auth.getUser()
+    return supabaseResponse
+  }
+
+  // Helper to construct redirect response preserving refreshed cookies
+  const createRedirect = (urlPath: string) => {
+    const redirectUrl = new URL(urlPath, request.url)
+    const redirectRes = NextResponse.redirect(redirectUrl)
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectRes.cookies.set(cookie.name, cookie.value, cookie)
+    })
+    return redirectRes
+  }
+
+  // 1. Unauthenticated Guard
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    return createRedirect('/?error=unauthorized&msg=Please+sign+in+to+access+this+page.')
+  }
+
+  // Fetch user's profile to verify system_role
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('system_role')
+    .eq('id', user.id)
+    .maybeSingle()
+
+  const systemRole = profile?.system_role
+
+  // 2. Developer-Only Guard (/dev/*)
+  if (isDevRoute) {
+    if (systemRole !== 'developer') {
+      return createRedirect(
+        '/?error=unauthorized&msg=Access+denied.+Developer+privileges+required.'
+      )
+    }
+    return supabaseResponse
+  }
+
+  // 3. Authorized Staff Guard (/reports)
+  if (isReportsRoute) {
+    const isStaffRole =
+      systemRole === 'developer' ||
+      systemRole === 'faculty' ||
+      systemRole === 'president' ||
+      systemRole === 'vice_president'
+
+    if (isStaffRole) {
+      return supabaseResponse
+    }
+
+    // Check if user has a club leadership membership
+    const { data: clubMembership } = await supabase
+      .from('club_memberships')
+      .select('role')
+      .eq('user_id', user.id)
+      .in('role', ['president', 'vice_president', 'core_lead'])
+      .limit(1)
+      .maybeSingle()
+
+    if (!clubMembership) {
+      return createRedirect(
+        '/?error=unauthorized&msg=Access+denied.+Reports+management+is+restricted+to+campus+authorities.'
+      )
+    }
+
+    return supabaseResponse
+  }
 
   return supabaseResponse
 }

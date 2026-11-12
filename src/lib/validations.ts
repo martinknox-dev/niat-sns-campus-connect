@@ -1,0 +1,227 @@
+import { z } from 'zod'
+
+// ---------------------------------------------------------------------------
+// 1. Notice Creation / Editing Schema
+// ---------------------------------------------------------------------------
+export const noticeSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(3, 'Notice title must be at least 3 characters long.')
+    .max(200, 'Notice title cannot exceed 200 characters.'),
+  content: z
+    .string()
+    .trim()
+    .min(10, 'Notice content must be at least 10 characters long.'),
+  club_id: z
+    .string()
+    .trim()
+    .min(1, 'Please select a club or organization.'),
+  category: z.enum(
+    ['announcements', 'priority', 'workshops', 'hackathons', 'inductions'],
+    {
+      message: 'Please select a valid notice category.',
+    }
+  ),
+  target_section: z.enum(['ALL', 'A', 'B'], {
+    message: 'Target section must be ALL, Section A, or Section B.',
+  }),
+  circular_no: z.string().trim().optional().nullable(),
+  is_pinned: z.boolean().default(false),
+  venue_checkin: z.string().trim().optional(),
+  register_url: z
+    .string()
+    .trim()
+    .optional()
+    .refine((val) => !val || /^https?:\/\//i.test(val), {
+      message: 'Registration URL must begin with http:// or https://',
+    }),
+})
+
+export type NoticeInput = z.infer<typeof noticeSchema>
+
+// ---------------------------------------------------------------------------
+// 2. Campus Event Creation / Editing Schema
+// ---------------------------------------------------------------------------
+export const eventSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(3, 'Event title must be at least 3 characters long.')
+      .max(150, 'Event title cannot exceed 150 characters.'),
+    club: z
+      .string()
+      .trim()
+      .min(2, 'Organizing club name is required.'),
+    venue: z
+      .string()
+      .trim()
+      .min(2, 'Event venue or location is required.'),
+    category: z.string().trim().default('General'),
+    startTime: z
+      .string()
+      .min(1, 'Start date and time is required.'),
+    endTime: z.string().optional().nullable(),
+    hasEndTime: z.boolean().default(true),
+    slotsCapacity: z
+      .number()
+      .int('Capacity must be a whole number.')
+      .positive('Capacity limit must be a positive number.')
+      .optional()
+      .nullable(),
+    description: z.string().trim().optional(),
+    entryType: z.string().trim().default('Digital Pass Required'),
+  })
+  .refine(
+    (data) => {
+      if (data.hasEndTime && data.endTime) {
+        const start = new Date(data.startTime).getTime()
+        const end = new Date(data.endTime).getTime()
+        return end > start
+      }
+      return true
+    },
+    {
+      message: 'Event end time must be after the start time.',
+      path: ['endTime'],
+    }
+  )
+
+export type EventInput = z.infer<typeof eventSchema>
+
+// ---------------------------------------------------------------------------
+// 3. User Account Creation Schema
+// ---------------------------------------------------------------------------
+export const accountCreateSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'Full name must be at least 2 characters long.'),
+    email: z
+      .string()
+      .trim()
+      .email('Please enter a valid institutional email address.'),
+    password: z
+      .string()
+      .min(6, 'Password must be at least 6 characters long.'),
+    systemRole: z.enum(
+      ['student', 'faculty', 'developer', 'president', 'vice_president'],
+      {
+        message: 'Please select a valid system role.',
+      }
+    ),
+    rollNo: z.string().trim().optional().nullable(),
+    section: z.enum(['A', 'B', 'none']).default('none'),
+    clubId: z.string().trim().optional().nullable(),
+    avatarUrl: z
+      .string()
+      .trim()
+      .optional()
+      .nullable()
+      .refine((val) => !val || /^https?:\/\//i.test(val), {
+        message: 'Avatar URL must begin with http:// or https://',
+      }),
+  })
+  .refine(
+    (data) => {
+      const isStudentOrLeader =
+        data.systemRole === 'student' ||
+        data.systemRole === 'president' ||
+        data.systemRole === 'vice_president'
+      if (isStudentOrLeader) {
+        return Boolean(data.rollNo && data.rollNo.trim().length > 0)
+      }
+      return true
+    },
+    {
+      message: 'Roll number is mandatory for students and club leaders.',
+      path: ['rollNo'],
+    }
+  )
+  .refine(
+    (data) => {
+      if (data.systemRole === 'president') {
+        return Boolean(data.clubId && data.clubId.trim().length > 0)
+      }
+      return true
+    },
+    {
+      message: 'Club assignment is mandatory for a President account.',
+      path: ['clubId'],
+    }
+  )
+
+export type AccountCreateInput = z.infer<typeof accountCreateSchema>
+
+// ---------------------------------------------------------------------------
+// 4. User Account Update Schema
+// ---------------------------------------------------------------------------
+export const accountUpdateSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'Full name must be at least 2 characters long.'),
+    systemRole: z.enum(
+      ['student', 'faculty', 'developer', 'president', 'vice_president'],
+      {
+        message: 'Please select a valid system role.',
+      }
+    ),
+    rollNo: z.string().trim().optional().nullable(),
+    section: z.enum(['A', 'B', 'none']).default('none'),
+    newEmail: z
+      .string()
+      .trim()
+      .email('Please enter a valid email address.')
+      .optional()
+      .nullable()
+      .or(z.literal('')),
+    newPassword: z
+      .string()
+      .min(6, 'New password must be at least 6 characters long.')
+      .optional()
+      .nullable()
+      .or(z.literal('')),
+    clubId: z.string().trim().optional().nullable(),
+    avatarUrl: z
+      .string()
+      .trim()
+      .optional()
+      .nullable()
+      .refine((val) => !val || /^https?:\/\//i.test(val), {
+        message: 'Avatar URL must begin with http:// or https://',
+      }),
+  })
+  .refine(
+    (data) => {
+      const isStudentOrLeader =
+        data.systemRole === 'student' ||
+        data.systemRole === 'president' ||
+        data.systemRole === 'vice_president'
+      if (isStudentOrLeader) {
+        return Boolean(data.rollNo && data.rollNo.trim().length > 0)
+      }
+      return true
+    },
+    {
+      message: 'Roll number is mandatory for students and club leaders.',
+      path: ['rollNo'],
+    }
+  )
+  .refine(
+    (data) => {
+      if (data.systemRole === 'president') {
+        return Boolean(data.clubId && data.clubId.trim().length > 0)
+      }
+      return true
+    },
+    {
+      message: 'Club assignment is mandatory for a President account.',
+      path: ['clubId'],
+    }
+  )
+
+export type AccountUpdateInput = z.infer<typeof accountUpdateSchema>

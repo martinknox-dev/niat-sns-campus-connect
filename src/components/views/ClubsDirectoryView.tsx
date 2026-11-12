@@ -14,19 +14,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { createClient } from '@/lib/supabase/client';
 import { ClubsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
+import { getInitials } from '@/lib/utils';
 import type { Club } from '@/types/database.types';
 
 interface ClubWithLeadership extends Club {
   advisor_name?: string | null;
   president_name?: string | null;
   vice_president_name?: string | null;
-}
-
-function getClubInitials(name: string): string {
-  if (!name) return 'CL';
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
 export function ClubsDirectoryView() {
@@ -129,7 +123,7 @@ export function ClubsDirectoryView() {
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary font-mono font-bold text-sm flex items-center justify-center shrink-0">
-                    {getClubInitials(club.name)}
+                    {getInitials(club.name, 'CL')}
                   </div>
                   <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
                     {club.slug}

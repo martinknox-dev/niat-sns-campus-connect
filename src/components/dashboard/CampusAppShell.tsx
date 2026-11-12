@@ -1,44 +1,56 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
 import { AppShellLoadingSkeleton } from '@/components/skeletons/CampusSkeletons';
 import type { StudentProfile, DashboardView } from '@/types';
 
 interface CampusAppShellProps {
+  children?: React.ReactNode;
   initialView?: DashboardView;
   requireDeveloper?: boolean;
   requireReportsAccess?: boolean;
 }
 
 export function CampusAppShell({
+  children,
   initialView = 'feed',
   requireDeveloper = false,
   requireReportsAccess = false,
 }: CampusAppShellProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, authUser, isLoading, isDeveloper, canAccessReports } = useAuth();
 
+  const isLoginPage = pathname === '/login';
+  const isDevRoute = pathname?.startsWith('/dev') || requireDeveloper;
+  const isReportsRoute = pathname?.startsWith('/reports') || requireReportsAccess;
+
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || isLoginPage) return;
 
     if (!authUser && !user) {
       router.replace('/login');
       return;
     }
 
-    if (requireDeveloper && !isDeveloper) {
+    if (isDevRoute && !isDeveloper) {
       router.replace('/?error=unauthorized&msg=Access+denied.+Developer+privileges+required.');
       return;
     }
 
-    if (requireReportsAccess && !canAccessReports) {
+    if (isReportsRoute && !canAccessReports) {
       router.replace('/?error=unauthorized&msg=Access+denied.+Reports+management+is+restricted+to+campus+authorities.');
       return;
     }
-  }, [isLoading, authUser, user, requireDeveloper, requireReportsAccess, isDeveloper, canAccessReports, router]);
+  }, [isLoading, authUser, user, isDevRoute, isReportsRoute, isDeveloper, canAccessReports, isLoginPage, router]);
+
+  // Login page bypasses the campus app shell completely
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
 
   // Only show credential verification skeleton if neither authUser nor user profile is known yet
   if (isLoading && !authUser && !user) {
@@ -49,11 +61,11 @@ export function CampusAppShell({
     return null;
   }
 
-  if (requireDeveloper && !isDeveloper) {
+  if (isDevRoute && !isDeveloper) {
     return null;
   }
 
-  if (requireReportsAccess && !canAccessReports) {
+  if (isReportsRoute && !canAccessReports) {
     return null;
   }
 
@@ -95,6 +107,8 @@ export function CampusAppShell({
       initialForms={[]}
       initialHistory={[]}
       initialEventPasses={[]}
-    />
+    >
+      {children}
+    </DashboardShell>
   );
 }

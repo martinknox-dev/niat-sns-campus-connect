@@ -2,7 +2,8 @@
  * Utility functions for 12-hour clean timestamp formatting without timezone suffixes.
  */
 
-export function formatTime12h(date: Date | string): string {
+export function formatTime12h(date?: Date | string | null): string {
+  if (!date) return 'N/A'
   const d = typeof date === 'string' ? new Date(date) : date
   let hours = d.getHours()
   const minutes = d.getMinutes().toString().padStart(2, '0')
@@ -13,7 +14,8 @@ export function formatTime12h(date: Date | string): string {
   return `${hoursStr}:${minutes} ${ampm}`
 }
 
-export function formatDateWithTime(date: Date | string): string {
+export function formatDateWithTime(date?: Date | string | null): string {
+  if (!date) return 'N/A'
   const d = typeof date === 'string' ? new Date(date) : date
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const month = months[d.getMonth()]
@@ -23,7 +25,8 @@ export function formatDateWithTime(date: Date | string): string {
   return `${month} ${day}, ${year} • ${time}`
 }
 
-export function formatRelativeTime(date: Date | string): string {
+export function formatRelativeTime(date?: Date | string | null): string {
+  if (!date) return 'Recently'
   const d = typeof date === 'string' ? new Date(date) : date
   const now = new Date()
   const diffMs = now.getTime() - d.getTime()
@@ -83,3 +86,94 @@ export function formatDeadlineText(deadline: Date | string): string {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} • ${timeStr}`
 }
+
+export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+export function formatEventDateTime(
+  startIso: string,
+  endIso?: string | null,
+  hasEnd: boolean = true
+): string {
+  if (!startIso) return ''
+  const s = new Date(startIso)
+  if (isNaN(s.getTime())) return startIso
+  const month = MONTH_NAMES[s.getMonth()]
+  const day = s.getDate()
+  let shours = s.getHours()
+  const sminutes = String(s.getMinutes()).padStart(2, '0')
+  const sampm = shours >= 12 ? 'PM' : 'AM'
+  shours = shours % 12 || 12
+  const startStr = `${month} ${day}, ${String(shours).padStart(2, '0')}:${sminutes} ${sampm}`
+
+  if (hasEnd && endIso) {
+    const e = new Date(endIso)
+    if (!isNaN(e.getTime())) {
+      let ehours = e.getHours()
+      const eminutes = String(e.getMinutes()).padStart(2, '0')
+      const eampm = ehours >= 12 ? 'PM' : 'AM'
+      ehours = ehours % 12 || 12
+
+      if (
+        s.getFullYear() === e.getFullYear() &&
+        s.getMonth() === e.getMonth() &&
+        s.getDate() === e.getDate()
+      ) {
+        return `${startStr} – ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`
+      } else {
+        const emonth = MONTH_NAMES[e.getMonth()]
+        const eday = e.getDate()
+        return `${startStr} – ${emonth} ${eday}, ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`
+      }
+    }
+  }
+  return startStr
+}
+
+export function parseDateToPicker(dateText?: string | null): string {
+  if (!dateText) return ''
+  const clean = dateText.replace('•', '')
+  const parsed = Date.parse(clean)
+  if (!isNaN(parsed)) {
+    const d = new Date(parsed)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+  return ''
+}
+
+export function formatPickerToDeadline(pickerVal: string): string {
+  if (!pickerVal) return ''
+  const d = new Date(pickerVal)
+  if (isNaN(d.getTime())) return pickerVal
+  const month = MONTH_NAMES[d.getMonth()]
+  const day = d.getDate()
+  const year = d.getFullYear()
+  let hours = d.getHours()
+  const minutes = String(d.getMinutes()).padStart(2, '0')
+  const ampm = hours >= 12 ? 'PM' : 'AM'
+  hours = hours % 12 || 12
+  const hoursStr = String(hours).padStart(2, '0')
+  return `${month} ${day}, ${year} • ${hoursStr}:${minutes} ${ampm}`
+}
+
+export function parseToDateInput(val?: string | null): string {
+  if (!val) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val
+  const d = new Date(val)
+  if (!isNaN(d.getTime())) {
+    return d.toISOString().split('T')[0]
+  }
+  return ''
+}
+
+export function formatDeadlineDisplay(deadlineStr?: string | null): string {
+  if (!deadlineStr) return 'Rolling Basis'
+  const d = new Date(deadlineStr)
+  if (isNaN(d.getTime())) return deadlineStr
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+

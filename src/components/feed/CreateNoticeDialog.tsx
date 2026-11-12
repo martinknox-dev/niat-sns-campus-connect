@@ -1,0 +1,427 @@
+'use client'
+
+import React, { useState, useEffect } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useAuth } from '@/context/AuthContext'
+import { createClient } from '@/lib/supabase/client'
+import { logClientAction } from '@/lib/auditLogger'
+import { noticeSchema } from '@/lib/validations'
+import { toast } from 'sonner'
+import { PlusCircle, Loader2, Send, CheckCircle2 } from 'lucide-react'
+import type { Notice, TargetAudience, StudentProfile } from '@/types'
+
+interface ClubOption {
+  id: string
+  name: string
+  slug: string
+}
+
+interface CreateNoticeDialogProps {
+  student: StudentProfile
+  isOpen: boolean
+  onClose: () => void
+  onNoticeCreated?: (notice: Notice) => void
+}
+
+export function CreateNoticeDialog({
+  student,
+  isOpen,
+  onClose,
+  onNoticeCreated,
+}: CreateNoticeDialogProps) {
+  const { user, isDeveloper, isFaculty, canManageClub } = useAuth()
+  const [supabase] = useState(() => createClient())
+
+  const [clubs, setClubs] = useState<ClubOption[]>([])
+  const [loadingClubs, setLoadingClubs] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Form Fields
+  const [title, setTitle] = useState('')
+  const [selectedClubId, setSelectedClubId] = useState('')
+  const [circularNo, setCircularNo] = useState('')
+  const [content, setContent] = useState('')
+  const [targetSection, setTargetSection] = useState<TargetAudience>('ALL')
+  const [category, setCategory] = useState<
+    'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
+  >('announcements')
+  const [isPinned, setIsPinned] = useState(false)
+  const [directPublish, setDirectPublish] = useState(isDeveloper || isFaculty)
+
+  // Protocols & links
+  const [venueCheckIn, setVenueCheckIn] = useState('')
+  const [registerUrl, setRegisterUrl] = useState('')
+
+  useEffect(() => {
+    if (!isOpen) return
+
+    async function loadAdminClubs() {
+      setLoadingClubs(true)
+      try {
+        const { data, error } = await supabase
+          .from('clubs')
+          .select('id, name, slug')
+          .order('name', { ascending: true })
+
+        if (!error && data) {
+          if (isDeveloper || isFaculty) {
+            setClubs(data)
+            if (data.length > 0 && !selectedClubId) {
+              setSelectedClubId(data[0].id)
+            }
+          } else {
+            const manageable = data.filter((c) => canManageClub(c.id))
+            setClubs(manageable)
+            if (manageable.length > 0 && !selectedClubId) {
+              setSelectedClubId(manageable[0].id)
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Error loading clubs for notice creation:', err)
+      } finally {
+        setLoadingClubs(false)
+      }
+    }
+
+    loadAdminClubs()
+  }, [isOpen, isDeveloper, isFaculty, canManageClub, selectedClubId, supabase])
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    const parseResult = noticeSchema.safeParse({
+      title,
+      content,
+      club_id: selectedClubId,
+      category,
+      target_section: targetSection,
+      circular_no: circularNo,
+      is_pinned: isPinned,
+      venue_checkin: venueCheckIn,
+      register_url: registerUrl,
+    })
+
+    if (!parseResult.success) {
+      const firstIssue = parseResult.error.issues[0]
+      toast.error(firstIssue.message)
+      return
+    }
+
+    const validData = parseResult.data
+    const chosenClub = clubs.find((c) => c.id === selectedClubId)
+    const initialStatus = (directPublish && (isDeveloper || isFaculty))
+      ? 'published'
+      : 'pending_faculty_review'
+
+    const sessionSpecs: any = {
+      author_name: user?.full_name || student.fullName,
+      author_role: isFaculty ? 'Faculty Advisor' : isDeveloper ? 'Lead Architect' : 'Club Lead',
+      author_avatar_url: user?.avatar_url || student.avatarUrl,
+      category: validData.category,
+      protocols: validData.venue_checkin ? { venueCheckIn: validData.venue_checkin } : undefined,
+      action_links: validData.register_url ? { registerUrl: validData.register_url } : undefined,
+    }
+
+    setIsSubmitting(true)
+    try {
+      const { data, error } = await supabase
+        .from('notices')
+        .insert({
+          title: validData.title,
+          circular_no: validData.circular_no || null,
+          content: validData.content,
+          club_id: validData.club_id,
+          author_id: user?.id || student.id || null,
+          target_section: validData.target_section,
+          is_pinned: validData.is_pinned,
+          status: initialStatus,
+          session_specs: sessionSpecs,
+        })
+        .select(`
+          id,
+          title,
+          circular_no,
+          content,
+          target_section,
+          is_pinned,
+          status,
+          session_specs,
+          created_at,
+          club:clubs (
+            id,
+            name,
+            slug
+          ),
+          author:profiles (
+            id,
+            full_name,
+            avatar_url
+          )
+        `)
+        .single()
+
+      if (error || !data) {
+        throw error || new Error('Failed to create notice')
+      }
+
+      await logClientAction(supabase, {
+        actionType: 'post.create',
+        category: 'post',
+        description: `Created campus circular: "${title.trim()}" (${initialStatus})`,
+        metadata: { notice_id: data.id, club_id: selectedClubId, status: initialStatus },
+      })
+
+      const newNotice: Notice = {
+        id: data.id,
+        title: data.title,
+        issuerClub: (data.club as any)?.name || chosenClub?.name || 'Campus Club',
+        issuerClubCode: (data.club as any)?.slug
+          ? (data.club as any).slug.split('-')[0].toUpperCase()
+          : chosenClub?.slug.split('-')[0].toUpperCase() || 'CLUB',
+        authorName: sessionSpecs.author_name,
+        authorRole: sessionSpecs.author_role,
+        authorAvatarUrl: sessionSpecs.author_avatar_url,
+        circularNo: data.circular_no || undefined,
+        summary: data.content,
+        targetSection: data.target_section,
+        isPinned: data.is_pinned,
+        createdAt: 'Just now',
+        category,
+        clubId: selectedClubId,
+        status: data.status,
+        protocols: sessionSpecs.protocols,
+        actionLinks: sessionSpecs.action_links,
+      }
+
+      if (onNoticeCreated) {
+        onNoticeCreated(newNotice)
+      }
+
+      toast.success(
+        initialStatus === 'published'
+          ? 'Notice published live to student feeds!'
+          : 'Notice submitted for faculty review.'
+      )
+
+      // Reset fields
+      setTitle('')
+      setCircularNo('')
+      setContent('')
+      setVenueCheckIn('')
+      setRegisterUrl('')
+      setIsPinned(false)
+      onClose()
+    } catch (err: any) {
+      console.error('Notice creation error:', err)
+      toast.error(err.message || 'Failed to submit notice.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-surface-container-lowest border border-outline-variant/60 shadow-2xl p-6 sm:p-8">
+        <DialogHeader className="space-y-1 text-left">
+          <div className="flex items-center gap-2.5 text-primary">
+            <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center">
+              <PlusCircle className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <DialogTitle className="text-xl font-bold font-sans text-on-surface">
+                Compose Circular / Notice
+              </DialogTitle>
+              <DialogDescription className="text-xs text-on-surface-variant font-sans">
+                Post official notices, workshop schedules, and compliance directives
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-5 pt-3">
+          {/* Club Selection & Category */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Issuing Club / Entity <span className="text-rose-500">*</span>
+              </Label>
+              {loadingClubs ? (
+                <div className="h-10 rounded-xl bg-surface-container animate-pulse" />
+              ) : (
+                <Select value={selectedClubId} onValueChange={setSelectedClubId}>
+                  <SelectTrigger className="rounded-xl border-outline-variant/60">
+                    <SelectValue placeholder="Select club..." />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    {clubs.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Category</Label>
+              <Select value={category} onValueChange={(val: any) => setCategory(val)}>
+                <SelectTrigger className="rounded-xl border-outline-variant/60">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="announcements">Announcements</SelectItem>
+                  <SelectItem value="priority">Priority & Pinned</SelectItem>
+                  <SelectItem value="workshops">Workshops</SelectItem>
+                  <SelectItem value="hackathons">Hackathons & Contests</SelectItem>
+                  <SelectItem value="inductions">Club Inductions</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Title & Circular No */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Notice Title <span className="text-rose-500">*</span>
+              </Label>
+              <Input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Annual Autonomous Robotics Hackathon 2026"
+                className="rounded-xl border-outline-variant/60"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Circular No (Optional)</Label>
+              <Input
+                value={circularNo}
+                onChange={(e) => setCircularNo(e.target.value)}
+                placeholder="e.g. SNSCT/CIR/2026/042"
+                className="rounded-xl border-outline-variant/60"
+              />
+            </div>
+          </div>
+
+          {/* Content / Body */}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-on-surface">
+              Notice Content & Description <span className="text-rose-500">*</span>
+            </Label>
+            <Textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Detailed guidelines, timetable, prerequisites, and instructions..."
+              rows={4}
+              className="rounded-xl border-outline-variant/60 resize-none"
+              required
+            />
+          </div>
+
+          {/* Target Section & Controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Target Section Scope</Label>
+              <Select value={targetSection} onValueChange={(val: TargetAudience) => setTargetSection(val)}>
+                <SelectTrigger className="rounded-xl border-outline-variant/60">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="ALL">All Sections (Campus-Wide)</SelectItem>
+                  <SelectItem value="A">Section A Only</SelectItem>
+                  <SelectItem value="B">Section B Only</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Venue / Room Check-In</Label>
+              <Input
+                value={venueCheckIn}
+                onChange={(e) => setVenueCheckIn(e.target.value)}
+                placeholder="e.g. Lab 402, SNSCT Innovation Block"
+                className="rounded-xl border-outline-variant/60"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-on-surface">Registration URL (Optional)</Label>
+            <Input
+              value={registerUrl}
+              onChange={(e) => setRegisterUrl(e.target.value)}
+              placeholder="https://forms.gle/..."
+              className="rounded-xl border-outline-variant/60"
+            />
+          </div>
+
+          {/* Publishing Mode Checkbox */}
+          {(isDeveloper || isFaculty) && (
+            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/40">
+              <input
+                type="checkbox"
+                id="directPublish"
+                checked={directPublish}
+                onChange={(e) => setDirectPublish(e.target.checked)}
+                className="w-4 h-4 rounded text-primary focus:ring-primary/30"
+              />
+              <label htmlFor="directPublish" className="text-xs font-medium text-on-surface cursor-pointer">
+                <strong>Publish Immediately</strong> (Bypasses Faculty review queue since you have approval authority)
+              </label>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-4 border-t border-outline-variant/30">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="rounded-xl border-outline-variant"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="rounded-xl bg-primary text-on-primary hover:bg-primary/90 font-medium flex items-center gap-2"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Submitting...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>{directPublish ? 'Publish Notice' : 'Submit for Review'}</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

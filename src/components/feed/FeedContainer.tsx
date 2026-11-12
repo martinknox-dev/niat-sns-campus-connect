@@ -15,6 +15,7 @@ import { FeedControlBar, FeedCategoryTab } from './FeedControlBar';
 import { CircularItem } from './CircularItem';
 import { RightUtilityRail } from '../dashboard/RightUtilityRail';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
+import { CreateNoticeDialog } from './CreateNoticeDialog';
 import { NoticeFeedSkeleton, RightRailSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { useAuth } from '@/context/AuthContext';
 
@@ -66,18 +67,44 @@ export function FeedContainer({
   eventPasses,
   isLoading = false,
 }: FeedContainerProps) {
-  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub } = useAuth();
+  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, memberships } = useAuth();
+  const [notices, setNotices] = useState<Notice[]>(initialNotices);
   const [activeTab, setActiveTab] = useState<FeedCategoryTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPass, setSelectedPass] = useState<EventPass | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCreateNoticeOpen, setIsCreateNoticeOpen] = useState(false);
   const [emptyIndex, setEmptyIndex] = useState(0);
+
+  useEffect(() => {
+    setNotices(initialNotices);
+  }, [initialNotices]);
+
+  const canPostNotice =
+    isDeveloper ||
+    isFaculty ||
+    (memberships &&
+      memberships.some((m) =>
+        ['president', 'vice_president', 'core_team'].includes(m.role)
+      ));
+
+  const handleNoticeCreated = (newNotice: Notice) => {
+    setNotices((prev) => [newNotice, ...prev]);
+  };
+
+  const handleNoticeUpdated = (updated: Notice) => {
+    setNotices((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+  };
+
+  const handleNoticeDeleted = (id: string) => {
+    setNotices((prev) => prev.filter((n) => n.id !== id));
+  };
 
   const isFiltering = activeTab !== 'all' || searchQuery.trim().length > 0;
 
   // 1. Strict Internal Section & Review Workflow Status Filtering
   const visibleNotices = useMemo(() => {
-    return initialNotices.filter((notice) => {
+    return notices.filter((notice) => {
       // Status visibility guard:
       if (notice.status === 'pending_general_review') {
         const canSee =
@@ -141,7 +168,7 @@ export function FeedContainer({
       return true;
     });
   }, [
-    initialNotices,
+    notices,
     activeTab,
     searchQuery,
     student.section,
@@ -200,7 +227,7 @@ export function FeedContainer({
       {/* 1. Global Campus Advisory Alert Banner */}
       <AdvisoryBanner />
 
-      {/* 2. Feed Control Bar (Tabs, Search, Scope Indicators) */}
+      {/* 2. Feed Control Bar (Tabs, Search, Scope Indicators, Post CTA) */}
       <FeedControlBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -208,6 +235,8 @@ export function FeedContainer({
         onSearchChange={setSearchQuery}
         studentSection={student.section}
         noticeCount={visibleNotices.length}
+        canPostNotice={canPostNotice}
+        onOpenCreateNotice={() => setIsCreateNoticeOpen(true)}
       />
 
       {/* 3. Responsive Non-Overlapping Feed & Auxiliary Rail Layout */}
@@ -226,6 +255,8 @@ export function FeedContainer({
                 key={notice.id}
                 notice={notice}
                 defaultExpanded={idx === 0}
+                onNoticeUpdated={handleNoticeUpdated}
+                onNoticeDeleted={handleNoticeDeleted}
               />
             ))
           ) : isFiltering ? (
@@ -300,6 +331,14 @@ export function FeedContainer({
         pass={selectedPass}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
+      />
+
+      {/* Create Circular / Notice Modal */}
+      <CreateNoticeDialog
+        student={student}
+        isOpen={isCreateNoticeOpen}
+        onClose={() => setIsCreateNoticeOpen(false)}
+        onNoticeCreated={handleNoticeCreated}
       />
     </div>
   );

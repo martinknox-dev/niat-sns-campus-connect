@@ -209,7 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return memberships.some(
       (m: any) =>
         (m.role === 'president' || m.role === 'vice_president' || user.system_role === 'president') &&
-        (m.club?.slug === 'general-council' || m.club_id === '8ddd22aa-3549-4bc9-99e0-5ad2805d81be')
+        m.club?.slug === 'general-council'
     )
   }, [user, memberships])
 

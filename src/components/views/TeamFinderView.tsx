@@ -46,6 +46,8 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { toast } from 'sonner';
 
 // =========================================================================
 // TYPES & DATA STRUCTURES
@@ -187,7 +189,6 @@ export function TeamFinderView() {
   // Common UI State
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -233,19 +234,10 @@ export function TeamFinderView() {
   const [formSlotsCapacity, setFormSlotsCapacity] = useState('');
 
   // -----------------------------------------------------------------------
-  // TOAST HANDLER
+  // TOAST HANDLER (Sonner)
   // -----------------------------------------------------------------------
   const showToast = (message: string) => {
-    const id = `toast-${Date.now()}`;
-    setToasts((prev) => [{ id, message }, ...prev]);
-    setTimeout(() => {
-      setToasts((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
-      );
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 300);
-    }, 4500);
+    toast(message);
   };
 
   // -----------------------------------------------------------------------
@@ -812,7 +804,7 @@ export function TeamFinderView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'squad.request_join',
         category: 'club',
         description: `Requested to join team "${post.project_name}" (${requestStatus})`,
       });
@@ -831,6 +823,24 @@ export function TeamFinderView() {
   // Accept user's join request (by Author/Lead)
   const handleAcceptRequest = async (request: JoinRequest, post: TeamPost) => {
     try {
+      // 1. Insert into normalized team_post_members (DB trigger check_team_post_capacity prevents overbooking)
+      const { error: memberErr } = await supabase
+        .from('team_post_members')
+        .insert({
+          post_id: post.id,
+          user_id: request.applicant_id,
+          role: 'Team Member',
+        });
+
+      if (memberErr) {
+        if (memberErr.message?.includes('capacity')) {
+          toast.error('Squad has reached maximum capacity!');
+          return;
+        }
+        throw memberErr;
+      }
+
+      // 2. Mark join request as accepted
       const { error: reqErr } = await supabase
         .from('team_join_requests')
         .update({ status: 'accepted' })
@@ -851,24 +861,25 @@ export function TeamFinderView() {
         },
       ];
 
-      const realCount = 1 + updatedMembers.filter((m) => m.id !== post.author_id && m.status === 'accepted').length;
-
-      const { error: postErr } = await supabase
+      await supabase
         .from('team_finder_posts')
         .update({
-          current_members: realCount,
           members: updatedMembers as any,
           updated_at: new Date().toISOString(),
         })
         .eq('id', post.id);
 
-      if (postErr) throw postErr;
+      await logClientAction(supabase, {
+        actionType: 'squad.request_accept',
+        category: 'club',
+        description: `Accepted applicant "${request.applicant_name}" into squad "${post.project_name}"`,
+      });
 
-      showToast(`Accepted ${request.applicant_name}! Squad roster updated.`);
+      toast.success(`Accepted ${request.applicant_name}! Squad roster updated.`);
       fetchPosts();
       fetchRequestsAndMessages();
     } catch (err: any) {
-      showToast(err.message || 'Failed to accept applicant.');
+      toast.error(err.message || 'Failed to accept applicant.');
     }
   };
 
@@ -882,10 +893,16 @@ export function TeamFinderView() {
 
       if (error) throw error;
 
-      showToast(`Rejected request from ${request.applicant_name}.`);
+      await logClientAction(supabase, {
+        actionType: 'squad.request_reject',
+        category: 'club',
+        description: `Rejected squad join request from "${request.applicant_name}"`,
+      });
+
+      toast.info(`Rejected request from ${request.applicant_name}.`);
       fetchRequestsAndMessages();
     } catch (err: any) {
-      showToast(err.message || 'Failed to reject applicant.');
+      toast.error(err.message || 'Failed to reject applicant.');
     }
   };
 
@@ -893,6 +910,22 @@ export function TeamFinderView() {
   const handleAcceptInvitation = async (post: TeamPost, request: JoinRequest) => {
     if (!user) return;
     try {
+      const { error: memberErr } = await supabase
+        .from('team_post_members')
+        .insert({
+          post_id: post.id,
+          user_id: user.id,
+          role: 'Team Member',
+        });
+
+      if (memberErr && !memberErr.message?.includes('duplicate key')) {
+        if (memberErr.message?.includes('capacity')) {
+          toast.error('Squad has reached maximum capacity!');
+          return;
+        }
+        throw memberErr;
+      }
+
       const { error: reqErr } = await supabase
         .from('team_join_requests')
         .update({ status: 'accepted' })
@@ -905,24 +938,19 @@ export function TeamFinderView() {
         m.id === user.id ? { ...m, status: 'accepted' as const } : m
       );
 
-      const realCount = 1 + updatedMembers.filter((m) => m.id !== post.author_id && m.status === 'accepted').length;
-
-      const { error: postErr } = await supabase
+      await supabase
         .from('team_finder_posts')
         .update({
-          current_members: realCount,
           members: updatedMembers as any,
           updated_at: new Date().toISOString(),
         })
         .eq('id', post.id);
 
-      if (postErr) throw postErr;
-
-      showToast('Invitation accepted! Welcome to the squad.');
+      toast.success('Invitation accepted! Welcome to the squad.');
       fetchPosts();
       fetchRequestsAndMessages();
     } catch (err: any) {
-      showToast(err.message || 'Failed to accept invitation.');
+      toast.error(err.message || 'Failed to accept invitation.');
     }
   };
 
@@ -1158,7 +1186,7 @@ export function TeamFinderView() {
       }
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'squad.create',
         category: 'club',
         description: `Created squad post: "${formProjectName.trim()}"`,
       });
@@ -1273,7 +1301,7 @@ export function TeamFinderView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'squad.update',
         category: 'club',
         description: `Updated team post: "${formProjectName.trim()}"`,
       });
@@ -1304,7 +1332,7 @@ export function TeamFinderView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'squad.delete',
         category: 'club',
         description: `Deleted squad post: "${deletingPost.project_name}"`,
       });
@@ -1336,7 +1364,7 @@ export function TeamFinderView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'squad.delete',
         category: 'system',
         description: 'Developer executed bulk delete of all Team Finder posts.',
       });
@@ -3163,83 +3191,38 @@ export function TeamFinderView() {
       </Dialog>
 
       {/* 5. SINGLE SQUAD DELETE MODAL */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Delete Squad Listing</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to delete this squad listing?
-            </DialogDescription>
-          </DialogHeader>
-
-          {deletingPost && (
-            <div className="p-3 rounded-xl bg-surface-container-low border border-surface-container space-y-1 my-2">
-              <p className="font-bold text-sm text-on-surface">{deletingPost.project_name}</p>
-              <p className="text-xs text-on-surface-variant font-mono">{deletingPost.event}</p>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Squad Listing"
+        confirmLabel="Delete Squad"
+        isLoading={modalLoading}
+        description={
+          deletingPost ? (
+            <div className="space-y-2">
+              <p>Are you sure you want to delete this squad listing?</p>
+              <div className="p-3 rounded-xl bg-surface-container-low border border-surface-container space-y-1">
+                <p className="font-bold text-sm text-on-surface">{deletingPost.project_name}</p>
+                <p className="text-xs text-on-surface-variant font-mono">{deletingPost.event}</p>
+              </div>
             </div>
-          )}
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteOpen(false)}
-              className="rounded-xl"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={modalLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
-            >
-              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete Squad</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ) : (
+            'Are you sure you want to delete this squad listing?'
+          )
+        }
+      />
 
       {/* 6. DEVELOPER BULK DELETE ALL MODAL */}
-      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Developer: Delete All Squads</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Warning: This action permanently deletes ALL squad finder listings across campus.
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteAllOpen(false)}
-              className="rounded-xl"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDeleteAll}
-              disabled={modalLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
-            >
-              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete Everything</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteAllOpen}
+        onClose={() => setIsDeleteAllOpen(false)}
+        onConfirm={handleConfirmDeleteAll}
+        title="Developer: Delete All Squads"
+        confirmLabel="Delete Everything"
+        isLoading={modalLoading}
+        description="Warning: This action permanently deletes ALL squad finder listings across campus. This developer action cannot be undone."
+      />
 
       {/* 7. REPORT ISSUE MODAL */}
       <ReportIssueDialog
@@ -3249,23 +3232,8 @@ export function TeamFinderView() {
         targetId={reportingTarget.id}
         targetTitle={reportingTarget.title}
         targetIssuer={reportingTarget.issuer}
-        onSubmitSuccess={(msg) => showToast(msg)}
+        onSubmitSuccess={(msg) => toast.success(msg)}
       />
-
-      {/* 8. TOAST NOTIFICATIONS */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5 max-w-sm pointer-events-none">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-surface-container-highest/95 backdrop-blur-md border border-outline-variant text-on-surface text-xs font-medium shadow-xl transition-all duration-300 ${
-              toast.isExiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-primary shrink-0" />
-            <span className="flex-1">{toast.message}</span>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

@@ -34,6 +34,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { formatDateWithTime } from '@/lib/dateUtils'
+import { getInitials, slugify } from '@/lib/utils'
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 
 interface ClubWithLeadership extends Club {
   advisor_name?: string | null
@@ -46,13 +48,6 @@ interface UserCandidate {
   full_name: string
   roll_no: string | null
   system_role: string
-}
-
-function getClubInitials(name: string): string {
-  if (!name) return 'CL'
-  const parts = name.trim().split(/\s+/)
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[1][0]).toUpperCase()
 }
 
 export function ClubManagementView() {
@@ -510,7 +505,7 @@ export function ClubManagementView() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredClubs.map((club) => {
-            const initials = getClubInitials(club.name)
+            const initials = getInitials(club.name, 'CL')
             return (
               <div
                 key={club.id}
@@ -940,43 +935,23 @@ export function ClubManagementView() {
       </Dialog>
 
       {/* DELETE CLUB CONFIRMATION */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" />
-              Delete Club
-            </DialogTitle>
-            <DialogDescription className="text-sm text-on-surface-variant pt-2">
-              Are you sure you want to permanently delete the club{' '}
-              <strong className="text-on-surface">{selectedClub?.name}</strong>?
-              <br />
-              <br />
-              All notices and memberships linked to this club will also be deleted immediately.
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteOpen(false)}
-              className="rounded-xl"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={handleDeleteConfirm}
-              disabled={actionLoading}
-              className="bg-rose-600 hover:bg-rose-700 text-white rounded-xl"
-            >
-              {actionLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Delete Club
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleDeleteConfirm}
+        title="Delete Club"
+        confirmLabel="Delete Club"
+        isLoading={actionLoading}
+        description={
+          <>
+            Are you sure you want to permanently delete the club{' '}
+            <strong className="text-on-surface">{selectedClub?.name}</strong>?
+            <br />
+            <br />
+            All notices and memberships linked to this club will also be deleted immediately.
+          </>
+        }
+      />
     </div>
   )
 }

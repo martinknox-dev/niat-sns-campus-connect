@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
 import { logClientAction } from '@/lib/auditLogger'
+import { signInAction } from '@/app/actions/auth'
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
 
@@ -57,7 +58,7 @@ export function LoginDialog() {
     setEmailErrorMessage(null)
     setErrorMessage(null)
 
-    const targetEmail = 'martinknox.dev@gmail.com'
+    const targetEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@niat-sns.edu.in'
     const subject = encodeURIComponent(
       `Password Reset Request - NIAT Campus Connect (${trimmed})`
     )
@@ -89,47 +90,23 @@ export function LoginDialog() {
     setEmailErrorMessage(null)
 
     try {
-      let emailToAuth = trimmedIdentifier
+      const res = await signInAction(trimmedIdentifier, password)
 
-      // If user typed a roll number without '@', resolve to registered email
-      if (!emailToAuth.includes('@')) {
-        const { data: resolvedEmail, error: rpcError } = await supabase.rpc(
-          'get_email_by_roll_no',
-          { p_roll_no: emailToAuth }
-        )
-
-        if (resolvedEmail && !rpcError) {
-          emailToAuth = resolvedEmail
-        } else {
-          // Fallback institutional email pattern
-          emailToAuth = `${emailToAuth.toLowerCase()}@snsct.org`
-        }
-      }
-
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: emailToAuth,
-        password,
-      })
-
-      if (error) {
-        setErrorMessage(
-          error.message === 'Invalid login credentials'
-            ? 'Invalid institutional email/roll number or password. Please verify your credentials and try again.'
-            : error.message
-        )
+      if (res.error) {
+        setErrorMessage(res.error)
         setLoading(false)
         return
       }
 
-      if (data?.user) {
+      if (res.user) {
         logClientAction(supabase, {
           actionType: 'auth.login',
           category: 'auth',
-          description: `${data.user.user_metadata?.full_name || data.user.email} signed into campus portal`,
+          description: `${res.user.user_metadata?.full_name || res.user.email} signed into campus portal`,
           metadata: {
             identifier: trimmedIdentifier,
-            user_id: data.user.id,
-            email: data.user.email,
+            user_id: res.user.id,
+            email: res.user.email,
           },
         })
 

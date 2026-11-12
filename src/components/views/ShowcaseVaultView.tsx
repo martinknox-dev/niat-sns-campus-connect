@@ -36,6 +36,8 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { toast } from 'sonner';
 
 export interface ShowcaseProject {
   id: string;
@@ -65,7 +67,6 @@ export function ShowcaseVaultView() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -87,19 +88,6 @@ export function ShowcaseVaultView() {
 
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
-
-  const showToast = (message: string) => {
-    const id = `toast-${Date.now()}`;
-    setToasts((prev) => [{ id, message }, ...prev]);
-    setTimeout(() => {
-      setToasts((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
-      );
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 300);
-    }, 4500);
-  };
 
   const fetchProjects = useCallback(async () => {
     setIsLoading(true);
@@ -141,7 +129,7 @@ export function ShowcaseVaultView() {
   const handleToggleLike = async (item: ShowcaseProject) => {
     const currentUserId = user?.id;
     if (!currentUserId) {
-      showToast('Please log in to star projects.');
+      toast.error('Please log in to star projects.');
       return;
     }
 
@@ -160,15 +148,14 @@ export function ShowcaseVaultView() {
     );
 
     try {
-      await supabase
-        .from('campus_showcases')
-        .update({
-          stars: newStars,
-          liked_by: updatedLikedBy,
-        })
-        .eq('id', item.id);
-    } catch (err) {
+      const { data, error } = await supabase.rpc('toggle_showcase_star', {
+        p_showcase_id: item.id,
+      });
+      if (error) throw error;
+      toast.success(data ? 'Project starred!' : 'Project unstarred');
+    } catch (err: any) {
       console.error('Failed to update project star:', err);
+      toast.error(err.message || 'Failed to update star');
       fetchProjects();
     }
   };
@@ -222,17 +209,17 @@ export function ShowcaseVaultView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'showcase.create',
         category: 'club',
         description: `Created showcase project: "${createTitle.trim()}" (${status})`,
       });
 
       setIsCreateOpen(false);
-      showToast(
-        status === 'published'
-          ? `Project "${createTitle}" published to Campus Vault.`
-          : `Project submitted for review! Authority verification pending.`
-      );
+      if (status === 'published') {
+        toast.success(`Project "${createTitle}" published to Campus Vault.`);
+      } else {
+        toast.info(`Project submitted for review! Authority verification pending.`);
+      }
       fetchProjects();
     } catch (err: any) {
       setModalError(err.message || 'Failed to submit project.');
@@ -285,13 +272,13 @@ export function ShowcaseVaultView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'showcase.update',
         category: 'club',
         description: `Updated showcase project: "${createTitle.trim()}"`,
       });
 
       setIsEditOpen(false);
-      showToast(`Project "${createTitle}" updated.`);
+      toast.success(`Project "${createTitle}" updated.`);
       fetchProjects();
     } catch (err: any) {
       setModalError(err.message || 'Failed to update project.');
@@ -311,15 +298,15 @@ export function ShowcaseVaultView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'showcase.status_change',
         category: 'club',
         description: `Approved showcase project: "${item.title}"`,
       });
 
-      showToast(`Approved & published "${item.title}" to Campus Vault!`);
+      toast.success(`Approved & published "${item.title}" to Campus Vault!`);
       fetchProjects();
     } catch (err: any) {
-      showToast(err.message || 'Failed to approve project.');
+      toast.error(err.message || 'Failed to approve project.');
     }
   };
 
@@ -335,16 +322,16 @@ export function ShowcaseVaultView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'showcase.delete',
         category: 'club',
         description: `Deleted showcase project: "${deletingItem.title}"`,
       });
 
       setIsDeleteOpen(false);
-      showToast(`Project "${deletingItem.title}" deleted.`);
+      toast.success(`Project "${deletingItem.title}" deleted.`);
       fetchProjects();
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete project.');
+      toast.error(err.message || 'Failed to delete project.');
     } finally {
       setModalLoading(false);
     }
@@ -362,16 +349,16 @@ export function ShowcaseVaultView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
-        category: 'club',
+        actionType: 'showcase.delete',
+        category: 'system',
         description: 'Purged all showcase projects (Developer Bulk Action)',
       });
 
       setIsDeleteAllOpen(false);
-      showToast('All projects in Campus Vault have been deleted.');
+      toast.success('All projects in Campus Vault have been deleted.');
       fetchProjects();
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete all projects.');
+      toast.error(err.message || 'Failed to delete all projects.');
     } finally {
       setModalLoading(false);
     }
@@ -446,27 +433,6 @@ export function ShowcaseVaultView() {
           </button>
         </div>
       </div>
-
-      {/* Floating Toasts */}
-      {toasts.length > 0 && (
-        <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
-                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {toast.message}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* Filter Bar & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -924,73 +890,40 @@ export function ShowcaseVaultView() {
       </Dialog>
 
       {/* DELETE MODAL (Authority Only) */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Delete Showcase Project</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to permanently delete this project entry?
-            </DialogDescription>
-          </DialogHeader>
-
-          {deletingItem && (
-            <div className="p-3 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
-              <p className="font-semibold text-on-surface">{deletingItem.title}</p>
-              <p className="text-on-surface-variant font-mono">{deletingItem.team} • {deletingItem.category}</p>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Showcase Project"
+        confirmLabel="Delete Project"
+        isLoading={modalLoading}
+        description={
+          deletingItem ? (
+            <div className="space-y-2">
+              <p>Are you sure you want to permanently delete this project entry?</p>
+              <div className="p-3 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
+                <p className="font-semibold text-on-surface">{deletingItem.title}</p>
+                <p className="text-on-surface-variant font-mono">
+                  {deletingItem.team} • {deletingItem.category}
+                </p>
+              </div>
             </div>
-          )}
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsDeleteOpen(false)} className="rounded-xl">
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={modalLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
-            >
-              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete Project</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ) : (
+            'Are you sure you want to permanently delete this project entry?'
+          )
+        }
+      />
 
       {/* DELETE ALL SHOWCASES (Developer Only) */}
-      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Purge All Showcase Projects</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to permanently delete ALL {projects.length} showcase projects? This developer action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsDeleteAllOpen(false)} className="rounded-xl">
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDeleteAll}
-              disabled={modalLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
-            >
-              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete All Projects</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteAllOpen}
+        onClose={() => setIsDeleteAllOpen(false)}
+        onConfirm={handleConfirmDeleteAll}
+        title="Purge All Showcase Projects"
+        confirmLabel="Delete All Projects"
+        isLoading={modalLoading}
+        description={`Are you sure you want to permanently delete ALL ${projects.length} showcase projects? This developer action cannot be undone.`}
+      />
 
       {/* REPORT ISSUE DIALOG */}
       {reportingItem && (
@@ -1003,7 +936,7 @@ export function ShowcaseVaultView() {
           targetId={reportingItem.id}
           targetTitle={reportingItem.title}
           targetIssuer={reportingItem.team}
-          onSubmitSuccess={(msg) => showToast(msg)}
+          onSubmitSuccess={(msg) => toast.success(msg)}
         />
       )}
     </div>

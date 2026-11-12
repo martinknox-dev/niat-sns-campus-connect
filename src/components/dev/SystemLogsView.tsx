@@ -118,6 +118,7 @@ export function SystemLogsView() {
       club: logs.filter((l) => l.category === 'club').length,
       post: logs.filter((l) => l.category === 'post').length,
       compliance: logs.filter((l) => l.category === 'compliance').length,
+      system: logs.filter((l) => l.category === 'system').length,
     }
   }, [logs])
 
@@ -161,9 +162,10 @@ export function SystemLogsView() {
             { id: 'all', label: 'All Events', count: categoryCounts.all },
             { id: 'auth', label: 'Auth & Login', count: categoryCounts.auth },
             { id: 'account', label: 'Accounts', count: categoryCounts.account },
-            { id: 'club', label: 'Clubs', count: categoryCounts.club },
+            { id: 'club', label: 'Clubs & Squads', count: categoryCounts.club },
             { id: 'post', label: 'Posts & Notices', count: categoryCounts.post },
             { id: 'compliance', label: 'Compliance', count: categoryCounts.compliance },
+            { id: 'system', label: 'System', count: categoryCounts.system },
           ].map((pill) => (
             <button
               key={pill.id}
@@ -246,6 +248,11 @@ export function SystemLogsView() {
                           }`}
                         >
                           {log.actor_role.toUpperCase()}
+                        </span>
+
+                        {/* Action Type Badge */}
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary uppercase font-bold">
+                          {log.action_type}
                         </span>
 
                         {/* Category Badge */}

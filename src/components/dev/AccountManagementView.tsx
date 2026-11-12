@@ -47,6 +47,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { formatDateWithTime } from '@/lib/dateUtils'
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
+import { accountCreateSchema, accountUpdateSchema } from '@/lib/validations'
+import { toast } from 'sonner'
 import type { SystemRole } from '@/types/database.types'
 
 export interface ManagedAccount {
@@ -179,31 +182,30 @@ export function AccountManagementView() {
     e.preventDefault()
     setErrorMessage(null)
 
-    if (!formName.trim() || !formEmail.trim() || !formPassword.trim()) {
-      setErrorMessage('Full name, email, and password are required.')
+    const parseResult = accountCreateSchema.safeParse({
+      fullName: formName,
+      email: formEmail,
+      password: formPassword,
+      systemRole: formRole,
+      rollNo: formRollNo,
+      section: formSection,
+      clubId: formClubId,
+      avatarUrl: formAvatarUrl,
+    })
+
+    if (!parseResult.success) {
+      const msg = parseResult.error.issues[0].message
+      setErrorMessage(msg)
+      toast.error(msg)
       return
     }
 
-    if (formPassword.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.')
-      return
-    }
-
-    const isStudentOrLeader =
-      formRole === 'student' || formRole === 'president' || formRole === 'vice_president'
-
-    if (isStudentOrLeader && !formRollNo.trim()) {
-      setErrorMessage('Roll number is mandatory for students and club leaders.')
-      return
-    }
-
-    if (isStudentOrLeader && formSection === 'none') {
+    if (
+      (formRole === 'student' || formRole === 'president' || formRole === 'vice_president') &&
+      formSection === 'none'
+    ) {
       setErrorMessage('Section is mandatory for students and club leaders.')
-      return
-    }
-
-    if (formRole === 'president' && !formClubId) {
-      setErrorMessage('Club assignment is mandatory for a President.')
+      toast.error('Section is mandatory for students and club leaders.')
       return
     }
 
@@ -222,13 +224,18 @@ export function AccountManagementView() {
 
       if (error) {
         setErrorMessage(error.message)
+        toast.error(error.message)
       } else {
-        setSuccessMessage(`Account for ${formName} successfully created!`)
+        const successMsg = `Account for ${formName} successfully created!`
+        setSuccessMessage(successMsg)
+        toast.success(successMsg)
         setIsCreateOpen(false)
         await fetchAccounts()
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to create account.')
+      const msg = err.message || 'Failed to create account.'
+      setErrorMessage(msg)
+      toast.error(msg)
     } finally {
       setActionLoading(false)
     }
@@ -255,21 +262,21 @@ export function AccountManagementView() {
     if (!selectedAccount) return
     setErrorMessage(null)
 
-    if (!editName.trim()) {
-      setErrorMessage('Full name is required.')
-      return
-    }
+    const parseResult = accountUpdateSchema.safeParse({
+      fullName: editName,
+      systemRole: editRole,
+      rollNo: editRollNo,
+      section: editSection,
+      newEmail: editNewEmail || '',
+      newPassword: editNewPassword || '',
+      clubId: editClubId,
+      avatarUrl: editAvatarUrl,
+    })
 
-    const isStudentOrLeader =
-      editRole === 'student' || editRole === 'president' || editRole === 'vice_president'
-
-    if (isStudentOrLeader && !editRollNo.trim()) {
-      setErrorMessage('Roll number is mandatory for students and club leaders.')
-      return
-    }
-
-    if (editRole === 'president' && !editClubId) {
-      setErrorMessage('Club assignment is mandatory for a President.')
+    if (!parseResult.success) {
+      const msg = parseResult.error.issues[0].message
+      setErrorMessage(msg)
+      toast.error(msg)
       return
     }
 
@@ -289,13 +296,18 @@ export function AccountManagementView() {
 
       if (error) {
         setErrorMessage(error.message)
+        toast.error(error.message)
       } else {
-        setSuccessMessage(`Account updated successfully!`)
+        const successMsg = `Account updated successfully!`
+        setSuccessMessage(successMsg)
+        toast.success(successMsg)
         setIsEditOpen(false)
         await fetchAccounts()
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to update account.')
+      const msg = err.message || 'Failed to update account.'
+      setErrorMessage(msg)
+      toast.error(msg)
     } finally {
       setActionLoading(false)
     }
@@ -1056,44 +1068,24 @@ export function AccountManagementView() {
       </Dialog>
 
       {/* DELETE CONFIRMATION DIALOG */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" />
-              Delete Account
-            </DialogTitle>
-            <DialogDescription className="text-sm text-on-surface-variant pt-2">
-              Are you sure you want to permanently delete the account for{' '}
-              <strong className="text-on-surface">{selectedAccount?.full_name}</strong> (
-              <span className="font-mono">{selectedAccount?.email}</span>)?
-              <br />
-              <br />
-              This action cascades to delete their profile, leadership assignments, and credentials immediately.
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteOpen(false)}
-              className="rounded-xl"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={handleDeleteConfirm}
-              disabled={actionLoading}
-              className="bg-rose-600 hover:bg-rose-700 text-white rounded-xl"
-            >
-              {actionLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Delete Permanently
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleDeleteConfirm}
+        title="Delete Account"
+        confirmLabel="Delete Permanently"
+        isLoading={actionLoading}
+        description={
+          <>
+            Are you sure you want to permanently delete the account for{' '}
+            <strong className="text-on-surface">{selectedAccount?.full_name}</strong> (
+            <span className="font-mono">{selectedAccount?.email}</span>)?
+            <br />
+            <br />
+            This action cascades to delete their profile, leadership assignments, and credentials immediately.
+          </>
+        }
+      />
     </div>
   )
 }

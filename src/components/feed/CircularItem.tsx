@@ -49,12 +49,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { toast } from 'sonner';
 
 interface CircularItemProps {
   notice: Notice;
   defaultExpanded?: boolean;
+  onNoticeUpdated?: (updated: Notice) => void;
+  onNoticeDeleted?: (id: string) => void;
 }
 
 const isValidUuid = (id?: string) =>
@@ -63,6 +67,8 @@ const isValidUuid = (id?: string) =>
 export function CircularItem({
   notice,
   defaultExpanded = false,
+  onNoticeUpdated,
+  onNoticeDeleted,
 }: CircularItemProps) {
   const [supabase] = useState(() => createClient());
   const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, canAccessReports } = useAuth();
@@ -211,11 +217,16 @@ export function CircularItem({
           },
         });
 
-        notice.title = editTitle.trim();
-        notice.summary = editContent.trim();
-        notice.circularNo = editCircularNo.trim() || undefined;
-        notice.targetSection = editTargetSection;
+        const updatedNotice: Notice = {
+          ...notice,
+          title: editTitle.trim(),
+          summary: editContent.trim(),
+          circularNo: editCircularNo.trim() || undefined,
+          targetSection: editTargetSection,
+        };
 
+        onNoticeUpdated?.(updatedNotice);
+        toast.success('Notice updated successfully');
         setIsEditOpen(false);
       }
     } catch (err: any) {
@@ -232,7 +243,9 @@ export function CircularItem({
 
     if (!isValidUuid(notice.id)) {
       setCurrentStatus('pending_faculty_review');
-      notice.status = 'pending_faculty_review';
+      const updatedNotice: Notice = { ...notice, status: 'pending_faculty_review' };
+      onNoticeUpdated?.(updatedNotice);
+      toast.success('Forwarded to Faculty Review successfully!');
       setReviewMessage('Forwarded to Faculty Review successfully!');
       setTimeout(() => setReviewMessage(null), 4000);
       setActionLoading(false);
@@ -260,7 +273,9 @@ export function CircularItem({
         });
 
         setCurrentStatus('pending_faculty_review');
-        notice.status = 'pending_faculty_review';
+        const updatedNotice: Notice = { ...notice, status: 'pending_faculty_review' };
+        onNoticeUpdated?.(updatedNotice);
+        toast.success('Forwarded to Faculty Review successfully!');
         setReviewMessage('Forwarded to Faculty Review successfully!');
         setTimeout(() => setReviewMessage(null), 4000);
       }
@@ -278,7 +293,9 @@ export function CircularItem({
 
     if (!isValidUuid(notice.id)) {
       setCurrentStatus('published');
-      notice.status = 'published';
+      const updatedNotice: Notice = { ...notice, status: 'published' };
+      onNoticeUpdated?.(updatedNotice);
+      toast.success('Circular approved and published live!');
       setReviewMessage('Circular approved and published live to student feeds!');
       setTimeout(() => setReviewMessage(null), 4000);
       setActionLoading(false);
@@ -306,7 +323,9 @@ export function CircularItem({
         });
 
         setCurrentStatus('published');
-        notice.status = 'published';
+        const updatedNotice: Notice = { ...notice, status: 'published' };
+        onNoticeUpdated?.(updatedNotice);
+        toast.success('Circular approved and published live!');
         setReviewMessage('Circular approved and published live to student feeds!');
         setTimeout(() => setReviewMessage(null), 4000);
       }
@@ -330,6 +349,8 @@ export function CircularItem({
     if (!isValidUuid(notice.id)) {
       setIsDeleteOpen(false);
       setIsDeleted(true);
+      onNoticeDeleted?.(notice.id);
+      toast.success('Notice deleted');
       setActionLoading(false);
       return;
     }
@@ -342,6 +363,7 @@ export function CircularItem({
 
       if (error) {
         setModalError(error.message);
+        toast.error(error.message || 'Failed to delete notice.');
       } else {
         await logClientAction(supabase, {
           actionType: 'post.delete',
@@ -352,9 +374,12 @@ export function CircularItem({
 
         setIsDeleteOpen(false);
         setIsDeleted(true);
+        onNoticeDeleted?.(notice.id);
+        toast.success('Notice deleted successfully');
       }
     } catch (err: any) {
       setModalError(err.message || 'Failed to delete notice.');
+      toast.error(err.message || 'Failed to delete notice.');
     } finally {
       setActionLoading(false);
     }
@@ -819,51 +844,22 @@ export function CircularItem({
         </DialogContent>
       </Dialog>
 
-      {/* DEVELOPER DELETE NOTICE DIALOG */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" />
-              Delete Circular
-            </DialogTitle>
-            <DialogDescription className="text-sm text-on-surface-variant pt-2">
-              Are you sure you want to permanently delete{' '}
-              <strong className="text-on-surface">"{notice.title}"</strong>?
-              <br />
-              <br />
-              This circular will be removed from all student feeds immediately.
-            </DialogDescription>
-          </DialogHeader>
-
-          {modalError && (
-            <div className="p-3 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-xl text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{modalError}</span>
-            </div>
-          )}
-
-          <DialogFooter className="pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDeleteOpen(false)}
-              className="rounded-xl"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={handleConfirmDelete}
-              disabled={actionLoading}
-              className="bg-rose-600 hover:bg-rose-700 text-white rounded-xl"
-            >
-              {actionLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Delete Permanently
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Confirm Delete Notice Dialog */}
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Circular"
+        isLoading={actionLoading}
+        description={
+          <>
+            Are you sure you want to permanently delete{' '}
+            <strong className="text-on-surface font-semibold">&quot;{notice.title}&quot;</strong>?
+            <br />
+            This circular will be removed from all student feeds immediately.
+          </>
+        }
+      />
 
       {/* Report Modal */}
       <ReportIssueDialog

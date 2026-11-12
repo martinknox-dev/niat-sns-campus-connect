@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { Search, SlidersHorizontal, PlusCircle } from 'lucide-react';
 import { Section } from '@/types';
+import { Button } from '@/components/ui/button';
 
 export type FeedCategoryTab =
   | 'all'
@@ -18,6 +19,8 @@ interface FeedControlBarProps {
   onSearchChange: (query: string) => void;
   studentSection?: Section;
   noticeCount: number;
+  onOpenCreateNotice?: () => void;
+  canPostNotice?: boolean;
 }
 
 const TABS: { id: FeedCategoryTab; label: string }[] = [
@@ -35,6 +38,8 @@ export function FeedControlBar({
   onSearchChange,
   studentSection = 'A',
   noticeCount,
+  onOpenCreateNotice,
+  canPostNotice = false,
 }: FeedControlBarProps) {
   return (
     <div className="w-full space-y-space-sm">
@@ -60,16 +65,29 @@ export function FeedControlBar({
           })}
         </div>
 
-        {/* Search Input - Curvy Rounded-Full */}
-        <div className="relative w-full lg:w-80">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant w-4 h-4 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search notices, tags, club advisors..."
-            className="w-full bg-surface-container-lowest text-on-surface font-sans text-body-sm pl-10 pr-4 py-2 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/30 focus:bg-surface-container-low shadow-sm transition-all border border-outline-variant/40"
-          />
+        {/* Search Input & Post Circular CTA */}
+        <div className="flex items-center gap-2.5 w-full lg:w-auto">
+          <div className="relative w-full lg:w-72">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant w-4 h-4 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search notices, tags, club advisors..."
+              className="w-full bg-surface-container-lowest text-on-surface font-sans text-body-sm pl-10 pr-4 py-2 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/30 focus:bg-surface-container-low shadow-sm transition-all border border-outline-variant/40"
+            />
+          </div>
+
+          {canPostNotice && (
+            <Button
+              type="button"
+              onClick={onOpenCreateNotice}
+              className="rounded-full bg-primary hover:bg-primary/90 text-on-primary font-medium px-4 py-2 shrink-0 flex items-center gap-1.5 shadow-xs transition-transform active:scale-95"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span className="hidden sm:inline">Post Circular</span>
+            </Button>
+          )}
         </div>
       </div>
 

@@ -18,6 +18,7 @@ import {
   formatDateWithTime,
   computeUrgencyText,
   formatDeadlineText,
+  formatEventDateTime,
 } from '@/lib/dateUtils'
 
 interface SessionSpecs {
@@ -44,35 +45,6 @@ let memoryCache: {
   events: EventPass[]
   reports: CampusReport[]
 } | null = null
-
-function formatEventDateTime(startIso: string, endIso?: string | null): string {
-  try {
-    const s = new Date(startIso);
-    if (isNaN(s.getTime())) return startIso;
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const month = monthNames[s.getMonth()];
-    const day = s.getDate();
-    let hours = s.getHours();
-    const minutes = String(s.getMinutes()).padStart(2, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12 || 12;
-    const startStr = `${month} ${day}, ${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
-
-    if (endIso) {
-      const e = new Date(endIso);
-      if (!isNaN(e.getTime())) {
-        let ehours = e.getHours();
-        const eminutes = String(e.getMinutes()).padStart(2, '0');
-        const eampm = ehours >= 12 ? 'PM' : 'AM';
-        ehours = ehours % 12 || 12;
-        return `${startStr} – ${String(ehours).padStart(2, '0')}:${eminutes} ${eampm}`;
-      }
-    }
-    return startStr;
-  } catch {
-    return startIso;
-  }
-}
 
 const isValidUuid = (id?: string) =>
   Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
@@ -518,7 +490,10 @@ export function useCampusData(student: StudentProfile) {
         return null
       }
 
-      const isWaitlist = data.slots_capacity !== null && data.registered_count >= data.slots_capacity
+      const registeredCount = data.registered_count ?? 0
+      const hasEndTime = data.has_end_time ?? false
+      const slotsCapacity = data.slots_capacity ?? null
+      const isWaitlist = slotsCapacity !== null && registeredCount >= slotsCapacity
       const created: EventPass = {
         id: data.id,
         title: data.title,
@@ -527,10 +502,10 @@ export function useCampusData(student: StudentProfile) {
         time: data.time_display || formatEventDateTime(data.start_time, data.end_time),
         startTime: data.start_time,
         endTime: data.end_time,
-        hasEndTime: data.has_end_time,
-        slotsCapacity: data.slots_capacity,
-        registeredCount: data.registered_count,
-        slotsInfo: data.slots_capacity === null ? 'Open Entry' : (isWaitlist ? 'Waitlist' : `${data.registered_count}/${data.slots_capacity} slots`),
+        hasEndTime,
+        slotsCapacity,
+        registeredCount,
+        slotsInfo: slotsCapacity === null ? 'Open Entry' : (isWaitlist ? 'Waitlist' : `${registeredCount}/${slotsCapacity} slots`),
         entryType: data.entry_type || 'Digital Pass Required',
         category: data.category || 'General',
         description: data.description || '',
@@ -784,6 +759,18 @@ export function useCampusData(student: StudentProfile) {
     }
   }
 
+  // Clear all events locally (after bulk delete)
+  const clearAllEvents = () => {
+    setEvents([])
+    if (memoryCache) memoryCache.events = []
+  }
+
+  // Clear all reports locally (after bulk delete)
+  const clearAllReports = () => {
+    setReports([])
+    if (memoryCache) memoryCache.reports = []
+  }
+
   return {
     notices,
     forms,
@@ -797,9 +784,11 @@ export function useCampusData(student: StudentProfile) {
     addEvent,
     editEvent,
     deleteEvent,
+    clearAllEvents,
     submitReport,
     updateReportStatus,
     deleteReport,
+    clearAllReports,
     refresh: fetchAllData,
   }
 }

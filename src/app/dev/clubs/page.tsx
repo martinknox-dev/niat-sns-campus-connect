@@ -1,5 +1,19 @@
-import { CampusAppShell } from '@/components/dashboard/CampusAppShell';
+'use client'
+
+import dynamic from 'next/dynamic'
+import { ClubManagementGridSkeleton } from '@/components/skeletons/CampusSkeletons'
+
+const ClubManagementView = dynamic(
+  () => import('@/components/dev/ClubManagementView').then((m) => m.ClubManagementView),
+  {
+    loading: () => <ClubManagementGridSkeleton count={6} />,
+  }
+)
 
 export default function DevClubsPage() {
-  return <CampusAppShell initialView="dev-clubs" requireDeveloper />;
+  return (
+    <div className="max-w-7xl mx-auto px-6 py-8">
+      <ClubManagementView />
+    </div>
+  )
 }

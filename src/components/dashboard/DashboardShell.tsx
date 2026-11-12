@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   StudentProfile,
   Notice,
@@ -14,19 +15,130 @@ import { TopNavbar } from '../layout/TopNavbar';
 import { InAppNotification } from '../notifications/NotificationPanel';
 import { SidebarNav } from '../layout/SidebarNav';
 import { FeedContainer } from '../feed/FeedContainer';
-import { FormsComplianceView } from '../forms/FormsComplianceView';
-import { EventsPageView } from '../views/EventsPageView';
-import { OpportunitiesView } from '../views/OpportunitiesView';
-import { ClubsDirectoryView } from '../views/ClubsDirectoryView';
-import { ShowcaseVaultView } from '../views/ShowcaseVaultView';
-import { TeamFinderView } from '../views/TeamFinderView';
-import { AccountManagementView } from '../dev/AccountManagementView';
-import { ClubManagementView } from '../dev/ClubManagementView';
-import { SystemLogsView } from '../dev/SystemLogsView';
-import { ReportsManagementView } from '../views/ReportsManagementView';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
 import { useCampusData } from '@/hooks/useCampusData';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { Loader2 } from 'lucide-react';
+import { CampusDataContext, type CampusContextType } from './CampusDataContext';
+import {
+  FormsGridSkeleton,
+  EventsGridSkeleton,
+  ReportsManagementSkeleton,
+  ClubsGridSkeleton,
+  AccountTableSkeleton,
+  ClubManagementGridSkeleton,
+} from '@/components/skeletons/CampusSkeletons';
+
+// Code-split heavy views dynamically to slash initial page bundle size
+const FormsComplianceView = dynamic(
+  () => import('../forms/FormsComplianceView').then((m) => m.FormsComplianceView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <FormsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
+const EventsPageView = dynamic(
+  () => import('../views/EventsPageView').then((m) => m.EventsPageView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
+const OpportunitiesView = dynamic(
+  () => import('../views/OpportunitiesView').then((m) => m.OpportunitiesView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
+const ClubsDirectoryView = dynamic(
+  () => import('../views/ClubsDirectoryView').then((m) => m.ClubsDirectoryView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <ClubsGridSkeleton count={6} />
+      </div>
+    ),
+  }
+);
+
+const ShowcaseVaultView = dynamic(
+  () => import('../views/ShowcaseVaultView').then((m) => m.ShowcaseVaultView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
+const TeamFinderView = dynamic(
+  () => import('../views/TeamFinderView').then((m) => m.TeamFinderView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
+const ReportsManagementView = dynamic(
+  () => import('../views/ReportsManagementView').then((m) => m.ReportsManagementView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <ReportsManagementSkeleton />
+      </div>
+    ),
+  }
+);
+
+const AccountManagementView = dynamic(
+  () => import('../dev/AccountManagementView').then((m) => m.AccountManagementView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        <AccountTableSkeleton rows={6} />
+      </div>
+    ),
+  }
+);
+
+const ClubManagementView = dynamic(
+  () => import('../dev/ClubManagementView').then((m) => m.ClubManagementView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        <ClubManagementGridSkeleton count={6} />
+      </div>
+    ),
+  }
+);
+
+const SystemLogsView = dynamic(
+  () => import('../dev/SystemLogsView').then((m) => m.SystemLogsView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-6 py-8 flex items-center justify-center min-h-[300px]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    ),
+  }
+);
 
 export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   feed: '/',
@@ -42,7 +154,22 @@ export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   'dev-logs': '/dev/logs',
 };
 
+export const ROUTE_TO_VIEW: Record<string, DashboardView> = {
+  '/': 'feed',
+  '/forms': 'forms',
+  '/events': 'events',
+  '/opportunities': 'opportunities',
+  '/clubs': 'clubs',
+  '/vault': 'vault',
+  '/teams': 'teams',
+  '/reports': 'reports',
+  '/dev/accounts': 'dev-accounts',
+  '/dev/clubs': 'dev-clubs',
+  '/dev/logs': 'dev-logs',
+};
+
 interface DashboardShellProps {
+  children?: React.ReactNode;
   student: StudentProfile;
   initialView?: DashboardView;
   initialNotices?: Notice[];
@@ -51,14 +178,8 @@ interface DashboardShellProps {
   initialEventPasses?: EventPass[];
 }
 
-interface ToastNotification {
-  id: string;
-  message: string;
-  type: 'info' | 'error' | 'success';
-  isExiting?: boolean;
-}
-
 export function DashboardShell({
+  children,
   student,
   initialView = 'feed',
   initialNotices = [],
@@ -67,8 +188,16 @@ export function DashboardShell({
   initialEventPasses = [],
 }: DashboardShellProps) {
   const router = useRouter();
-  const [currentView, setCurrentView] = useState<DashboardView>(initialView);
-  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  const pathname = usePathname();
+  const routeView = ROUTE_TO_VIEW[pathname] || (pathname.startsWith('/dev') ? (ROUTE_TO_VIEW[pathname] || 'dev-accounts') : undefined);
+  const [currentView, setCurrentView] = useState<DashboardView>(routeView || initialView);
+
+  // Sync internal view when route changes
+  useEffect(() => {
+    if (routeView && routeView !== currentView) {
+      setCurrentView(routeView);
+    }
+  }, [routeView, currentView]);
 
   const [selectedEventPass, setSelectedEventPass] = useState<EventPass | null>(null);
   const [isDigitalPassOpen, setIsDigitalPassOpen] = useState(false);
@@ -98,8 +227,8 @@ export function DashboardShell({
 
   // Sync internal view when initialView changes
   useEffect(() => {
-    if (initialView && initialView !== currentView) {
-      setCurrentView(initialView);
+    if (initialView) {
+      setCurrentView((prev) => (prev !== initialView ? initialView : prev));
     }
   }, [initialView]);
 
@@ -111,21 +240,16 @@ export function DashboardShell({
     const error = params.get('error');
 
     if (msg) {
-      const toastId = `toast-${Date.now()}`;
-      const newToast: ToastNotification = {
-        id: toastId,
-        message: decodeURIComponent(msg),
-        type: error ? 'error' : 'info',
-      };
-      setToasts((prev) => [newToast, ...prev]);
+      const decoded = decodeURIComponent(msg);
+      if (error) {
+        toast.error(decoded);
+      } else {
+        toast.info(decoded);
+      }
 
       // Remove query params from browser URL without refresh
       const cleanUrl = window.location.pathname;
       window.history.replaceState({}, '', cleanUrl);
-
-      setTimeout(() => {
-        dismissToast(toastId);
-      }, 5000);
     }
   }, []);
 
@@ -133,15 +257,6 @@ export function DashboardShell({
     setCurrentView(view);
     const targetRoute = VIEW_TO_ROUTE[view] || '/';
     router.push(targetRoute);
-  };
-
-  const dismissToast = (id: string) => {
-    setToasts((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
-    );
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 300);
   };
 
   const {
@@ -155,8 +270,10 @@ export function DashboardShell({
     addEvent,
     editEvent,
     deleteEvent,
+    clearAllEvents,
     updateReportStatus,
     deleteReport,
+    clearAllReports,
     isLoading,
   } = useCampusData(student);
 
@@ -309,188 +426,179 @@ export function DashboardShell({
     });
   };
 
+  const handleViewPass = (pass: EventPass) => {
+    setSelectedEventPass(pass);
+    setIsDigitalPassOpen(true);
+  };
+
+  const campusContextValue: CampusContextType = useMemo(
+    () => ({
+      student,
+      notices,
+      forms,
+      history,
+      events,
+      reports,
+      activeNotices,
+      activeForms,
+      activeHistory,
+      decoratedEvents,
+      pendingFormsCount,
+      completeForm,
+      undoCompleteForm,
+      addEvent,
+      editEvent,
+      deleteEvent,
+      clearAllEvents,
+      updateReportStatus,
+      deleteReport,
+      clearAllReports,
+      savedEventIds,
+      handleToggleSaveEvent,
+      handleViewPass,
+      isLoading,
+    }),
+    [
+      student,
+      notices,
+      forms,
+      history,
+      events,
+      reports,
+      activeNotices,
+      activeForms,
+      activeHistory,
+      decoratedEvents,
+      pendingFormsCount,
+      completeForm,
+      undoCompleteForm,
+      addEvent,
+      editEvent,
+      deleteEvent,
+      clearAllEvents,
+      updateReportStatus,
+      deleteReport,
+      clearAllReports,
+      savedEventIds,
+      isLoading,
+    ]
+  );
+
   return (
-    <div className="min-h-screen bg-surface">
-      {/* 1. Global Top Navigation Bar */}
-      <TopNavbar
-        student={student}
-        notifications={inAppNotifications}
-        onMarkAsRead={handleMarkNotifRead}
-        onMarkAllAsRead={handleMarkAllNotifsRead}
-        onClearAll={handleClearAllNotifs}
-      />
+    <CampusDataContext.Provider value={campusContextValue}>
+      <div className="min-h-screen bg-surface">
+        {/* 1. Global Top Navigation Bar */}
+        <TopNavbar
+          student={student}
+          notifications={inAppNotifications}
+          onMarkAsRead={handleMarkNotifRead}
+          onMarkAllAsRead={handleMarkAllNotifsRead}
+          onClearAll={handleClearAllNotifs}
+        />
 
-      {/* 2. Side Navigation Rail (w-72 width preventing badge overlap) */}
-      <SidebarNav
-        currentView={currentView}
-        onSelectView={handleSelectView}
-        pendingFormsCount={pendingFormsCount}
-        eventsCount={decoratedEvents.length}
-        reportsCount={reports.length}
-      />
+        {/* 2. Side Navigation Rail (w-72 width preventing badge overlap) */}
+        <SidebarNav
+          currentView={currentView}
+          onSelectView={handleSelectView}
+          pendingFormsCount={pendingFormsCount}
+          eventsCount={decoratedEvents.length}
+          reportsCount={reports.length}
+        />
 
-      {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 and header h-16) */}
-      <div className="pl-72">
-        <main className="w-full pt-16 bg-surface min-h-screen">
-          {currentView === 'feed' && (
-            <FeedContainer
-              student={student}
-              initialNotices={activeNotices}
-              complianceForms={activeForms.filter(
-                (f) =>
-                  f.status === 'pending' &&
-                  (f.targetSection === 'ALL' || f.targetSection === student.section)
-              )}
-              eventPasses={decoratedEvents}
-              isLoading={isLoading}
-            />
-          )}
+        {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 and header h-16) */}
+        <div className="pl-72">
+          <main className="w-full pt-16 bg-surface min-h-screen">
+            {children ? (
+              children
+            ) : (
+              <>
+                {currentView === 'feed' && (
+                  <FeedContainer
+                    student={student}
+                    initialNotices={activeNotices}
+                    complianceForms={activeForms.filter(
+                      (f) =>
+                        f.status === 'pending' &&
+                        (f.targetSection === 'ALL' || f.targetSection === student.section)
+                    )}
+                    eventPasses={decoratedEvents}
+                    isLoading={isLoading}
+                  />
+                )}
 
-          {currentView === 'forms' && (
-            <FormsComplianceView
-              student={student}
-              forms={activeForms}
-              completedHistory={activeHistory}
-              onCompleteForm={completeForm}
-              onUndoComplete={undoCompleteForm}
-              isLoading={isLoading}
-            />
-          )}
+                {currentView === 'forms' && (
+                  <FormsComplianceView
+                    student={student}
+                    forms={activeForms}
+                    completedHistory={activeHistory}
+                    onCompleteForm={completeForm}
+                    onUndoComplete={undoCompleteForm}
+                    isLoading={isLoading}
+                  />
+                )}
 
-          {currentView === 'events' && (
-            <EventsPageView
-              student={student}
-              events={decoratedEvents}
-              onAddEvent={addEvent}
-              onEditEvent={editEvent}
-              onDeleteEvent={deleteEvent}
-              onToggleSaveEvent={handleToggleSaveEvent}
-              onViewPass={(pass) => {
-                setSelectedEventPass(pass);
-                setIsDigitalPassOpen(true);
-              }}
-              isLoading={isLoading}
-            />
-          )}
+                {currentView === 'events' && (
+                  <EventsPageView
+                    student={student}
+                    events={decoratedEvents}
+                    onAddEvent={addEvent}
+                    onEditEvent={editEvent}
+                    onDeleteEvent={deleteEvent}
+                    onClearAllEvents={clearAllEvents}
+                    onToggleSaveEvent={handleToggleSaveEvent}
+                    onViewPass={handleViewPass}
+                    isLoading={isLoading}
+                  />
+                )}
 
-          {currentView === 'opportunities' && <OpportunitiesView />}
+                {currentView === 'opportunities' && <OpportunitiesView />}
 
-          {currentView === 'clubs' && <ClubsDirectoryView />}
+                {currentView === 'clubs' && <ClubsDirectoryView />}
 
-          {currentView === 'vault' && <ShowcaseVaultView />}
+                {currentView === 'vault' && <ShowcaseVaultView />}
 
-          {currentView === 'teams' && <TeamFinderView />}
+                {currentView === 'teams' && <TeamFinderView />}
 
-          {currentView === 'reports' && (
-            <ReportsManagementView
-              student={student}
-              reports={reports}
-              onUpdateStatus={updateReportStatus}
-              onDeleteReport={deleteReport}
-              isLoading={isLoading}
-            />
-          )}
+                {currentView === 'reports' && (
+                  <ReportsManagementView
+                    student={student}
+                    reports={reports}
+                    onUpdateStatus={updateReportStatus}
+                    onDeleteReport={deleteReport}
+                    onClearAllReports={clearAllReports}
+                    isLoading={isLoading}
+                  />
+                )}
 
-          {currentView === 'dev-accounts' && (
-            <div className="max-w-7xl mx-auto px-6 py-8">
-              <AccountManagementView />
-            </div>
-          )}
+                {currentView === 'dev-accounts' && (
+                  <div className="max-w-7xl mx-auto px-6 py-8">
+                    <AccountManagementView />
+                  </div>
+                )}
 
-          {currentView === 'dev-clubs' && (
-            <div className="max-w-7xl mx-auto px-6 py-8">
-              <ClubManagementView />
-            </div>
-          )}
+                {currentView === 'dev-clubs' && (
+                  <div className="max-w-7xl mx-auto px-6 py-8">
+                    <ClubManagementView />
+                  </div>
+                )}
 
-          {currentView === 'dev-logs' && (
-            <div className="max-w-7xl mx-auto px-6 py-8">
-              <SystemLogsView />
-            </div>
-          )}
-        </main>
-      </div>
-
-      {/* 4. Global Toast Notifications Stack */}
-      {toasts.length > 0 && (
-        <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`pointer-events-auto bg-surface-container-lowest dark:bg-slate-900 text-on-surface shadow-2xl rounded-2xl p-4 overflow-hidden relative border transition-all duration-300 ${
-                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
-              } ${
-                toast.type === 'error'
-                  ? 'border-rose-300 dark:border-rose-700/80'
-                  : toast.type === 'success'
-                  ? 'border-emerald-300 dark:border-emerald-700/80'
-                  : 'border-primary/30 dark:border-primary/40'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  {toast.type === 'error' ? (
-                    <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                  ) : toast.type === 'success' ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  ) : (
-                    <Info className="w-4 h-4 text-primary shrink-0" />
-                  )}
-                  <span
-                    className={`font-sans text-xs font-medium leading-snug ${
-                      toast.type === 'error'
-                        ? 'text-rose-950 dark:text-rose-100'
-                        : toast.type === 'success'
-                        ? 'text-emerald-950 dark:text-emerald-100'
-                        : 'text-on-surface dark:text-white'
-                    }`}
-                  >
-                    {toast.message}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => dismissToast(toast.id)}
-                  className="p-1 rounded-full hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
-                  title="Dismiss notification"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Progress bar */}
-              <div
-                className={`absolute bottom-0 left-0 right-0 h-1 overflow-hidden ${
-                  toast.type === 'error'
-                    ? 'bg-rose-100'
-                    : toast.type === 'success'
-                    ? 'bg-emerald-100'
-                    : 'bg-primary/10'
-                }`}
-              >
-                <div
-                  className={`h-full animate-shrink-progress ${
-                    toast.type === 'error'
-                      ? 'bg-rose-500'
-                      : toast.type === 'success'
-                      ? 'bg-emerald-500'
-                      : 'bg-primary'
-                  }`}
-                  style={{
-                    ['--toast-duration' as any]: '5500ms',
-                  }}
-                />
-              </div>
-            </div>
-          ))}
+                {currentView === 'dev-logs' && (
+                  <div className="max-w-7xl mx-auto px-6 py-8">
+                    <SystemLogsView />
+                  </div>
+                )}
+              </>
+            )}
+          </main>
         </div>
-      )}
-      {/* 5. Digital Entry Pass Inspection Modal */}
-      <DigitalPassModal
-        pass={selectedEventPass}
-        isOpen={isDigitalPassOpen}
-        onClose={() => setIsDigitalPassOpen(false)}
-      />
-    </div>
+
+        {/* 5. Digital Entry Pass Inspection Modal */}
+        <DigitalPassModal
+          pass={selectedEventPass}
+          isOpen={isDigitalPassOpen}
+          onClose={() => setIsDigitalPassOpen(false)}
+        />
+      </div>
+    </CampusDataContext.Provider>
   );
 }

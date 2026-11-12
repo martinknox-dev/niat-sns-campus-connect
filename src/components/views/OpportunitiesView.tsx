@@ -37,6 +37,9 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { formatDeadlineDisplay, parseToDateInput } from '@/lib/dateUtils';
+import { toast } from 'sonner';
 
 export interface OpportunityItem {
   id: string;
@@ -70,27 +73,6 @@ const POPULAR_OPPORTUNITY_TAGS = [
   'Python',
 ];
 
-export function formatDeadlineDisplay(deadlineStr?: string) {
-  if (!deadlineStr) return 'Rolling Basis';
-  const d = new Date(deadlineStr);
-  if (isNaN(d.getTime())) return deadlineStr;
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-export function parseToDateInput(val?: string) {
-  if (!val) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
-  const d = new Date(val);
-  if (!isNaN(d.getTime())) {
-    return d.toISOString().split('T')[0];
-  }
-  return '';
-}
-
 export function OpportunitiesView() {
   const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
@@ -104,7 +86,6 @@ export function OpportunitiesView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
-  const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -128,19 +109,6 @@ export function OpportunitiesView() {
 
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
-
-  const showToast = (message: string) => {
-    const id = `toast-${Date.now()}`;
-    setToasts((prev) => [{ id, message }, ...prev]);
-    setTimeout(() => {
-      setToasts((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
-      );
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 300);
-    }, 4500);
-  };
 
   const fetchOpportunities = useCallback(async () => {
     setIsLoading(true);
@@ -191,7 +159,7 @@ export function OpportunitiesView() {
   const handleToggleLike = async (item: OpportunityItem) => {
     const currentUserId = user?.id;
     if (!currentUserId) {
-      showToast('Please log in to like opportunities.');
+      toast.error('Please log in to like opportunities.');
       return;
     }
 
@@ -210,15 +178,14 @@ export function OpportunitiesView() {
     );
 
     try {
-      await supabase
-        .from('campus_opportunities')
-        .update({
-          likes_count: newLikesCount,
-          liked_by: updatedLikedBy,
-        })
-        .eq('id', item.id);
-    } catch (err) {
+      const { data, error } = await supabase.rpc('toggle_opportunity_like', {
+        p_opportunity_id: item.id,
+      });
+      if (error) throw error;
+      toast.success(data ? 'Opportunity liked!' : 'Opportunity unliked');
+    } catch (err: any) {
       console.error('Failed to update like:', err);
+      toast.error(err.message || 'Failed to update like');
       fetchOpportunities();
     }
   };
@@ -291,17 +258,17 @@ export function OpportunitiesView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'opportunity.create',
         category: 'club',
         description: `Created opportunity listing: "${createTitle.trim()}" (${status})`,
       });
 
       setIsCreateOpen(false);
-      showToast(
-        status === 'published'
-          ? `Opportunity "${createTitle}" published directly to campus.`
-          : `Opportunity submitted for review! Authority verification pending.`
-      );
+      if (status === 'published') {
+        toast.success(`Opportunity "${createTitle}" published directly to campus.`);
+      } else {
+        toast.info(`Opportunity submitted for review! Authority verification pending.`);
+      }
       fetchOpportunities();
     } catch (err: any) {
       setModalError(err.message || 'Failed to submit opportunity.');
@@ -365,13 +332,13 @@ export function OpportunitiesView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'opportunity.update',
         category: 'club',
         description: `Updated opportunity: "${createTitle.trim()}"`,
       });
 
       setIsEditOpen(false);
-      showToast(`Opportunity "${createTitle}" updated successfully.`);
+      toast.success(`Opportunity "${createTitle}" updated successfully.`);
       fetchOpportunities();
     } catch (err: any) {
       setModalError(err.message || 'Failed to update opportunity.');
@@ -391,15 +358,15 @@ export function OpportunitiesView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'opportunity.status_change',
         category: 'club',
         description: `Approved and published opportunity: "${item.title}"`,
       });
 
-      showToast(`Approved & published "${item.title}" to campus!`);
+      toast.success(`Approved & published "${item.title}" to campus!`);
       fetchOpportunities();
     } catch (err: any) {
-      showToast(err.message || 'Failed to approve listing.');
+      toast.error(err.message || 'Failed to approve listing.');
     }
   };
 
@@ -415,16 +382,16 @@ export function OpportunitiesView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
+        actionType: 'opportunity.delete',
         category: 'club',
         description: `Deleted opportunity listing: "${deletingItem.title}"`,
       });
 
       setIsDeleteOpen(false);
-      showToast(`Opportunity "${deletingItem.title}" deleted.`);
+      toast.success(`Opportunity "${deletingItem.title}" deleted.`);
       fetchOpportunities();
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete listing.');
+      toast.error(err.message || 'Failed to delete listing.');
     } finally {
       setModalLoading(false);
     }
@@ -442,16 +409,16 @@ export function OpportunitiesView() {
       if (error) throw error;
 
       await logClientAction(supabase, {
-        actionType: 'account.update',
-        category: 'club',
+        actionType: 'opportunity.delete',
+        category: 'system',
         description: 'Purged all campus opportunities (Developer Bulk Action)',
       });
 
       setIsDeleteAllOpen(false);
-      showToast('All campus opportunities have been deleted.');
+      toast.success('All campus opportunities have been deleted.');
       fetchOpportunities();
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete all opportunities.');
+      toast.error(err.message || 'Failed to delete all opportunities.');
     } finally {
       setModalLoading(false);
     }
@@ -521,27 +488,6 @@ export function OpportunitiesView() {
           </button>
         </div>
       </div>
-
-      {/* Floating Toasts */}
-      {toasts.length > 0 && (
-        <div className="fixed bottom-6 right-6 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
-                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {toast.message}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* Filter Bar & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1176,73 +1122,40 @@ export function OpportunitiesView() {
       </Dialog>
 
       {/* DELETE MODAL (Authority Only) */}
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Delete Opportunity</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to permanently delete this opportunity listing?
-            </DialogDescription>
-          </DialogHeader>
-
-          {deletingItem && (
-            <div className="p-3 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
-              <p className="font-semibold text-on-surface">{deletingItem.title}</p>
-              <p className="text-on-surface-variant font-mono">{deletingItem.issuer} • {deletingItem.type}</p>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Opportunity"
+        confirmLabel="Delete Opportunity"
+        isLoading={modalLoading}
+        description={
+          deletingItem ? (
+            <div className="space-y-2">
+              <p>Are you sure you want to permanently delete this opportunity listing?</p>
+              <div className="p-3 bg-surface-container-low rounded-xl border border-surface-container space-y-1 text-xs">
+                <p className="font-semibold text-on-surface">{deletingItem.title}</p>
+                <p className="text-on-surface-variant font-mono">
+                  {deletingItem.issuer} • {deletingItem.type}
+                </p>
+              </div>
             </div>
-          )}
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsDeleteOpen(false)} className="rounded-xl">
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={modalLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
-            >
-              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete Opportunity</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ) : (
+            'Are you sure you want to permanently delete this opportunity listing?'
+          )
+        }
+      />
 
       {/* DELETE ALL OPPORTUNITIES (Developer Only) */}
-      <Dialog open={isDeleteAllOpen} onOpenChange={setIsDeleteAllOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold font-sans text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              <span>Purge All Opportunities</span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Are you sure you want to permanently delete ALL {opportunities.length} opportunities? This developer action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsDeleteAllOpen(false)} className="rounded-xl">
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDeleteAll}
-              disabled={modalLoading}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white"
-            >
-              {modalLoading && <Loader2 className="w-4 h-4 animate-spin mr-1.5" />}
-              <span>Delete All Opportunities</span>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDeleteDialog
+        isOpen={isDeleteAllOpen}
+        onClose={() => setIsDeleteAllOpen(false)}
+        onConfirm={handleConfirmDeleteAll}
+        title="Purge All Opportunities"
+        confirmLabel="Delete All Opportunities"
+        isLoading={modalLoading}
+        description={`Are you sure you want to permanently delete ALL ${opportunities.length} opportunities? This developer action cannot be undone.`}
+      />
 
       {/* REPORT ISSUE DIALOG */}
       {reportingItem && (
@@ -1255,7 +1168,7 @@ export function OpportunitiesView() {
           targetId={reportingItem.id}
           targetTitle={reportingItem.title}
           targetIssuer={reportingItem.issuer}
-          onSubmitSuccess={(msg) => showToast(msg)}
+          onSubmitSuccess={(msg) => toast.success(msg)}
         />
       )}
     </div>
