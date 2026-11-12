@@ -13,3 +13,6 @@
 1. Do NOT manually code complex UI primitives (Dialogs, Dropdowns, Sheets, Tables, Form controls).
 2. Always execute `npx shadcn@latest add <component>` via the terminal harness.
 3. Keep layout components server-side by default; add `"use client"` ONLY to interactive leaf nodes (e.g., RSVP button, modal triggers, search inputs).
+
+## Build & Terminal Directives
+1. Always run Next.js build and compile commands (`pnpm run build`, `pnpm build`, `pnpm exec next build`) with **Bypass Sandbox** enabled (`BypassSandbox: true`). On Windows, the default sandbox token (Low Mandatory Integrity) blocks `.next` directory filesystem writes and font downloads.

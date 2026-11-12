@@ -216,6 +216,161 @@ export type Database = {
           }
         ]
       }
+      team_finder_posts: {
+        Row: {
+          id: string
+          project_name: string
+          event: string
+          description: string
+          looking_for: string[]
+          current_members: number
+          slots_capacity: number | null
+          members: Json
+          author_id: string | null
+          author_name: string
+          author_role: string
+          author_section: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          project_name: string
+          event: string
+          description: string
+          looking_for?: string[]
+          current_members?: number
+          slots_capacity?: number | null
+          members?: Json
+          author_id?: string | null
+          author_name: string
+          author_role?: string
+          author_section?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          project_name?: string
+          event?: string
+          description?: string
+          looking_for?: string[]
+          current_members?: number
+          slots_capacity?: number | null
+          members?: Json
+          author_id?: string | null
+          author_name?: string
+          author_role?: string
+          author_section?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_finder_posts_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      team_join_requests: {
+        Row: {
+          id: string
+          post_id: string
+          applicant_id: string
+          applicant_name: string
+          applicant_roll_no: string | null
+          applicant_section: string | null
+          message: string | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          applicant_id: string
+          applicant_name: string
+          applicant_roll_no?: string | null
+          applicant_section?: string | null
+          message?: string | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          applicant_id?: string
+          applicant_name?: string
+          applicant_roll_no?: string | null
+          applicant_section?: string | null
+          message?: string | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_join_requests_applicant_id_fkey"
+            columns: ["applicant_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_join_requests_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "team_finder_posts"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      team_post_messages: {
+        Row: {
+          id: string
+          post_id: string
+          sender_id: string
+          sender_name: string
+          sender_role: string
+          message: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          sender_id: string
+          sender_name: string
+          sender_role?: string
+          message: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          sender_id?: string
+          sender_name?: string
+          sender_role?: string
+          message?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_post_messages_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "team_finder_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_post_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       campus_events: {
         Row: {
           id: string
