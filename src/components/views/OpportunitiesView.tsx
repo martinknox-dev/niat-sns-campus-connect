@@ -55,10 +55,11 @@ export interface OpportunityItem {
 }
 
 export function OpportunitiesView() {
-  const { user, isDeveloper } = useAuth();
+  const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
   const canManage = isDeveloper || isFaculty;
   const isStudent = !user || user.system_role === 'student';
+  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());
 
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
@@ -623,15 +624,17 @@ export function OpportunitiesView() {
                       <span className="font-mono text-[11px] font-semibold">{item.likes_count || 0}</span>
                     </button>
 
-                    {/* Report Button */}
-                    <button
-                      type="button"
-                      onClick={() => setReportingItem(item)}
-                      className="p-1.5 text-on-surface-variant hover:text-amber-600 rounded-lg transition-colors"
-                      title="Report this opportunity"
-                    >
-                      <Flag className="w-3.5 h-3.5" />
-                    </button>
+                    {/* Report Button (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                    {canReport && (
+                      <button
+                        type="button"
+                        onClick={() => setReportingItem(item)}
+                        className="p-1.5 text-on-surface-variant hover:text-amber-600 rounded-lg transition-colors"
+                        title="Report this opportunity"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">

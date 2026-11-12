@@ -152,8 +152,9 @@ export function getRealMemberCount(post: TeamPost): number {
 // =========================================================================
 
 export function TeamFinderView() {
-  const { user, isDeveloper } = useAuth();
+  const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
+  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());
 
   // Club president & profiles mapping
@@ -169,6 +170,7 @@ export function TeamFinderView() {
 
   // Dedicated Discussion Page View State
   const [activeDiscussionPost, setActiveDiscussionPost] = useState<TeamPost | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [discussionMessageInput, setDiscussionMessageInput] = useState('');
   const [isSendingDiscussionMessage, setIsSendingDiscussionMessage] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -412,36 +414,84 @@ export function TeamFinderView() {
     };
   }, [supabase, fetchPosts, fetchRequestsAndMessages]);
 
-  // URL Hash Deep Linking
+  // URL Hash Deep Linking & Message Targeting
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const handleHash = () => {
       const hash = window.location.hash;
       if (hash && hash.startsWith('#discussion-')) {
-        const postId = hash.replace('#discussion-', '');
+        let raw = hash.replace('#discussion-', '');
+        let postId = raw;
+        let msgId: string | null = null;
+
+        if (raw.includes('&') || raw.includes('?') || raw.includes('#')) {
+          const parts = raw.split(/[&?#]/);
+          postId = parts[0];
+          for (let i = 1; i < parts.length; i++) {
+            const p = parts[i];
+            if (p.startsWith('msg=')) {
+              msgId = decodeURIComponent(p.replace('msg=', ''));
+            } else if (p.startsWith('highlight=')) {
+              msgId = decodeURIComponent(p.replace('highlight=', ''));
+            }
+          }
+        }
+
         const target = posts.find((p) => p.id === postId);
         if (target) {
           setActiveDiscussionPost(target);
+        }
+        if (msgId) {
+          setHighlightedMessageId(msgId);
+        }
+      } else if (hash && hash.startsWith('#msg-')) {
+        const msgId = hash.replace('#msg-', '');
+        setHighlightedMessageId(msgId);
+        for (const pid in postMessages) {
+          if (postMessages[pid].some((m) => m.id === msgId)) {
+            const target = posts.find((p) => p.id === pid);
+            if (target) {
+              setActiveDiscussionPost(target);
+              break;
+            }
+          }
         }
       } else if (hash === '' || !hash.startsWith('#discussion-')) {
         if (activeDiscussionPost) {
           setActiveDiscussionPost(null);
         }
+        setHighlightedMessageId(null);
       }
     };
 
     handleHash();
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
-  }, [posts, activeDiscussionPost]);
+  }, [posts, activeDiscussionPost, postMessages]);
 
-  // Auto scroll chat to bottom when messages update
+  // Auto scroll chat: if a message is highlighted, scroll into view & center; else scroll to bottom
   useEffect(() => {
-    if (activeDiscussionPost && messagesEndRef.current) {
+    if (activeDiscussionPost && highlightedMessageId) {
+      const scrollTimer = setTimeout(() => {
+        const el = document.getElementById(`msg-${highlightedMessageId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 350);
+
+      const clearTimer = setTimeout(() => {
+        setHighlightedMessageId(null);
+      }, 7000);
+
+      return () => {
+        clearTimeout(scrollTimer);
+        clearTimeout(clearTimer);
+      };
+    } else if (activeDiscussionPost && !highlightedMessageId && messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activeDiscussionPost, postMessages]);
+  }, [activeDiscussionPost, postMessages, highlightedMessageId]);
 
   const handleOpenDiscussion = (post: TeamPost) => {
     setActiveDiscussionPost(post);
@@ -1482,8 +1532,8 @@ export function TeamFinderView() {
                     </Button>
                   )}
 
-                  {/* Report Button */}
-                  {!isAuthor && (
+                  {/* Report Button (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                  {!isAuthor && canReport && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -1611,15 +1661,28 @@ export function TeamFinderView() {
                           );
                         }
 
+                        const isHighlighted = highlightedMessageId === msg.id;
+
                         return (
                           <div
                             key={msg.id}
+                            id={`msg-${msg.id}`}
                             className={`group relative p-3 rounded-2xl transition-all ${
-                              isOwn
+                              isHighlighted
+                                ? 'ring-2 ring-amber-500 dark:ring-amber-400 ring-offset-2 ring-offset-surface-container-lowest bg-amber-500/15 border-amber-500/50 shadow-md animate-double-blink'
+                                : isOwn
                                 ? 'bg-primary/5 border border-primary/15 ml-4 sm:ml-8'
                                 : 'bg-surface-container-low border border-surface-container-high/60 mr-4 sm:mr-8'
                             }`}
                           >
+                            {/* Reported Message Highlight Flag */}
+                            {isHighlighted && (
+                              <div className="flex items-center gap-1.5 mb-2 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-800 dark:text-amber-300 font-mono text-[10px] font-bold w-fit border border-amber-500/30">
+                                <Flag className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                                <span>REPORTED DISCUSSION MESSAGE</span>
+                              </div>
+                            )}
+
                             {/* Message Header */}
                             <div className="flex items-center justify-between text-xs gap-2 mb-1.5">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1739,8 +1802,8 @@ export function TeamFinderView() {
                                   </button>
                                 )}
 
-                                {/* Report: Other users' messages */}
-                                {!isOwn && (
+                                {/* Report: Other users' messages (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                                {!isOwn && canReport && (
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -2280,8 +2343,8 @@ export function TeamFinderView() {
                             </button>
                           )}
 
-                          {/* Report button */}
-                          {!isAuthor && (
+                          {/* Report button (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                          {!isAuthor && canReport && (
                             <button
                               type="button"
                               onClick={() =>

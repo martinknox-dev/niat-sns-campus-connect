@@ -54,10 +54,11 @@ export interface ShowcaseProject {
 }
 
 export function ShowcaseVaultView() {
-  const { user, isDeveloper } = useAuth();
+  const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
   const canManage = isDeveloper || isFaculty;
   const isStudent = !user || user.system_role === 'student';
+  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());
 
   const [projects, setProjects] = useState<ShowcaseProject[]>([]);
@@ -615,14 +616,17 @@ export function ShowcaseVaultView() {
                       </a>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => setReportingItem(item)}
-                      className="p-1.5 text-on-surface-variant hover:text-amber-600 rounded-lg transition-colors"
-                      title="Report project"
-                    >
-                      <Flag className="w-3.5 h-3.5" />
-                    </button>
+                    {/* Report Button (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                    {canReport && (
+                      <button
+                        type="button"
+                        onClick={() => setReportingItem(item)}
+                        className="p-1.5 text-on-surface-variant hover:text-amber-600 rounded-lg transition-colors"
+                        title="Report project"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   {canManage && (

@@ -101,9 +101,11 @@ export function FormsComplianceView({
   onUndoComplete,
   isLoading = false,
 }: FormsComplianceViewProps) {
-  const { user } = useAuth();
-  const isStudent = !user || user.system_role === 'student';
+  const { user, canAccessReports } = useAuth();
   const isDeveloper = user?.system_role === 'developer';
+  const isFaculty = user?.system_role === 'faculty';
+  const isStudent = !user || user.system_role === 'student';
+  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());
 
   const [localForms, setLocalForms] = useState<ComplianceForm[]>(forms);
@@ -931,8 +933,8 @@ export function FormsComplianceView({
                             )
                           )}
 
-                          {/* Student: Report Icon Button */}
-                          {isStudent ? (
+                          {/* Student: Report Icon Button (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                          {canReport ? (
                             <button
                               type="button"
                               onClick={() => handleReportForm(form)}

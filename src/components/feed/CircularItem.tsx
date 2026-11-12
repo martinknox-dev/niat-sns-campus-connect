@@ -65,7 +65,8 @@ export function CircularItem({
   defaultExpanded = false,
 }: CircularItemProps) {
   const [supabase] = useState(() => createClient());
-  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub } = useAuth();
+  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, canAccessReports } = useAuth();
+  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isRegistered, setIsRegistered] = useState(false);
@@ -603,13 +604,15 @@ export function CircularItem({
                 <span>{copiedShare ? 'Link Copied!' : 'Copy Link'}</span>
               </DropdownMenuItem>
 
-              <DropdownMenuItem
-                onClick={handleReport}
-                className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer hover:bg-surface-container text-amber-600 dark:text-amber-400"
-              >
-                <Flag className="w-3.5 h-3.5" />
-                <span>{reportSuccess ? 'Reported' : 'Report Circular'}</span>
-              </DropdownMenuItem>
+              {canReport && (
+                <DropdownMenuItem
+                  onClick={handleReport}
+                  className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer hover:bg-surface-container text-amber-600 dark:text-amber-400"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>{reportSuccess ? 'Reported' : 'Report Circular'}</span>
+                </DropdownMenuItem>
+              )}
 
               {/* General Council / President Review Action */}
               {canForwardToFaculty && (

@@ -131,9 +131,11 @@ export function EventsPageView({
   onViewPass,
   isLoading = false,
 }: EventsPageViewProps) {
-  const { user } = useAuth();
+  const { user, canAccessReports } = useAuth();
   const isStudent = !user || user.system_role === 'student';
   const isDeveloper = user?.system_role === 'developer';
+  const isFaculty = user?.system_role === 'faculty';
+  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -800,7 +802,8 @@ export function EventsPageView({
                           </>
                         )}
 
-                        {isStudent && (
+                        {/* Report Event (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                        {canReport && (
                           <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem

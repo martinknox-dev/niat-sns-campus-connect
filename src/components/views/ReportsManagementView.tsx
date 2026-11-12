@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   ShieldAlert,
@@ -25,6 +25,9 @@ import {
   AlertCircle,
   HelpCircle,
   FileSpreadsheet,
+  Briefcase,
+  Archive,
+  Users,
 } from 'lucide-react';
 import {
   Dialog,
@@ -65,7 +68,29 @@ export function ReportsManagementView({
   const [supabase] = useState(() => createClient());
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'investigating' | 'resolved' | 'dismissed'>('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'notice' | 'form' | 'event'>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [messagePostMap, setMessagePostMap] = useState<Record<string, string>>({});
+
+  // Query message to post map for direct message linking
+  useEffect(() => {
+    async function fetchMessagePostMap() {
+      try {
+        const { data } = await supabase.from('team_post_messages').select('id, post_id');
+        if (data) {
+          const map: Record<string, string> = {};
+          data.forEach((m: any) => {
+            if (m.id && m.post_id) {
+              map[m.id] = m.post_id;
+            }
+          });
+          setMessagePostMap(map);
+        }
+      } catch (err) {
+        console.error('Failed to map message posts:', err);
+      }
+    }
+    fetchMessagePostMap();
+  }, [supabase, reports]);
 
   // Resolve dialog state
   const [resolvingReport, setResolvingReport] = useState<CampusReport | null>(null);
@@ -92,6 +117,9 @@ export function ReportsManagementView({
       notice: reports.filter((r) => r.targetType === 'notice').length,
       form: reports.filter((r) => r.targetType === 'form').length,
       event: reports.filter((r) => r.targetType === 'event').length,
+      messages: reports.filter(
+        (r) => r.targetType === 'team_post_message' || r.targetType === 'team_message'
+      ).length,
     };
   }, [reports]);
 
@@ -104,8 +132,17 @@ export function ReportsManagementView({
       }
 
       // 2. Type Filter
-      if (typeFilter !== 'all' && report.targetType !== typeFilter) {
-        return false;
+      if (typeFilter !== 'all') {
+        if (typeFilter === 'messages') {
+          if (
+            report.targetType !== 'team_post_message' &&
+            report.targetType !== 'team_message'
+          ) {
+            return false;
+          }
+        } else if (report.targetType !== typeFilter) {
+          return false;
+        }
       }
 
       // 3. Search query
@@ -243,6 +280,44 @@ export function ReportsManagementView({
           style: 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
           href: `/events#event-${report.targetId}`,
           actionLabel: 'Inspect Event',
+        };
+      case 'team_post_message':
+      case 'team_message': {
+        const postId = messagePostMap[report.targetId];
+        return {
+          icon: <MessageSquare className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />,
+          label: 'Squad Message',
+          style: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+          href: postId
+            ? `/teams#discussion-${postId}&msg=${report.targetId}`
+            : `/teams#msg-${report.targetId}`,
+          actionLabel: 'Inspect Message',
+        };
+      }
+      case 'team_finder_post':
+        return {
+          icon: <Users className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />,
+          label: 'Squad Listing',
+          style: 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+          href: `/teams#discussion-${report.targetId}`,
+          actionLabel: 'Inspect Squad',
+        };
+      case 'opportunity':
+        return {
+          icon: <Briefcase className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />,
+          label: 'Opportunity',
+          style: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+          href: `/opportunities#opportunity-${report.targetId}`,
+          actionLabel: 'Inspect Opportunity',
+        };
+      case 'vault':
+      case 'showcase':
+        return {
+          icon: <Archive className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />,
+          label: report.targetType === 'vault' ? 'Vault Resource' : 'Showcase Project',
+          style: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
+          href: `/vault#item-${report.targetId}`,
+          actionLabel: 'Inspect Resource',
         };
       default:
         return {
@@ -446,6 +521,7 @@ export function ReportsManagementView({
                 { key: 'notice', label: 'Circulars' },
                 { key: 'form', label: 'Forms' },
                 { key: 'event', label: 'Events' },
+                { key: 'messages', label: 'Squad Messages' },
               ] as const
             ).map((t) => (
               <button
