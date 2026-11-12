@@ -118,7 +118,7 @@ export function EventsPageView({
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterTab, setFilterTab] = useState<'all' | 'free' | 'pass' | 'saved'>('all');
-  const [toasts, setToasts] = useState<{ id: string; message: string }[]>([]);
+  const [toasts, setToasts] = useState<{ id: string; message: string; isExiting?: boolean }[]>([]);
 
   // Create event modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -179,11 +179,20 @@ export function EventsPageView({
     return () => window.removeEventListener('hashchange', triggerHighlight);
   }, [events.length, searchTerm]);
 
+  const dismissToast = (id: string) => {
+    setToasts((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
+    );
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 300);
+  };
+
   const showToast = (message: string) => {
     const id = `toast-${Date.now()}`;
     setToasts((prev) => [{ id, message }, ...prev]);
     setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
+      dismissToast(id);
     }, 4500);
   };
 
@@ -495,13 +504,25 @@ export function EventsPageView({
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in"
+              className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
+                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
+              }`}
             >
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span className="font-sans text-xs font-semibold text-slate-900 dark:text-white truncate">
                   {toast.message}
                 </span>
+              </div>
+
+              {/* Progress indicator shrinking and fading to the left */}
+              <div className="absolute bottom-0 left-0 right-0 h-1 bg-emerald-100/70 dark:bg-emerald-950/40 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 animate-shrink-progress"
+                  style={{
+                    ['--toast-duration' as any]: '4500ms',
+                  }}
+                />
               </div>
             </div>
           ))}

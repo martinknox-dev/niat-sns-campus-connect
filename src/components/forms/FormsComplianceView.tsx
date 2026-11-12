@@ -54,6 +54,7 @@ interface ToastItem {
   formTitle: string;
   message: string;
   duration: number; // in ms
+  isExiting?: boolean;
 }
 
 interface FormsComplianceViewProps {
@@ -261,9 +262,14 @@ export function FormsComplianceView({
     window.open(targetUrl, '_blank', 'noopener,noreferrer');
   };
 
-  // Remove a toast by ID
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  // Dismiss a toast by ID with smooth exit animation
+  const dismissToast = (id: string) => {
+    setToasts((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
+    );
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 300);
   };
 
   const showNotificationToast = (message: string) => {
@@ -277,7 +283,7 @@ export function FormsComplianceView({
     };
     setToasts((prev) => [newToast, ...prev]);
     setTimeout(() => {
-      removeToast(toastId);
+      dismissToast(toastId);
     }, 5000);
   };
 
@@ -532,7 +538,7 @@ export function FormsComplianceView({
       setToasts((prev) => [newToast, ...prev]);
 
       setTimeout(() => {
-        removeToast(toastId);
+        dismissToast(toastId);
       }, duration);
     }
   };
@@ -545,7 +551,7 @@ export function FormsComplianceView({
       return next;
     });
     onUndoComplete(formId);
-    removeToast(toastId);
+    dismissToast(toastId);
   };
 
   // Pinned forms state backed by localStorage
@@ -619,7 +625,9 @@ export function FormsComplianceView({
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in"
+            className={`pointer-events-auto bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-emerald-300 dark:border-emerald-600/70 shadow-2xl rounded-2xl p-3.5 px-4 overflow-hidden relative transition-all duration-300 ${
+              toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
+            }`}
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0 flex-1">

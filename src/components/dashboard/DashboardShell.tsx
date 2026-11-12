@@ -54,6 +54,7 @@ interface ToastNotification {
   id: string;
   message: string;
   type: 'info' | 'error' | 'success';
+  isExiting?: boolean;
 }
 
 export function DashboardShell({
@@ -122,8 +123,8 @@ export function DashboardShell({
       window.history.replaceState({}, '', cleanUrl);
 
       setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== toastId));
-      }, 5500);
+        dismissToast(toastId);
+      }, 5000);
     }
   }, []);
 
@@ -133,8 +134,13 @@ export function DashboardShell({
     router.push(targetRoute);
   };
 
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  const dismissToast = (id: string) => {
+    setToasts((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, isExiting: true } : t))
+    );
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 300);
   };
 
   const {
@@ -273,7 +279,9 @@ export function DashboardShell({
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className={`pointer-events-auto bg-surface-container-lowest dark:bg-slate-900 text-on-surface shadow-2xl rounded-2xl p-4 overflow-hidden relative border transition-all duration-200 animate-in slide-in-from-bottom-3 fade-in ${
+              className={`pointer-events-auto bg-surface-container-lowest dark:bg-slate-900 text-on-surface shadow-2xl rounded-2xl p-4 overflow-hidden relative border transition-all duration-300 ${
+                toast.isExiting ? 'toast-animate-out' : 'toast-animate-in'
+              } ${
                 toast.type === 'error'
                   ? 'border-rose-300 dark:border-rose-700/80'
                   : toast.type === 'success'
@@ -304,7 +312,7 @@ export function DashboardShell({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeToast(toast.id)}
+                  onClick={() => dismissToast(toast.id)}
                   className="p-1 rounded-full hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
                   title="Dismiss notification"
                 >

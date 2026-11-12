@@ -134,16 +134,23 @@ html.transition-theme *::after {
 /* Progress indicator shrinking and fading to the left for toasts */
 @keyframes shrinkProgress {
   0% {
-    width: 100%;
+    transform: scaleX(1);
     opacity: 1;
   }
-  80% {
-    opacity: 0.9;
+  85% {
+    opacity: 0.95;
   }
   100% {
-    width: 0%;
-    opacity: 0.2;
+    transform: scaleX(0);
+    opacity: 0.3;
   }
+}
+
+.animate-shrink-progress {
+  width: 100%;
+  transform-origin: left;
+  animation: shrinkProgress var(--toast-duration, 5000ms) linear forwards;
+  will-change: transform;
 }
 
 /* Double blink animation for highlighting referenced cards */
@@ -165,4 +172,38 @@ html.transition-theme *::after {
 
 .animate-double-blink {
   animation: doubleBlink 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+/* Toast entry and exit animations */
+@keyframes toastSlideIn {
+  0% {
+    transform: translateY(1.25rem) scale(0.95);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes toastSlideOut {
+  0% {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(2.5rem) scale(0.94);
+    opacity: 0;
+  }
+}
+
+.toast-animate-in {
+  animation: toastSlideIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.toast-animate-out {
+  animation: toastSlideOut 0.3s cubic-bezier(0.7, 0, 0.84, 0) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
 }

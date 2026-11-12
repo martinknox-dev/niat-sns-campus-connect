@@ -144,6 +144,16 @@ const config: Config = {
         "3xl": "1.5rem",
         full: "9999px",
       },
+      keyframes: {
+        shrinkProgress: {
+          "0%": { transform: "scaleX(1)", opacity: "1" },
+          "85%": { opacity: "0.95" },
+          "100%": { transform: "scaleX(0)", opacity: "0.3" },
+        },
+      },
+      animation: {
+        "shrink-progress": "shrinkProgress var(--toast-duration, 5000ms) linear forwards",
+      },
     },
   },
   plugins: [require("tailwindcss-animate")],
