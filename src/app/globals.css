@@ -174,36 +174,85 @@ html.transition-theme *::after {
   animation: doubleBlink 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 
-/* Toast entry and exit animations */
-@keyframes toastSlideIn {
-  0% {
-    transform: translateY(1.25rem) scale(0.95);
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
+/* Sonner Toast Progress Bar, Stacking & Themed Styles */
+[data-sonner-toast] {
+  overflow: hidden !important;
+  cursor: grab;
+  user-select: none;
 }
 
-@keyframes toastSlideOut {
-  0% {
-    transform: translateX(0) scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(2.5rem) scale(0.94);
-    opacity: 0;
-  }
+[data-sonner-toast]:active {
+  cursor: grabbing;
 }
 
-.toast-animate-in {
-  animation: toastSlideIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
+/* Hide close button if rendered */
+[data-sonner-toast] [data-close-button] {
+  display: none !important;
 }
 
-.toast-animate-out {
-  animation: toastSlideOut 0.3s cubic-bezier(0.7, 0, 0.84, 0) forwards;
-  will-change: transform, opacity;
+/* Time progress line */
+[data-sonner-toast]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  width: 100%;
+  transform-origin: left;
+  animation: sonner-progress var(--toast-duration, 4000ms) linear forwards;
   pointer-events: none;
+}
+
+/* Pause progress bar when user hovers over toaster */
+[data-sonner-toaster]:hover [data-sonner-toast]::after {
+  animation-play-state: paused;
+}
+
+@keyframes sonner-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Semantic Progress Bar Colors */
+[data-sonner-toast][data-type='success']::after {
+  background: linear-gradient(90deg, #10b981, #059669);
+}
+
+[data-sonner-toast][data-type='error']::after {
+  background: linear-gradient(90deg, #f43f5e, #e11d48);
+}
+
+[data-sonner-toast][data-type='warning']::after {
+  background: linear-gradient(90deg, #f59e0b, #d97706);
+}
+
+[data-sonner-toast][data-type='info']::after {
+  background: linear-gradient(90deg, #3b82f6, #2563eb);
+}
+
+[data-sonner-toast][data-type='default']::after,
+[data-sonner-toast][data-type='normal']::after {
+  background: linear-gradient(90deg, #3b82f6, #6366f1);
+}
+
+[data-sonner-toast][data-type='loading']::after {
+  display: none !important;
+}
+
+/* Keep unfinished/background stacked toasts visible with subtle depth dimming */
+[data-sonner-toast][data-expanded='false'][data-front='false'] > * {
+  opacity: 0.7 !important;
+  transition: opacity 0.3s ease;
+}
+
+[data-sonner-toast][data-front='true'] > * {
+  opacity: 1 !important;
+}
+
+[data-sonner-toast][data-expanded='true'] > * {
+  opacity: 1 !important;
 }

@@ -34,7 +34,7 @@ export default function RootLayout({
           <CampusAppShell>
             {children}
           </CampusAppShell>
-          <Toaster position="bottom-right" closeButton />
+          <Toaster position="bottom-right" closeButton={false} />
         </AuthProvider>
       </body>
     </html>
