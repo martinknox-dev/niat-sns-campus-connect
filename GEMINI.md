@@ -1,18 +1,43 @@
-# Project Directives & Guardrails
+# GEMINI.md — Gemini Agent Directives & Operational Playbook
+> Ground Truth: This project strictly adheres to **[@AGENTS.md](./AGENTS.md)**. All architectural, DRY, security, and database guardrails in `AGENTS.md` apply authoritatively.
 
-## Supabase & RLS Guardrails
-1. NEVER use `auth.users` directly in foreign keys or frontend queries; always reference `public.profiles(id)`.
-2. When creating RLS policies that check club roles, NEVER query the same table inside its own policy without a security definer function or helper view to avoid infinite recursion.
-3. Every table MUST have RLS enabled (`ALTER TABLE <name> ENABLE ROW LEVEL SECURITY;`).
-4. Always test both positive and negative cases:
-   - A club admin CAN edit their own club's posts.
-   - A club admin CANNOT edit another club's posts.
-5. Use `@supabase/ssr` with cookie methods in Next.js Server Components and Route Handlers; do NOT use deprecated `@supabase/auth-helpers-nextjs`.
+---
 
-## UI Component Directives
-1. Do NOT manually code complex UI primitives (Dialogs, Dropdowns, Sheets, Tables, Form controls).
-2. Always execute `npx shadcn@latest add <component>` via the terminal harness.
-3. Keep layout components server-side by default; add `"use client"` ONLY to interactive leaf nodes (e.g., RSVP button, modal triggers, search inputs).
+## 1. Pre-Edit Inspection Discipline
+Before generating new components, helpers, or schemas, always inspect existing abstractions:
+- Utilities: `@/lib/dateUtils`, `@/lib/utils` (`cn`, `getInitials`, `slugify`), `@/lib/validations`, `@/lib/auditLogger`.
+- Shared Modals: `@/components/modals/ConfirmDeleteDialog`, `@/components/modals/ReportIssueDialog`.
+- UI Primitives: Check `src/components/ui/` before installing via `npx shadcn@latest add <component>`.
+- Notifications: Use `toast` from `sonner`.
 
-## Build & Terminal Directives
-1. Always run Next.js build and compile commands (`pnpm run build`, `pnpm build`, `pnpm exec next build`) with **Bypass Sandbox** enabled (`BypassSandbox: true`). On Windows, the default sandbox token (Low Mandatory Integrity) blocks `.next` directory filesystem writes and font downloads.
+---
+
+## 2. Terminal & Sandbox Directives (Windows)
+Always run Next.js compilation and package commands with **`BypassSandbox: true`**:
+- `pnpm run lint`
+- `npx tsc --noEmit`
+- `pnpm run build`
+- `pnpm install` / `pnpm add` / `pnpm remove`
+
+---
+
+## 3. Supabase MCP & Migration Parity Protocol
+When database schema, policies, or functions are modified:
+1. Inspect live database using Supabase MCP.
+2. Create a timestamped SQL migration in `supabase/migrations/<YYYYMMDDHHMMSS>_<name>.sql`.
+3. Apply migration via Supabase MCP (`execute_sql`).
+4. Keep TypeScript types synchronized in `src/types/database.types.ts`.
+
+---
+
+## 4. Verification Pipeline Before Completion
+Run and verify all 3 commands pass with 0 errors before presenting work:
+1. `pnpm run lint` (BypassSandbox: true)
+2. `npx tsc --noEmit` (BypassSandbox: true)
+3. `pnpm run build` (BypassSandbox: true)
+
+---
+
+## 5. Git Hygiene & Reporting
+1. **No Unnecessary Commits:** Do NOT create a commit unless We have made a diiferent change from last commit. For any changes related to the last commit, just ammend it.
+2. **Concise Reporting:** Clearly state what was modified (files changed and summary of actions). Do not output repetitive markdown checklist tables.
