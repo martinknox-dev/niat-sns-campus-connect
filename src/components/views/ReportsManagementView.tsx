@@ -175,6 +175,9 @@ export function ReportsManagementView({
     setActionLoadingId(report.id);
     try {
       await onUpdateStatus(report.id, newStatus);
+      toast.success(`Report status updated to ${newStatus}.`);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update report status.');
     } finally {
       setActionLoadingId(null);
     }
@@ -194,8 +197,11 @@ export function ReportsManagementView({
     setIsResolveSubmitting(true);
     try {
       await onUpdateStatus(resolvingReport.id, 'resolved', resolutionNotes.trim() || undefined);
+      toast.success('Report resolved with official notes.');
       setResolvingReport(null);
       setResolutionNotes('');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to resolve report.');
     } finally {
       setIsResolveSubmitting(false);
     }
@@ -207,7 +213,10 @@ export function ReportsManagementView({
     setIsDeleteSubmitting(true);
     try {
       await onDeleteReport(deletingReport.id);
+      toast.success('Report deleted successfully.');
       setDeletingReport(null);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete report.');
     } finally {
       setIsDeleteSubmitting(false);
     }
@@ -231,9 +240,11 @@ export function ReportsManagementView({
       });
 
       onClearAllReports?.();
+      toast.success('All reports purged successfully.');
       setIsDeleteAllOpen(false);
     } catch (err: any) {
       console.error('Failed to delete all reports:', err);
+      toast.error(err.message || 'Failed to delete all reports.');
     } finally {
       setIsDeleteAllSubmitting(false);
     }
@@ -381,9 +392,6 @@ export function ReportsManagementView({
               <span>Delete All</span>
             </button>
           )}
-          <span className="font-mono text-xs px-3 py-1.5 rounded-full bg-surface-container border border-surface-container-high text-secondary font-medium">
-            Authorized: {student.fullName}
-          </span>
         </div>
       </div>
 

@@ -46,7 +46,7 @@ export function NotificationPanel({
   onMarkAllAsRead,
   onClearAll,
 }: NotificationPanelProps) {
-  const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'forms' | 'events'>('all');
+  const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'forms' | 'events' | 'reports'>('all');
 
   // Close on Escape key
   useEffect(() => {
@@ -69,6 +69,7 @@ export function NotificationPanel({
       if (filterTab === 'unread') return !n.isRead;
       if (filterTab === 'forms') return n.type === 'form';
       if (filterTab === 'events') return n.type === 'event';
+      if (filterTab === 'reports') return n.type === 'report';
       return true;
     });
   }, [notifications, filterTab]);
@@ -150,9 +151,10 @@ export function NotificationPanel({
           <div className="flex items-center gap-1">
             {[
               { id: 'all', label: `All (${notifications.length})` },
-              { id: 'unread', label: `Unread (${unreadCount})` },
-              { id: 'forms', label: 'Forms' },
-              { id: 'events', label: 'Events' },
+              { id: 'unread', label: unreadCount > 0 ? `Unread (${unreadCount})` : 'Unread' },
+              ...(notifications.some((n) => n.type === 'form') ? [{ id: 'forms', label: 'Forms' }] : []),
+              ...(notifications.some((n) => n.type === 'event') ? [{ id: 'events', label: 'Events' }] : []),
+              ...(notifications.some((n) => n.type === 'report') ? [{ id: 'reports', label: 'Reports' }] : []),
             ].map((tab) => (
               <button
                 key={tab.id}

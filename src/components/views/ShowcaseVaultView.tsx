@@ -19,6 +19,7 @@ import {
   Clock,
   ShieldCheck,
   CheckCircle2,
+  X,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -55,6 +56,29 @@ export interface ShowcaseProject {
   created_at: string;
 }
 
+const BASE_CATEGORIES = [
+  'Full-Stack Web',
+  'AI & Machine Learning',
+  'Mobile App',
+  'IoT & Sustainability',
+  'Robotics & Hardware',
+  'Game Dev',
+  'Open Source',
+] as const;
+
+const SUGGESTED_TECH = [
+  'Next.js',
+  'TypeScript',
+  'React',
+  'Tailwind CSS',
+  'Supabase',
+  'Python',
+  'Node.js',
+  'PostgreSQL',
+  'FastAPI',
+  'Docker',
+];
+
 export function ShowcaseVaultView() {
   const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
@@ -66,18 +90,33 @@ export function ShowcaseVaultView() {
   const [projects, setProjects] = useState<ShowcaseProject[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState('');
   const [createTeam, setCreateTeam] = useState('');
-  const [createCategory, setCreateCategory] = useState('Full-Stack Web');
+  const [createCategory, setCreateCategory] = useState('');
+  const [customCategoryInput, setCustomCategoryInput] = useState('');
   const [createDescription, setCreateDescription] = useState('');
-  const [createTechStack, setCreateTechStack] = useState('');
+  const [createTechStack, setCreateTechStack] = useState<string[]>([]);
+  const [customTechInput, setCustomTechInput] = useState('');
   const [createGithubUrl, setCreateGithubUrl] = useState('');
   const [createDemoUrl, setCreateDemoUrl] = useState('');
   const [createPublishDirectly, setCreatePublishDirectly] = useState(canManage);
+
+  const handleAddTech = (tech: string) => {
+    const trimmed = tech.trim();
+    if (!trimmed) return;
+    if (!createTechStack.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
+      setCreateTechStack((prev) => [...prev, trimmed]);
+    }
+    setCustomTechInput('');
+  };
+
+  const handleRemoveTech = (tech: string) => {
+    setCreateTechStack((prev) => prev.filter((t) => t !== tech));
+  };
 
   const [editingItem, setEditingItem] = useState<ShowcaseProject | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -162,11 +201,13 @@ export function ShowcaseVaultView() {
 
   const handleOpenCreate = () => {
     setCreateTitle('');
-    setCreateTeam(user?.full_name ? `${user.full_name}'s Team` : 'Campus Innovators');
-    setCreateCategory('Full-Stack Web');
+    setCreateTeam('');
+    setCreateCategory('');
+    setCustomCategoryInput('');
     setCreateDescription('');
-    setCreateTechStack('Next.js, TypeScript, Tailwind');
-    setCreateGithubUrl('https://github.com/');
+    setCreateTechStack([]);
+    setCustomTechInput('');
+    setCreateGithubUrl('');
     setCreateDemoUrl('');
     setCreatePublishDirectly(canManage);
     setModalError(null);
@@ -175,8 +216,17 @@ export function ShowcaseVaultView() {
 
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const finalCategory = createCategory === 'custom' ? customCategoryInput.trim() : createCategory.trim();
     if (!createTitle.trim() || !createTeam.trim() || !createGithubUrl.trim()) {
       setModalError('Title, Team/Author, and GitHub URL are required.');
+      return;
+    }
+    if (!finalCategory) {
+      setModalError('Please select or enter a project category.');
+      return;
+    }
+    if (createTechStack.length === 0) {
+      setModalError('Please add at least one technology tag.');
       return;
     }
 
@@ -184,10 +234,6 @@ export function ShowcaseVaultView() {
     setModalError(null);
 
     const status = canManage && createPublishDirectly ? 'published' : 'pending_review';
-    const techArray = createTechStack
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
 
     try {
       const { data, error } = await supabase
@@ -195,9 +241,9 @@ export function ShowcaseVaultView() {
         .insert({
           title: createTitle.trim(),
           team: createTeam.trim(),
-          category: createCategory.trim(),
+          category: finalCategory,
           description: createDescription.trim(),
-          tech_stack: techArray,
+          tech_stack: createTechStack,
           github_url: createGithubUrl.trim(),
           demo_url: createDemoUrl.trim() || null,
           status,
@@ -232,9 +278,16 @@ export function ShowcaseVaultView() {
     setEditingItem(item);
     setCreateTitle(item.title);
     setCreateTeam(item.team);
-    setCreateCategory(item.category);
+    if ((BASE_CATEGORIES as readonly string[]).includes(item.category)) {
+      setCreateCategory(item.category);
+      setCustomCategoryInput('');
+    } else {
+      setCreateCategory('custom');
+      setCustomCategoryInput(item.category);
+    }
     setCreateDescription(item.description);
-    setCreateTechStack((item.tech_stack || []).join(', '));
+    setCreateTechStack(item.tech_stack || []);
+    setCustomTechInput('');
     setCreateGithubUrl(item.github_url);
     setCreateDemoUrl(item.demo_url || '');
     setCreatePublishDirectly(item.status === 'published');
@@ -246,12 +299,22 @@ export function ShowcaseVaultView() {
     e.preventDefault();
     if (!editingItem) return;
 
+    const finalCategory = createCategory === 'custom' ? customCategoryInput.trim() : createCategory.trim();
+    if (!createTitle.trim() || !createTeam.trim() || !createGithubUrl.trim()) {
+      setModalError('Title, Team/Author, and GitHub URL are required.');
+      return;
+    }
+    if (!finalCategory) {
+      setModalError('Please select or enter a project category.');
+      return;
+    }
+    if (createTechStack.length === 0) {
+      setModalError('Please add at least one technology tag.');
+      return;
+    }
+
     setModalLoading(true);
     setModalError(null);
-    const techArray = createTechStack
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
 
     try {
       const { error } = await supabase
@@ -259,9 +322,9 @@ export function ShowcaseVaultView() {
         .update({
           title: createTitle.trim(),
           team: createTeam.trim(),
-          category: createCategory.trim(),
+          category: finalCategory,
           description: createDescription.trim(),
-          tech_stack: techArray,
+          tech_stack: createTechStack,
           github_url: createGithubUrl.trim(),
           demo_url: createDemoUrl.trim() || null,
           status: createPublishDirectly ? 'published' : 'pending_review',
@@ -366,7 +429,17 @@ export function ShowcaseVaultView() {
 
   const pendingCount = projects.filter((p) => p.status === 'pending_review').length;
 
-  const categories = ['All', 'Full-Stack Web', 'Robotics & Hardware', 'IoT & Sustainability', 'AI & Machine Learning'];
+  const dynamicCategories = [
+    'All',
+    ...Array.from(
+      new Set(
+        projects
+          .filter((p) => p.status === 'published' || canManage)
+          .map((p) => p.category)
+          .filter(Boolean)
+      )
+    ),
+  ];
 
   const filtered = projects.filter((item) => {
     const query = searchTerm.toLowerCase();
@@ -437,7 +510,7 @@ export function ShowcaseVaultView() {
       {/* Filter Bar & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {categories.map((cat) => (
+          {dynamicCategories.map((cat) => (
             <button
               key={cat}
               type="button"
@@ -683,17 +756,27 @@ export function ShowcaseVaultView() {
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Category</Label>
+                <Label className="text-xs font-semibold">Category *</Label>
                 <select
                   value={createCategory}
                   onChange={(e) => setCreateCategory(e.target.value)}
                   className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
                 >
-                  <option value="Full-Stack Web">Full-Stack Web</option>
-                  <option value="Robotics & Hardware">Robotics &amp; Hardware</option>
-                  <option value="IoT & Sustainability">IoT &amp; Sustainability</option>
-                  <option value="AI & Machine Learning">AI &amp; Machine Learning</option>
+                  <option value="" disabled>Select a category...</option>
+                  {BASE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                  <option value="custom">Other / Custom Category...</option>
                 </select>
+                {createCategory === 'custom' && (
+                  <Input
+                    value={customCategoryInput}
+                    onChange={(e) => setCustomCategoryInput(e.target.value)}
+                    placeholder="Enter custom category..."
+                    className="rounded-xl text-xs mt-1.5"
+                    required
+                  />
+                )}
               </div>
             </div>
 
@@ -720,14 +803,58 @@ export function ShowcaseVaultView() {
               </div>
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Tech Stack (comma separated)</Label>
-              <Input
-                value={createTechStack}
-                onChange={(e) => setCreateTechStack(e.target.value)}
-                placeholder="e.g. Next.js, TypeScript, Supabase, Tailwind"
-                className="rounded-xl text-xs"
-              />
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold">Tech Stack *</Label>
+              <div className="flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-xl border border-outline-variant bg-surface-container-lowest focus-within:border-primary">
+                {createTechStack.map((tech) => (
+                  <span
+                    key={tech}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/10 text-primary"
+                  >
+                    <span>{tech}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTech(tech)}
+                      className="hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  value={customTechInput}
+                  onChange={(e) => setCustomTechInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      handleAddTech(customTechInput);
+                    }
+                  }}
+                  placeholder={createTechStack.length === 0 ? 'Type tech and press Enter...' : '+ Add tech...'}
+                  className="flex-1 min-w-[120px] bg-transparent text-xs outline-none text-on-surface placeholder:text-outline"
+                />
+              </div>
+
+              {/* Suggested Tech */}
+              <div className="space-y-1">
+                <span className="text-[10px] text-on-surface-variant font-medium block">
+                  Suggested tech (click to add):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {SUGGESTED_TECH.filter((t) => !createTechStack.includes(t))
+                    .slice(0, 8)
+                    .map((tech) => (
+                      <button
+                        key={tech}
+                        type="button"
+                        onClick={() => handleAddTech(tech)}
+                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                      >
+                        +{tech}
+                      </button>
+                    ))}
+                </div>
+              </div>
             </div>
 
             <div className="space-y-1">
@@ -809,17 +936,27 @@ export function ShowcaseVaultView() {
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Category</Label>
+                <Label className="text-xs font-semibold">Category *</Label>
                 <select
                   value={createCategory}
                   onChange={(e) => setCreateCategory(e.target.value)}
                   className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
                 >
-                  <option value="Full-Stack Web">Full-Stack Web</option>
-                  <option value="Robotics & Hardware">Robotics &amp; Hardware</option>
-                  <option value="IoT & Sustainability">IoT &amp; Sustainability</option>
-                  <option value="AI & Machine Learning">AI &amp; Machine Learning</option>
+                  <option value="" disabled>Select a category...</option>
+                  {BASE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                  <option value="custom">Other / Custom Category...</option>
                 </select>
+                {createCategory === 'custom' && (
+                  <Input
+                    value={customCategoryInput}
+                    onChange={(e) => setCustomCategoryInput(e.target.value)}
+                    placeholder="Enter custom category..."
+                    className="rounded-xl text-xs mt-1.5"
+                    required
+                  />
+                )}
               </div>
             </div>
 
@@ -844,13 +981,58 @@ export function ShowcaseVaultView() {
               </div>
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Tech Stack (comma separated)</Label>
-              <Input
-                value={createTechStack}
-                onChange={(e) => setCreateTechStack(e.target.value)}
-                className="rounded-xl text-xs"
-              />
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold">Tech Stack *</Label>
+              <div className="flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-xl border border-outline-variant bg-surface-container-lowest focus-within:border-primary">
+                {createTechStack.map((tech) => (
+                  <span
+                    key={tech}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium bg-primary/10 text-primary"
+                  >
+                    <span>{tech}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTech(tech)}
+                      className="hover:text-rose-600 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  value={customTechInput}
+                  onChange={(e) => setCustomTechInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      handleAddTech(customTechInput);
+                    }
+                  }}
+                  placeholder={createTechStack.length === 0 ? 'Type tech and press Enter...' : '+ Add tech...'}
+                  className="flex-1 min-w-[120px] bg-transparent text-xs outline-none text-on-surface placeholder:text-outline"
+                />
+              </div>
+
+              {/* Suggested Tech */}
+              <div className="space-y-1">
+                <span className="text-[10px] text-on-surface-variant font-medium block">
+                  Suggested tech (click to add):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {SUGGESTED_TECH.filter((t) => !createTechStack.includes(t))
+                    .slice(0, 8)
+                    .map((tech) => (
+                      <button
+                        key={tech}
+                        type="button"
+                        onClick={() => handleAddTech(tech)}
+                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                      >
+                        +{tech}
+                      </button>
+                    ))}
+                </div>
+              </div>
             </div>
 
             <div className="space-y-1">

@@ -374,7 +374,7 @@ export function DashboardShell({
     if (reports && reports.length > 0) {
       reports
         .filter((r) => r.status === 'pending')
-        .slice(0, 3)
+        .slice(0, 10)
         .forEach((r) => {
           const id = `notif-report-${r.id}`;
           if (!clearedNotifIds.has(id)) {

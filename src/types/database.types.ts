@@ -28,6 +28,7 @@ export type Database = {
           registered_count: number | null
           slots_capacity: number | null
           start_time: string
+          tags: string[] | null
           time_display: string | null
           title: string
           updated_at: string | null
@@ -46,6 +47,7 @@ export type Database = {
           registered_count?: number | null
           slots_capacity?: number | null
           start_time: string
+          tags?: string[] | null
           time_display?: string | null
           title: string
           updated_at?: string | null
@@ -64,6 +66,7 @@ export type Database = {
           registered_count?: number | null
           slots_capacity?: number | null
           start_time?: string
+          tags?: string[] | null
           time_display?: string | null
           title?: string
           updated_at?: string | null

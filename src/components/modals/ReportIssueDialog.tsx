@@ -22,6 +22,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { toast } from 'sonner';
 
 export interface ReportIssueDialogProps {
   open: boolean;
@@ -155,12 +156,16 @@ export function ReportIssueDialog({
       setPriority('medium');
       onOpenChange(false);
 
+      toast.success('Report submitted. Campus authorities have been notified.');
+
       if (onSubmitSuccess) {
         onSubmitSuccess(`Report submitted. Campus authorities have been notified.`);
       }
     } catch (err: any) {
       console.error('Failed to submit report:', err);
-      setErrorMsg(err.message || 'Failed to submit report. Please try again.');
+      const msg = err.message || 'Failed to submit report. Please try again.';
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }

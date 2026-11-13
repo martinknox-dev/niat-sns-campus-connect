@@ -494,10 +494,14 @@ export function OpportunitiesView() {
         <div className="flex flex-wrap items-center gap-2">
           {[
             { id: 'all', label: `All Opportunities (${opportunities.filter((o) => o.status === 'published').length})` },
-            { id: 'internship', label: 'Internships' },
-            { id: 'hackathon', label: 'Hackathons' },
-            { id: 'research', label: 'Research' },
-            { id: 'fellowship', label: 'Fellowships' },
+            ...[
+              { id: 'internship', label: 'Internships' },
+              { id: 'hackathon', label: 'Hackathons' },
+              { id: 'research', label: 'Research' },
+              { id: 'fellowship', label: 'Fellowships' },
+            ].filter((tab) =>
+              opportunities.some((o) => o.status === 'published' && o.type === tab.id)
+            ),
           ].map((tab) => (
             <button
               key={tab.id}

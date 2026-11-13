@@ -21,6 +21,7 @@ interface FeedControlBarProps {
   noticeCount: number;
   onOpenCreateNotice?: () => void;
   canPostNotice?: boolean;
+  availableCategories?: string[];
 }
 
 const TABS: { id: FeedCategoryTab; label: string }[] = [
@@ -40,13 +41,22 @@ export function FeedControlBar({
   noticeCount,
   onOpenCreateNotice,
   canPostNotice = false,
+  availableCategories,
 }: FeedControlBarProps) {
+  const visibleTabs = React.useMemo(() => {
+    if (!availableCategories) return TABS;
+    return TABS.filter((tab) => {
+      if (tab.id === 'all') return true;
+      return availableCategories.includes(tab.id);
+    });
+  }, [availableCategories]);
+
   return (
     <div className="w-full space-y-space-sm">
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-space-md">
         {/* Category Tabs - Curvy Rounded-Full */}
         <div className="flex items-center overflow-x-auto gap-1.5 bg-surface-container-low p-1.5 rounded-full shrink-0 no-scrollbar">
-          {TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button

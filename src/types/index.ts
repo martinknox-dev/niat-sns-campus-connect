@@ -120,6 +120,7 @@ export interface EventPass {
   slotsInfo?: string;
   entryType?: string;
   category?: string;
+  tags?: string[];
   actionLabel?: string;
   description?: string;
   saved?: boolean;

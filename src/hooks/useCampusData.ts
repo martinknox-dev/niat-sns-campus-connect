@@ -264,6 +264,7 @@ export function useCampusData(student: StudentProfile) {
             slotsInfo,
             entryType: row.entry_type || 'Digital Pass Required',
             category: row.category || 'General',
+            tags: (row as any).tags || [],
             actionLabel: 'View',
             description: row.description || '',
             isWaitlist,
@@ -480,6 +481,7 @@ export function useCampusData(student: StudentProfile) {
           registered_count: event.registeredCount ?? 0,
           entry_type: event.entryType || 'Digital Pass Required',
           category: event.category || 'General',
+          tags: event.tags || [],
           description: event.description || '',
         })
         .select()
@@ -508,6 +510,7 @@ export function useCampusData(student: StudentProfile) {
         slotsInfo: slotsCapacity === null ? 'Open Entry' : (isWaitlist ? 'Waitlist' : `${registeredCount}/${slotsCapacity} slots`),
         entryType: data.entry_type || 'Digital Pass Required',
         category: data.category || 'General',
+        tags: (data as any).tags || [],
         description: data.description || '',
         isWaitlist,
         attendeeName: student.fullName,
@@ -551,6 +554,7 @@ export function useCampusData(student: StudentProfile) {
             slots_capacity: updated.slotsCapacity ?? null,
             entry_type: updated.entryType || 'Digital Pass Required',
             category: updated.category || 'General',
+            tags: updated.tags || [],
             description: updated.description || '',
           })
           .eq('id', updated.id)

@@ -59,6 +59,7 @@ export const eventSchema = z
       .trim()
       .min(2, 'Event venue or location is required.'),
     category: z.string().trim().default('General'),
+    tags: z.array(z.string()).default([]),
     startTime: z
       .string()
       .min(1, 'Start date and time is required.'),
@@ -70,15 +71,29 @@ export const eventSchema = z
       .positive('Capacity limit must be a positive number.')
       .optional()
       .nullable(),
-    description: z.string().trim().optional(),
+    description: z
+      .string()
+      .trim()
+      .min(10, 'Event description must be at least 10 characters long.'),
     entryType: z.string().trim().default('Digital Pass Required'),
   })
+  .refine(
+    (data) => {
+      const start = new Date(data.startTime).getTime()
+      // Allow 1 minute grace period for submission delays
+      return !isNaN(start) && start >= Date.now() - 60000
+    },
+    {
+      message: 'Event start date and time cannot be in the past.',
+      path: ['startTime'],
+    }
+  )
   .refine(
     (data) => {
       if (data.hasEndTime && data.endTime) {
         const start = new Date(data.startTime).getTime()
         const end = new Date(data.endTime).getTime()
-        return end > start
+        return !isNaN(end) && end > start
       }
       return true
     },

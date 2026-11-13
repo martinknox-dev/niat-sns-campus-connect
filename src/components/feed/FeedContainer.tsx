@@ -218,6 +218,15 @@ export function FeedContainer({
     setIsModalOpen(true);
   };
 
+  const availableNoticeCategories = useMemo(() => {
+    const cats = new Set<string>();
+    visibleNotices.forEach((n) => {
+      if (n.category) cats.add(n.category);
+      if (n.isPinned) cats.add('priority');
+    });
+    return Array.from(cats);
+  }, [visibleNotices]);
+
   const hasEvents = eventPasses && eventPasses.length > 0;
   const hasForms = complianceForms && complianceForms.length > 0;
   const hasRightRail = hasEvents || hasForms || isLoading;
@@ -237,6 +246,7 @@ export function FeedContainer({
         noticeCount={visibleNotices.length}
         canPostNotice={canPostNotice}
         onOpenCreateNotice={() => setIsCreateNoticeOpen(true)}
+        availableCategories={availableNoticeCategories}
       />
 
       {/* 3. Responsive Non-Overlapping Feed & Auxiliary Rail Layout */}
