@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   Layers,
   Plus,
@@ -80,6 +80,7 @@ export function ClubManagementView() {
   const [clubAdvisorId, setClubAdvisorId] = useState<string>('')
   const [clubPresidentId, setClubPresidentId] = useState<string>('')
   const [clubVicePresidentId, setClubVicePresidentId] = useState<string>('')
+  const [candidateSearchQuery, setCandidateSearchQuery] = useState('')
 
   // Edit Form fields
   const [editName, setEditName] = useState('')
@@ -90,6 +91,40 @@ export function ClubManagementView() {
   const [editAdvisorId, setEditAdvisorId] = useState<string>('')
   const [editPresidentId, setEditPresidentId] = useState<string>('')
   const [editVicePresidentId, setEditVicePresidentId] = useState<string>('')
+  const [editCandidateSearchQuery, setEditCandidateSearchQuery] = useState('')
+
+  const isValidUrl = (url: string) => {
+    if (!url) return true
+    try {
+      const full = url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`
+      const parsed = new URL(full)
+      return Boolean(parsed.hostname && parsed.hostname.includes('.'))
+    } catch {
+      return false
+    }
+  }
+
+  const filteredStudentCandidates = useMemo(() => {
+    const q = candidateSearchQuery.trim().toLowerCase()
+    if (!q) return studentCandidates
+    return studentCandidates.filter(
+      (s) =>
+        s.full_name?.toLowerCase().includes(q) ||
+        (s.roll_no && s.roll_no.toLowerCase().includes(q))
+    )
+  }, [studentCandidates, candidateSearchQuery])
+
+  const editFilteredCandidates = useMemo(() => {
+    const q = editCandidateSearchQuery.trim().toLowerCase()
+    if (!q) return studentCandidates
+    return studentCandidates.filter(
+      (s) =>
+        s.id === editPresidentId ||
+        s.id === editVicePresidentId ||
+        s.full_name?.toLowerCase().includes(q) ||
+        (s.roll_no && s.roll_no.toLowerCase().includes(q))
+    )
+  }, [studentCandidates, editCandidateSearchQuery, editPresidentId, editVicePresidentId])
 
   const fetchClubs = useCallback(async () => {
     try {
@@ -202,6 +237,7 @@ export function ClubManagementView() {
     setClubAdvisorId('')
     setClubPresidentId('')
     setClubVicePresidentId('')
+    setCandidateSearchQuery('')
     setErrorMessage(null)
     setSuccessMessage(null)
     setIsAddOpen(true)
@@ -211,8 +247,13 @@ export function ClubManagementView() {
     e.preventDefault()
     setErrorMessage(null)
 
-    if (!clubName.trim() || !clubSlug.trim()) {
-      setErrorMessage('Club name and slug are required.')
+    if (!clubName.trim() || !clubSlug.trim() || !clubTag.trim()) {
+      setErrorMessage('Club name, unique slug, and tag identifier are required.')
+      return
+    }
+
+    if (clubLogoUrl.trim() && !isValidUrl(clubLogoUrl.trim())) {
+      setErrorMessage('Please enter a valid logo URL (e.g. https://.../logo.png)')
       return
     }
 
@@ -293,6 +334,7 @@ export function ClubManagementView() {
     setEditAdvisorId(club.faculty_advisor_id || '')
     setEditPresidentId(club.president_id || '')
     setEditVicePresidentId(club.vice_president_id || '')
+    setEditCandidateSearchQuery('')
     setErrorMessage(null)
     setSuccessMessage(null)
     setIsEditOpen(true)
@@ -303,8 +345,13 @@ export function ClubManagementView() {
     if (!selectedClub) return
     setErrorMessage(null)
 
-    if (!editName.trim() || !editSlug.trim()) {
-      setErrorMessage('Club name and slug are required.')
+    if (!editName.trim() || !editSlug.trim() || !editTag.trim()) {
+      setErrorMessage('Club name, unique slug, and tag identifier are required.')
+      return
+    }
+
+    if (editLogoUrl.trim() && !isValidUrl(editLogoUrl.trim())) {
+      setErrorMessage('Please enter a valid logo URL (e.g. https://.../logo.png)')
       return
     }
 
@@ -651,17 +698,32 @@ export function ClubManagementView() {
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">
-                Club Tag / Identifier
+                Club Tag / Identifier <span className="text-rose-500">*</span>
               </Label>
               <Input
                 value={clubTag}
                 onChange={(e) => setClubTag(e.target.value)}
                 placeholder="e.g. General, Robotics, GenAI, Sports"
                 className="rounded-xl border-outline-variant text-xs"
+                required
               />
               <p className="text-[11px] text-on-surface-variant">
                 Clean short name used in dropdowns, event category filters, and cross-module referencing (e.g. &apos;General&apos; for NxtWave General Council).
               </p>
+            </div>
+
+            {/* Candidate Search Filter */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-on-surface">Search Students for Leadership</Label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-outline" />
+                <Input
+                  value={candidateSearchQuery}
+                  onChange={(e) => setCandidateSearchQuery(e.target.value)}
+                  placeholder="Filter students by name or roll number..."
+                  className="pl-8 text-xs h-9 rounded-xl bg-surface-container-lowest"
+                />
+              </div>
             </div>
 
             {/* Club President (Mandatory or Recommended) */}
@@ -677,7 +739,7 @@ export function ClubManagementView() {
                 className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">Select President from Students / Leaders...</option>
-                {studentCandidates.map((s) => (
+                {filteredStudentCandidates.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.full_name} ({s.roll_no || 'No Roll No'})
                   </option>
@@ -700,7 +762,7 @@ export function ClubManagementView() {
                 className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">None / Assign Later</option>
-                {studentCandidates.map((s) => (
+                {filteredStudentCandidates.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.full_name} ({s.roll_no || 'No Roll No'})
                   </option>
@@ -817,17 +879,32 @@ export function ClubManagementView() {
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">
-                Club Tag / Identifier
+                Club Tag / Identifier <span className="text-rose-500">*</span>
               </Label>
               <Input
                 value={editTag}
                 onChange={(e) => setEditTag(e.target.value)}
                 placeholder="e.g. General, Robotics, GenAI, Sports"
                 className="rounded-xl border-outline-variant text-xs"
+                required
               />
               <p className="text-[11px] text-on-surface-variant">
                 Clean short name used in dropdowns, event category filters, and cross-module referencing.
               </p>
+            </div>
+
+            {/* Candidate Search Filter */}
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold text-on-surface">Search Students for Leadership</Label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-outline" />
+                <Input
+                  value={editCandidateSearchQuery}
+                  onChange={(e) => setEditCandidateSearchQuery(e.target.value)}
+                  placeholder="Filter students by name or roll number..."
+                  className="pl-8 text-xs h-9 rounded-xl bg-surface-container-lowest"
+                />
+              </div>
             </div>
 
             {/* Club President */}
@@ -842,7 +919,7 @@ export function ClubManagementView() {
                 className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">None / Unassigned</option>
-                {studentCandidates.map((s) => (
+                {editFilteredCandidates.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.full_name} ({s.roll_no || 'No Roll No'})
                   </option>
@@ -865,7 +942,7 @@ export function ClubManagementView() {
                 className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="">None / Unassigned</option>
-                {studentCandidates.map((s) => (
+                {editFilteredCandidates.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.full_name} ({s.roll_no || 'No Roll No'})
                   </option>

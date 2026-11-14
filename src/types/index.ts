@@ -1,7 +1,7 @@
 export type Section = 'A' | 'B';
 export type TargetAudience = 'ALL' | 'A' | 'B';
 export type FormStatus = 'pending' | 'draft' | 'completed';
-export type FormType = 'spreadsheet' | 'google-form';
+export type FormType = 'spreadsheet' | 'google-form' | 'others' | 'custom' | string;
 export type DashboardView =
   | 'feed'
   | 'forms'
@@ -81,14 +81,16 @@ export interface ComplianceForm {
   deadline: string;
   urgencyText?: string;
   description?: string;
-  category?: 'Academic & LMS' | 'Club Events' | 'Administrative';
-  formType: FormType; // 'spreadsheet' | 'google-form'
+  category?: 'Academic & LMS' | 'Club Events' | 'Administrative' | string;
+  formType: FormType;
   targetSection: TargetAudience;
   prefillBaseUrl: string;
   customTsvPayload?: string;
   status: FormStatus;
   isPinned?: boolean;
   submittedAt?: string;
+  createdBy?: string | null;
+  createdByName?: string | null;
 }
 
 export interface SubmittedFormRecord {
@@ -96,7 +98,7 @@ export interface SubmittedFormRecord {
   formId: string;
   title: string;
   issuer: string;
-  category: 'Academic & LMS' | 'Club Events' | 'Administrative';
+  category: 'Academic & LMS' | 'Club Events' | 'Administrative' | string;
   formType: FormType;
   description?: string;
   deadline?: string;

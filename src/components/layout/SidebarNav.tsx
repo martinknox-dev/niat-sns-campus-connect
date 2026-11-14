@@ -309,7 +309,12 @@ export function SidebarNav({
               {/* Team Finder */}
               <button
                 type="button"
-                onClick={() => onSelectView('teams')}
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('reset-team-finder'));
+                  }
+                  onSelectView('teams');
+                }}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'teams'
                     ? 'bg-primary text-on-primary font-semibold shadow-xs'

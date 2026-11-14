@@ -55,6 +55,7 @@ export interface OpportunityItem {
   likes_count: number;
   liked_by: string[];
   created_by?: string | null;
+  creator?: { id: string; full_name: string; avatar_url?: string } | null;
   created_at: string;
 }
 
@@ -115,7 +116,14 @@ export function OpportunitiesView() {
     try {
       const { data, error } = await supabase
         .from('campus_opportunities')
-        .select('*')
+        .select(`
+          *,
+          creator:profiles!created_by (
+            id,
+            full_name,
+            avatar_url
+          )
+        `)
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -218,6 +226,17 @@ export function OpportunitiesView() {
     setIsCreateOpen(true);
   };
 
+  const isValidUrl = (url: string) => {
+    if (!url) return true;
+    try {
+      const full = url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`;
+      const parsed = new URL(full);
+      return Boolean(parsed.hostname && parsed.hostname.includes('.'));
+    } catch {
+      return false;
+    }
+  };
+
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (
@@ -229,6 +248,16 @@ export function OpportunitiesView() {
       !createDescription.trim()
     ) {
       setModalError('Please complete all mandatory fields (Title, Issuer, Category Type, Deadline, Application URL, and Description).');
+      return;
+    }
+
+    if (!isValidUrl(createApplyUrl.trim())) {
+      setModalError('Please enter a valid application URL (e.g. https://... or http://...)');
+      return;
+    }
+
+    if (!isValidUrl(createApplyUrl.trim())) {
+      setModalError('Please enter a valid application URL (e.g. https://... or http://...)');
       return;
     }
 
@@ -306,6 +335,11 @@ export function OpportunitiesView() {
       !createDescription.trim()
     ) {
       setModalError('Please complete all mandatory fields (Title, Issuer, Category Type, Deadline, Application URL, and Description).');
+      return;
+    }
+
+    if (!isValidUrl(createApplyUrl.trim())) {
+      setModalError('Please enter a valid application URL (e.g. https://... or http://...)');
       return;
     }
 
@@ -594,9 +628,16 @@ export function OpportunitiesView() {
                     <h3 className="text-base font-bold font-sans text-primary">
                       {item.title}
                     </h3>
-                    <div className="flex items-center gap-1.5 font-sans text-xs text-secondary font-medium mt-0.5">
-                      <Building2 className="w-3.5 h-3.5" />
-                      <span>{item.issuer}</span>
+                    <div className="flex items-center gap-2 flex-wrap text-xs text-secondary font-medium mt-0.5">
+                      <div className="flex items-center gap-1">
+                        <Building2 className="w-3.5 h-3.5" />
+                        <span>{item.issuer}</span>
+                      </div>
+                      {item.creator?.full_name && (
+                        <span className="font-mono text-[11px] text-on-surface-variant">
+                          • Posted by {item.creator.full_name}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -843,7 +884,7 @@ export function OpportunitiesView() {
                     <button
                       type="button"
                       onClick={() => handleRemoveTag(tag)}
-                      className="hover:text-rose-600 transition-colors"
+                      className="text-rose-500 hover:text-rose-700 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -876,9 +917,10 @@ export function OpportunitiesView() {
                         key={tag}
                         type="button"
                         onClick={() => handleAddTag(tag)}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
                       >
-                        +{tag}
+                        <Plus className="w-2.5 h-2.5 text-secondary" />
+                        <span>{tag}</span>
                       </button>
                     ))}
                 </div>
@@ -1045,7 +1087,7 @@ export function OpportunitiesView() {
                     <button
                       type="button"
                       onClick={() => handleRemoveTag(tag)}
-                      className="hover:text-rose-600 transition-colors"
+                      className="text-rose-500 hover:text-rose-700 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1078,9 +1120,10 @@ export function OpportunitiesView() {
                         key={tag}
                         type="button"
                         onClick={() => handleAddTag(tag)}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
                       >
-                        +{tag}
+                        <Plus className="w-2.5 h-2.5 text-secondary" />
+                        <span>{tag}</span>
                       </button>
                     ))}
                 </div>

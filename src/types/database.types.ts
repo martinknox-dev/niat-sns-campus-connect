@@ -388,6 +388,8 @@ export type Database = {
         Row: {
           category: string | null
           created_at: string
+          created_by: string | null
+          created_by_name: string | null
           custom_tsv_payload: string | null
           deadline: string
           description: string | null
@@ -402,6 +404,8 @@ export type Database = {
         Insert: {
           category?: string | null
           created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
           custom_tsv_payload?: string | null
           deadline: string
           description?: string | null
@@ -416,6 +420,8 @@ export type Database = {
         Update: {
           category?: string | null
           created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
           custom_tsv_payload?: string | null
           deadline?: string
           description?: string | null
@@ -427,7 +433,15 @@ export type Database = {
           target_section?: Database["public"]["Enums"]["target_audience"]
           title?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "compliance_forms_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       notices: {
         Row: {

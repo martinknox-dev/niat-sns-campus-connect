@@ -53,6 +53,7 @@ export interface ShowcaseProject {
   liked_by: string[];
   status: 'published' | 'pending_review';
   created_by?: string | null;
+  creator?: { id: string; full_name: string; avatar_url?: string } | null;
   created_at: string;
 }
 
@@ -133,7 +134,14 @@ export function ShowcaseVaultView() {
     try {
       const { data, error } = await supabase
         .from('campus_showcases')
-        .select('*')
+        .select(`
+          *,
+          creator:profiles!created_by (
+            id,
+            full_name,
+            avatar_url
+          )
+        `)
         .order('stars', { ascending: false });
 
       if (error) {
@@ -214,11 +222,38 @@ export function ShowcaseVaultView() {
     setIsCreateOpen(true);
   };
 
+  const isValidUrl = (url: string) => {
+    if (!url) return true;
+    try {
+      const full = url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`;
+      const parsed = new URL(full);
+      return Boolean(parsed.hostname && parsed.hostname.includes('.'));
+    } catch {
+      return false;
+    }
+  };
+
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const finalCategory = createCategory === 'custom' ? customCategoryInput.trim() : createCategory.trim();
     if (!createTitle.trim() || !createTeam.trim() || !createGithubUrl.trim()) {
       setModalError('Title, Team/Author, and GitHub URL are required.');
+      return;
+    }
+    if (!isValidUrl(createGithubUrl.trim())) {
+      setModalError('Please enter a valid GitHub repository URL.');
+      return;
+    }
+    if (createDemoUrl.trim() && !isValidUrl(createDemoUrl.trim())) {
+      setModalError('Please enter a valid live demo URL.');
+      return;
+    }
+    if (!isValidUrl(createGithubUrl.trim())) {
+      setModalError('Please enter a valid GitHub repository URL.');
+      return;
+    }
+    if (createDemoUrl.trim() && !isValidUrl(createDemoUrl.trim())) {
+      setModalError('Please enter a valid live demo URL.');
       return;
     }
     if (!finalCategory) {
@@ -302,6 +337,14 @@ export function ShowcaseVaultView() {
     const finalCategory = createCategory === 'custom' ? customCategoryInput.trim() : createCategory.trim();
     if (!createTitle.trim() || !createTeam.trim() || !createGithubUrl.trim()) {
       setModalError('Title, Team/Author, and GitHub URL are required.');
+      return;
+    }
+    if (!isValidUrl(createGithubUrl.trim())) {
+      setModalError('Please enter a valid GitHub repository URL.');
+      return;
+    }
+    if (createDemoUrl.trim() && !isValidUrl(createDemoUrl.trim())) {
+      setModalError('Please enter a valid live demo URL.');
       return;
     }
     if (!finalCategory) {
@@ -610,9 +653,14 @@ export function ShowcaseVaultView() {
                     <h3 className="text-base font-bold font-sans text-primary">
                       {item.title}
                     </h3>
-                    <p className="font-sans text-xs text-secondary font-medium mt-0.5">
-                      By {item.team}
-                    </p>
+                    <div className="flex items-center gap-2 flex-wrap text-xs text-secondary mt-0.5">
+                      <span className="font-medium">By {item.team}</span>
+                      {item.creator?.full_name && (
+                        <span className="font-mono text-[11px] text-on-surface-variant">
+                          • Posted by {item.creator.full_name}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <p className="text-xs text-on-surface-variant font-sans leading-relaxed line-clamp-3">
@@ -762,7 +810,7 @@ export function ShowcaseVaultView() {
                   onChange={(e) => setCreateCategory(e.target.value)}
                   className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
                 >
-                  <option value="" disabled>Select a category...</option>
+                  <option value="" disabled>Select One...</option>
                   {BASE_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
@@ -815,7 +863,7 @@ export function ShowcaseVaultView() {
                     <button
                       type="button"
                       onClick={() => handleRemoveTech(tech)}
-                      className="hover:text-rose-600 transition-colors"
+                      className="text-rose-500 hover:text-rose-700 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -848,9 +896,10 @@ export function ShowcaseVaultView() {
                         key={tech}
                         type="button"
                         onClick={() => handleAddTech(tech)}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
                       >
-                        +{tech}
+                        <Plus className="w-2.5 h-2.5 text-secondary" />
+                        <span>{tech}</span>
                       </button>
                     ))}
                 </div>
@@ -942,7 +991,7 @@ export function ShowcaseVaultView() {
                   onChange={(e) => setCreateCategory(e.target.value)}
                   className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
                 >
-                  <option value="" disabled>Select a category...</option>
+                  <option value="" disabled>Select One...</option>
                   {BASE_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
@@ -993,7 +1042,7 @@ export function ShowcaseVaultView() {
                     <button
                       type="button"
                       onClick={() => handleRemoveTech(tech)}
-                      className="hover:text-rose-600 transition-colors"
+                      className="text-rose-500 hover:text-rose-700 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1026,9 +1075,10 @@ export function ShowcaseVaultView() {
                         key={tech}
                         type="button"
                         onClick={() => handleAddTech(tech)}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
                       >
-                        +{tech}
+                        <Plus className="w-2.5 h-2.5 text-secondary" />
+                        <span>{tech}</span>
                       </button>
                     ))}
                 </div>

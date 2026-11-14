@@ -462,6 +462,19 @@ export function TeamFinderView() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, [posts, activeDiscussionPost, postMessages]);
 
+  // Listen for reset-team-finder from sidebar navigation to return to main squads list
+  useEffect(() => {
+    const handleReset = () => {
+      setActiveDiscussionPost(null);
+      setHighlightedMessageId(null);
+      if (typeof window !== 'undefined' && window.location.hash.startsWith('#discussion-')) {
+        window.history.pushState(null, '', window.location.pathname);
+      }
+    };
+    window.addEventListener('reset-team-finder', handleReset);
+    return () => window.removeEventListener('reset-team-finder', handleReset);
+  }, []);
+
   // Auto scroll chat: if a message is highlighted, scroll into view & center; else scroll to bottom
   useEffect(() => {
     if (activeDiscussionPost && highlightedMessageId) {
@@ -519,7 +532,7 @@ export function TeamFinderView() {
     } else if (profile?.system_role === 'developer') {
       roleBadge = 'Developer';
     } else if (senderId === currentPostAuthorId) {
-      roleBadge = 'Squad Lead';
+      roleBadge = 'Squad Organizer';
     } else {
       // Regular student: do NOT show role
       roleBadge = null;
@@ -1132,7 +1145,7 @@ export function TeamFinderView() {
         name: user?.full_name || 'Campus Student',
         roll_no: user?.roll_no || undefined,
         section: user?.section || undefined,
-        role: formAuthorRole.trim() || 'Squad Lead',
+        role: formAuthorRole.trim() || 'Squad Organizer',
         status: 'accepted',
       };
 
@@ -1161,7 +1174,7 @@ export function TeamFinderView() {
           slots_capacity: capNum,
           author_id: user?.id || null,
           author_name: user?.full_name || 'Campus Student',
-          author_role: formAuthorRole.trim() || 'Squad Lead',
+          author_role: formAuthorRole.trim() || 'Squad Organizer',
           author_section: user?.section || 'A',
           members: initialMembers as any,
         })
@@ -1246,7 +1259,7 @@ export function TeamFinderView() {
         name: editingPost.author_name || user?.full_name || 'Campus Student',
         roll_no: user?.roll_no || undefined,
         section: editingPost.author_section || user?.section || undefined,
-        role: formAuthorRole.trim() || editingPost.author_role || 'Squad Lead',
+        role: formAuthorRole.trim() || editingPost.author_role || 'Squad Organizer',
         status: 'accepted',
       };
 
@@ -1292,7 +1305,7 @@ export function TeamFinderView() {
           looking_for: formSkills,
           current_members: realCount,
           slots_capacity: capNum,
-          author_role: formAuthorRole.trim() || 'Squad Lead',
+          author_role: formAuthorRole.trim() || 'Squad Organizer',
           members: updatedMembers as any,
           updated_at: new Date().toISOString(),
         })
@@ -1630,10 +1643,6 @@ export function TeamFinderView() {
                         {messages.length} messages
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>Realtime Active</span>
-                    </div>
                   </div>
 
                   {/* Messages Feed */}
@@ -1643,7 +1652,7 @@ export function TeamFinderView() {
                         <MessageSquare className="w-8 h-8 text-outline-variant/60" />
                         <p className="text-xs font-medium">No messages yet in this squad thread.</p>
                         <p className="text-[11px] text-outline max-w-sm">
-                          Ask about open roles, discuss project vision, or coordinate with the squad lead!
+                          Ask about open roles, discuss project vision, or coordinate with the squad organizer!
                         </p>
                       </div>
                     ) : (
@@ -1722,7 +1731,7 @@ export function TeamFinderView() {
                                 {meta.roleBadge && (
                                   <span
                                     className={`font-mono text-[10px] font-semibold px-2 py-0.2 rounded-full ${
-                                      meta.roleBadge === 'Squad Lead'
+                                      meta.roleBadge === 'Squad Organizer'
                                         ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                         : meta.roleBadge === 'Faculty'
                                         ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300'
@@ -1915,7 +1924,7 @@ export function TeamFinderView() {
                             key={skill}
                             className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium"
                           >
-                            +{skill}
+                            {skill}
                           </span>
                         ))}
                       </div>
@@ -1930,7 +1939,7 @@ export function TeamFinderView() {
                       </span>
                       <p className="font-bold text-xs text-primary">{post.author_name}</p>
                       <p className="text-[11px] text-secondary font-mono">
-                        {post.author_role || 'Squad Lead'}{' '}
+                        {post.author_role || 'Squad Organizer'}{' '}
                         {post.author_section && `• Sec-${post.author_section}`}
                       </p>
                     </div>
@@ -2007,7 +2016,7 @@ export function TeamFinderView() {
                                 </span>
                               ) : (
                                 <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-secondary font-medium">
-                                  {member.role || (isAuthorMember ? 'Squad Lead' : 'Member')}
+                                  {member.role || (isAuthorMember ? 'Squad Organizer' : 'Member')}
                                 </span>
                               )}
                             </div>
@@ -2200,10 +2209,13 @@ export function TeamFinderView() {
                           {team.event}
                         </span>
 
-                        {/* Real Count ratio: Raw numbers e.g. 2/4 or 2 */}
-                        <div className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container text-on-surface">
-                          {realCount}
-                          {team.slots_capacity !== null && `/${team.slots_capacity}`}
+                        {/* Real Count ratio: Raw numbers e.g. 2/4 or 2 with people icon */}
+                        <div className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container text-on-surface flex items-center gap-1 shrink-0">
+                          <Users className="w-3.5 h-3.5 text-secondary shrink-0" />
+                          <span>
+                            {realCount}
+                            {team.slots_capacity !== null && `/${team.slots_capacity}`}
+                          </span>
                         </div>
                       </div>
 
@@ -2228,7 +2240,7 @@ export function TeamFinderView() {
                               key={skill}
                               className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium"
                             >
-                              +{skill}
+                              {skill}
                             </span>
                           ))}
                         </div>
@@ -2244,7 +2256,7 @@ export function TeamFinderView() {
                           </span>
                           <span className="font-semibold text-primary">{team.author_name}</span>
                           <span className="text-[10px] text-secondary font-mono block">
-                            {team.author_role || 'Squad Lead'}{' '}
+                            {team.author_role || 'Squad Organizer'}{' '}
                             {team.author_section && `• Sec-${team.author_section}`}
                           </span>
                         </div>
@@ -2482,7 +2494,7 @@ export function TeamFinderView() {
                     <button
                       type="button"
                       onClick={() => handleRemoveSkill(skill)}
-                      className="hover:text-rose-600 transition-colors"
+                      className="text-rose-500 hover:text-rose-700 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -2515,9 +2527,10 @@ export function TeamFinderView() {
                         key={skill}
                         type="button"
                         onClick={() => handleAddSkill(skill)}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
                       >
-                        +{skill}
+                        <Plus className="w-2.5 h-2.5 text-secondary" />
+                        <span>{skill}</span>
                       </button>
                     ))}
                 </div>
@@ -2533,7 +2546,7 @@ export function TeamFinderView() {
               <Input
                 value={formAuthorRole}
                 onChange={(e) => setFormAuthorRole(e.target.value)}
-                placeholder="e.g. Squad Lead, Full Stack Dev (default: Squad Lead)"
+                placeholder="e.g. Squad Organizer, Full Stack Dev (default: Squad Organizer)"
                 className="rounded-xl border-outline-variant text-xs"
               />
             </div>
@@ -2784,7 +2797,7 @@ export function TeamFinderView() {
                     <button
                       type="button"
                       onClick={() => handleRemoveSkill(skill)}
-                      className="hover:text-rose-600 transition-colors"
+                      className="text-rose-500 hover:text-rose-700 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -2816,9 +2829,10 @@ export function TeamFinderView() {
                         key={skill}
                         type="button"
                         onClick={() => handleAddSkill(skill)}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary transition-colors"
                       >
-                        +{skill}
+                        <Plus className="w-2.5 h-2.5 text-secondary" />
+                        <span>{skill}</span>
                       </button>
                     ))}
                 </div>
@@ -2834,7 +2848,7 @@ export function TeamFinderView() {
               <Input
                 value={formAuthorRole}
                 onChange={(e) => setFormAuthorRole(e.target.value)}
-                placeholder="e.g. Squad Lead, Full Stack Dev"
+                placeholder="e.g. Squad Organizer, Full Stack Dev"
                 className="rounded-xl border-outline-variant text-xs"
               />
             </div>

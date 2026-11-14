@@ -9,16 +9,23 @@ export function ThemeToggle() {
 
   useEffect(() => {
     setMounted(true);
-    const storedTheme = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const initialDark = storedTheme === 'dark' || (!storedTheme && prefersDark);
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
-    setIsDark(initialDark);
-    if (initialDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    const syncTheme = () => {
+      const storedTheme = localStorage.getItem('theme');
+      const prefersDark = mediaQuery.matches;
+      const shouldBeDark = storedTheme === 'dark' || (!storedTheme && prefersDark) || (storedTheme === 'system' && prefersDark);
+      setIsDark(shouldBeDark);
+      if (shouldBeDark) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    };
+
+    syncTheme();
+    mediaQuery.addEventListener('change', syncTheme);
+    return () => mediaQuery.removeEventListener('change', syncTheme);
   }, []);
 
   const toggleTheme = () => {

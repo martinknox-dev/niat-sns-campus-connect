@@ -48,7 +48,7 @@ import { StudentProfile, ComplianceForm, SubmittedFormRecord } from '@/types';
 import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
-import { formatPickerToDeadline, parseDateToPicker } from '@/lib/dateUtils';
+import { formatPickerToDeadline, parseDateToPicker, formatDeadlineText, computeUrgencyText } from '@/lib/dateUtils';
 import { toast } from 'sonner';
 
 interface FormsComplianceViewProps {
@@ -109,10 +109,11 @@ export function FormsComplianceView({
   const [createDeadline, setCreateDeadline] = useState('');
   const [createDeadlinePicker, setCreateDeadlinePicker] = useState('');
   const [createDescription, setCreateDescription] = useState('');
-  const [createCategory, setCreateCategory] = useState<string>('Academic & LMS');
+  const [createCategory, setCreateCategory] = useState<string>('');
   const [createTargetSection, setCreateTargetSection] = useState<'ALL' | 'A' | 'B'>('ALL');
   const [createPrefillUrl, setCreatePrefillUrl] = useState('');
-  const [createFormType, setCreateFormType] = useState<'google-form' | 'spreadsheet'>('google-form');
+  const [createFormType, setCreateFormType] = useState<string>('');
+  const [createCustomFormType, setCreateCustomFormType] = useState('');
 
   // Edit form fields
   const [editTitle, setEditTitle] = useState('');
@@ -120,10 +121,11 @@ export function FormsComplianceView({
   const [editDeadline, setEditDeadline] = useState('');
   const [editDeadlinePicker, setEditDeadlinePicker] = useState('');
   const [editDescription, setEditDescription] = useState('');
-  const [editCategory, setEditCategory] = useState<string>('Academic & LMS');
+  const [editCategory, setEditCategory] = useState<string>('');
   const [editTargetSection, setEditTargetSection] = useState<'ALL' | 'A' | 'B'>('ALL');
   const [editPrefillUrl, setEditPrefillUrl] = useState('');
-  const [editFormType, setEditFormType] = useState<'google-form' | 'spreadsheet'>('google-form');
+  const [editFormType, setEditFormType] = useState<string>('');
+  const [editCustomFormType, setEditCustomFormType] = useState('');
 
   // Highlight referenced card on hash change (e.g. #form-{id}) with double blink
   useEffect(() => {
@@ -231,10 +233,6 @@ export function FormsComplianceView({
     window.open(targetUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const showNotificationToast = (message: string) => {
-    toast(message);
-  };
-
   const isValidUuid = (id?: string) =>
     Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
 
@@ -244,27 +242,69 @@ export function FormsComplianceView({
     setReportingForm(form);
   };
 
+  const isValidUrl = (url: string) => {
+    if (!url) return true;
+    try {
+      const full = url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`;
+      const parsed = new URL(full);
+      return Boolean(parsed.hostname && parsed.hostname.includes('.'));
+    } catch {
+      return false;
+    }
+  };
+
   const handleOpenCreate = () => {
     setCreateTitle('');
-    setCreateIssuer(user?.full_name || 'Academic Administration');
-    const defaultDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const defaultPicker = `${defaultDate.getFullYear()}-${pad(defaultDate.getMonth() + 1)}-${pad(defaultDate.getDate())}T18:00`;
-    setCreateDeadlinePicker(defaultPicker);
-    setCreateDeadline(formatPickerToDeadline(defaultPicker));
+    setCreateIssuer('');
+    setCreateDeadlinePicker('');
+    setCreateDeadline('');
     setCreateDescription('');
-    setCreateCategory('Academic & LMS');
+    setCreateCategory('');
     setCreateTargetSection('ALL');
-    setCreatePrefillUrl('https://docs.google.com/forms');
-    setCreateFormType('google-form');
+    setCreatePrefillUrl('');
+    setCreateFormType('');
+    setCreateCustomFormType('');
     setModalError(null);
     setIsCreateOpen(true);
   };
 
   const handleSaveCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createTitle.trim() || !createIssuer.trim()) {
-      setModalError('Title and Issuer are required.');
+    if (!createTitle.trim()) {
+      setModalError('Form title is required.');
+      return;
+    }
+    if (!createIssuer.trim()) {
+      setModalError('Issuer name is required.');
+      return;
+    }
+    if (!createCategory) {
+      setModalError('Please select a category.');
+      return;
+    }
+    if (!createFormType) {
+      setModalError('Please select a form type.');
+      return;
+    }
+    if (createFormType === 'custom' && !createCustomFormType.trim()) {
+      setModalError('Please enter a custom form type name.');
+      return;
+    }
+    if (!createDeadlinePicker) {
+      setModalError('Please select a deadline date and time.');
+      return;
+    }
+    const d = new Date(createDeadlinePicker);
+    if (isNaN(d.getTime())) {
+      setModalError('Invalid deadline date and time.');
+      return;
+    }
+    if (d.getTime() < Date.now()) {
+      setModalError('Deadline cannot be in the past.');
+      return;
+    }
+    if (createPrefillUrl.trim() && !isValidUrl(createPrefillUrl.trim())) {
+      setModalError('Please enter a valid URL (e.g. https://forms.google.com/...)');
       return;
     }
 
@@ -272,7 +312,8 @@ export function FormsComplianceView({
     setModalError(null);
 
     try {
-      const deadlineString = createDeadline || formatPickerToDeadline(createDeadlinePicker) || 'No Deadline Set';
+      const finalFormType = createFormType === 'custom' ? createCustomFormType.trim() : createFormType;
+      const isoDeadline = d.toISOString();
       const { data, error } = await supabase
         .from('compliance_forms')
         .insert({
@@ -281,9 +322,11 @@ export function FormsComplianceView({
           description: createDescription.trim(),
           category: createCategory,
           target_section: createTargetSection,
-          prefill_url: createPrefillUrl.trim() || 'https://docs.google.com/forms',
-          form_type: createFormType,
-          deadline: deadlineString,
+          prefill_url: createPrefillUrl.trim() || '',
+          form_type: finalFormType,
+          deadline: isoDeadline,
+          created_by: user?.id || null,
+          created_by_name: user?.full_name || createIssuer.trim() || null,
         })
         .select()
         .single();
@@ -301,10 +344,13 @@ export function FormsComplianceView({
         description: data.description || '',
         category: data.category as any,
         targetSection: data.target_section,
-        deadline: data.deadline,
+        deadline: formatDeadlineText(data.deadline),
+        urgencyText: computeUrgencyText(data.deadline),
         formType: (data.form_type as any) || 'google-form',
         prefillBaseUrl: data.prefill_url,
         status: 'pending',
+        createdByName: data.created_by_name || user?.full_name || null,
+        createdBy: data.created_by || null,
       };
 
       setLocalForms((prev) => [newForm, ...prev]);
@@ -317,7 +363,7 @@ export function FormsComplianceView({
       });
 
       setIsCreateOpen(false);
-      showNotificationToast(`Compliance form "${data.title}" published successfully.`);
+      toast.success(`Compliance form "${data.title}" published successfully.`);
     } catch (err: any) {
       setModalError(err.message || 'Failed to create compliance form.');
     } finally {
@@ -332,10 +378,16 @@ export function FormsComplianceView({
     setEditDeadline(form.deadline || '');
     setEditDeadlinePicker(parseDateToPicker(form.deadline || ''));
     setEditDescription(form.description || '');
-    setEditCategory(form.category || 'Academic & LMS');
+    setEditCategory(form.category || '');
     setEditTargetSection((form.targetSection as any) || 'ALL');
     setEditPrefillUrl(form.prefillBaseUrl || '');
-    setEditFormType(form.formType);
+    if (form.formType === 'google-form' || form.formType === 'spreadsheet' || form.formType === 'others') {
+      setEditFormType(form.formType);
+      setEditCustomFormType('');
+    } else {
+      setEditFormType('custom');
+      setEditCustomFormType(form.formType);
+    }
     setModalError(null);
     setIsEditOpen(true);
   };
@@ -348,12 +400,36 @@ export function FormsComplianceView({
       setModalError('Title and Issuer are required.');
       return;
     }
+    if (!editCategory) {
+      setModalError('Please select a category.');
+      return;
+    }
+    if (!editFormType) {
+      setModalError('Please select a form type.');
+      return;
+    }
+    if (editFormType === 'custom' && !editCustomFormType.trim()) {
+      setModalError('Please enter a custom form type name.');
+      return;
+    }
+    if (editPrefillUrl.trim() && !isValidUrl(editPrefillUrl.trim())) {
+      setModalError('Please enter a valid URL (e.g. https://forms.google.com/...)');
+      return;
+    }
 
     setActionLoading(true);
     setModalError(null);
 
     try {
-      const finalDeadline = editDeadline || formatPickerToDeadline(editDeadlinePicker) || 'No Deadline Set';
+      const finalFormType = editFormType === 'custom' ? editCustomFormType.trim() : editFormType;
+      let isoDeadline = editingForm.deadline;
+      if (editDeadlinePicker) {
+        const d = new Date(editDeadlinePicker);
+        if (!isNaN(d.getTime())) {
+          isoDeadline = d.toISOString();
+        }
+      }
+
       if (isValidUuid(editingForm.id)) {
         const { error } = await supabase
           .from('compliance_forms')
@@ -364,8 +440,8 @@ export function FormsComplianceView({
             category: editCategory,
             target_section: editTargetSection,
             prefill_url: editPrefillUrl.trim(),
-            form_type: editFormType,
-            deadline: finalDeadline,
+            form_type: finalFormType,
+            deadline: isoDeadline,
           })
           .eq('id', editingForm.id);
 
@@ -394,15 +470,16 @@ export function FormsComplianceView({
                 category: editCategory as any,
                 targetSection: editTargetSection,
                 prefillBaseUrl: editPrefillUrl.trim(),
-                formType: editFormType,
-                deadline: finalDeadline,
+                formType: finalFormType,
+                deadline: formatDeadlineText(isoDeadline),
+                urgencyText: computeUrgencyText(isoDeadline),
               }
             : f
         )
       );
 
       setIsEditOpen(false);
-      showNotificationToast(`Form "${editTitle.trim()}" updated successfully.`);
+      toast.success(`Form "${editTitle.trim()}" updated successfully.`);
     } catch (err: any) {
       setModalError(err.message || 'Failed to update form.');
     } finally {
@@ -445,7 +522,7 @@ export function FormsComplianceView({
 
       setLocalForms((prev) => prev.filter((f) => f.id !== deletingForm.id));
       setIsDeleteOpen(false);
-      showNotificationToast(`Form "${deletingForm.title}" deleted successfully.`);
+      toast.success(`Form "${deletingForm.title}" deleted successfully.`);
     } catch (err: any) {
       setModalError(err.message || 'Failed to delete form.');
     } finally {
@@ -507,7 +584,7 @@ export function FormsComplianceView({
         setLocalForms((prev) =>
           prev.map((f) => (f.id === formId ? { ...f, isPinned: !newPinned } : f))
         );
-        showNotificationToast('Failed to update pin state.');
+        toast.error('Failed to update pin state.');
         return;
       }
 
@@ -518,7 +595,7 @@ export function FormsComplianceView({
         metadata: { form_id: formId, is_pinned: newPinned },
       });
 
-      showNotificationToast(
+      toast.success(
         newPinned
           ? 'Form pinned to top globally for all campus users.'
           : 'Form unpinned from top.'
@@ -547,9 +624,9 @@ export function FormsComplianceView({
 
       setLocalForms([]);
       setIsDeleteAllOpen(false);
-      showNotificationToast('All campus compliance forms have been deleted.');
+      toast.success('All campus compliance forms have been deleted.');
     } catch (err: any) {
-      showNotificationToast(err.message || 'Failed to delete all forms.');
+      toast.error(err.message || 'Failed to delete all forms.');
     } finally {
       setDeleteAllLoading(false);
     }
@@ -761,16 +838,21 @@ export function FormsComplianceView({
                       {/* Header with Form Type badge & Urgency */}
                       <div className="flex items-start justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {/* Form Type Badge: #5746e3 for Google Form, "Spreadsheet" for spreadsheet */}
+                          {/* Form Type Badge: #5746e3 for Google Form, "Spreadsheet" for spreadsheet, or custom */}
                           {isSpreadsheet ? (
-                            <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold flex items-center gap-1 whitespace-nowrap shrink-0">
-                              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                            <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 font-semibold flex items-center gap-1 whitespace-nowrap shrink-0">
+                              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                               <span>Spreadsheet</span>
                             </span>
-                          ) : (
+                          ) : form.formType === 'google-form' ? (
                             <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-[#5746e3]/10 text-[#5746e3] border border-[#5746e3]/20 font-semibold flex items-center gap-1 whitespace-nowrap shrink-0">
                               <FileText className="w-3.5 h-3.5 text-[#5746e3]" />
                               <span>Google Form</span>
+                            </span>
+                          ) : (
+                            <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 font-semibold flex items-center gap-1 whitespace-nowrap shrink-0">
+                              <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                              <span className="capitalize">{form.formType}</span>
                             </span>
                           )}
 
@@ -876,6 +958,14 @@ export function FormsComplianceView({
                         <Clock className="w-3.5 h-3.5 text-secondary" />
                         <span>Deadline: {form.deadline}</span>
                       </div>
+
+                      {/* Created by info (Authority only) */}
+                      {!isStudent && (form.createdByName || form.createdBy) && (
+                        <div className="flex items-center gap-1.5 font-mono text-[11px] text-secondary pt-0.5 whitespace-nowrap">
+                          <ShieldCheck className="w-3.5 h-3.5 text-secondary shrink-0" />
+                          <span>Created by: {form.createdByName || form.issuer}</span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Action Toolbar with Circular To-Do Tick Button & "Register Now" */}
@@ -1252,10 +1342,10 @@ export function FormsComplianceView({
                   onValueChange={(val: any) => setCreateTargetSection(val)}
                 >
                   <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select section" />
+                    <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
-                    <SelectItem value="ALL">All Sections (Campus Wide)</SelectItem>
+                    <SelectItem value="ALL">All Section</SelectItem>
                     <SelectItem value="A">Section A Only</SelectItem>
                     <SelectItem value="B">Section B Only</SelectItem>
                   </SelectContent>
@@ -1265,13 +1355,15 @@ export function FormsComplianceView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Category</Label>
+                <Label className="text-xs font-semibold text-on-surface">
+                  Category <span className="text-rose-500">*</span>
+                </Label>
                 <Select
                   value={createCategory}
                   onValueChange={(val) => setCreateCategory(val)}
                 >
                   <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select category" />
+                    <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
                     <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
@@ -1284,21 +1376,40 @@ export function FormsComplianceView({
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Form Type</Label>
+                <Label className="text-xs font-semibold text-on-surface">
+                  Form Type <span className="text-rose-500">*</span>
+                </Label>
                 <Select
                   value={createFormType}
                   onValueChange={(val: any) => setCreateFormType(val)}
                 >
                   <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select type" />
+                    <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
                     <SelectItem value="google-form">Google Form</SelectItem>
-                    <SelectItem value="spreadsheet">Shared Spreadsheet</SelectItem>
+                    <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
+                    <SelectItem value="others">Others</SelectItem>
+                    <SelectItem value="custom">Custom</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
+
+            {createFormType === 'custom' && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Custom Form Type Name <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  value={createCustomFormType}
+                  onChange={(e) => setCreateCustomFormType(e.target.value)}
+                  placeholder="e.g. Typeform, Microsoft Form, Notion Sheet"
+                  className="rounded-xl border-outline-variant text-xs"
+                  required
+                />
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
@@ -1421,11 +1532,11 @@ export function FormsComplianceView({
                   value={editTargetSection}
                   onValueChange={(val: any) => setEditTargetSection(val)}
                 >
-                  <SelectTrigger className="rounded-xl border-outline-variant">
-                    <SelectValue placeholder="Select section" />
+                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                    <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
-                    <SelectItem value="ALL">All Sections (Campus Wide)</SelectItem>
+                    <SelectItem value="ALL">All Section</SelectItem>
                     <SelectItem value="A">Section A Only</SelectItem>
                     <SelectItem value="B">Section B Only</SelectItem>
                   </SelectContent>
@@ -1435,13 +1546,15 @@ export function FormsComplianceView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Category</Label>
+                <Label className="text-xs font-semibold text-on-surface">
+                  Category <span className="text-rose-500">*</span>
+                </Label>
                 <Select
                   value={editCategory}
                   onValueChange={(val) => setEditCategory(val)}
                 >
-                  <SelectTrigger className="rounded-xl border-outline-variant">
-                    <SelectValue placeholder="Select category" />
+                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                    <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
                     <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
@@ -1454,21 +1567,40 @@ export function FormsComplianceView({
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Form Type</Label>
+                <Label className="text-xs font-semibold text-on-surface">
+                  Form Type <span className="text-rose-500">*</span>
+                </Label>
                 <Select
                   value={editFormType}
                   onValueChange={(val: any) => setEditFormType(val)}
                 >
-                  <SelectTrigger className="rounded-xl border-outline-variant">
-                    <SelectValue placeholder="Select type" />
+                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                    <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
                     <SelectItem value="google-form">Google Form</SelectItem>
-                    <SelectItem value="spreadsheet">Shared Spreadsheet</SelectItem>
+                    <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
+                    <SelectItem value="others">Others</SelectItem>
+                    <SelectItem value="custom">Custom</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
+
+            {editFormType === 'custom' && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Custom Form Type Name <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  value={editCustomFormType}
+                  onChange={(e) => setEditCustomFormType(e.target.value)}
+                  placeholder="e.g. Typeform, Microsoft Form, Notion Sheet"
+                  className="rounded-xl border-outline-variant text-xs"
+                  required
+                />
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>

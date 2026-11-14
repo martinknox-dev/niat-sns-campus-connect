@@ -125,23 +125,23 @@ export function LoginDialog() {
   }
 
   return (
-    <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xl shadow-slate-200/40 dark:shadow-none p-6 sm:p-8 transition-all">
+    <div className="w-full max-w-md bg-surface-container-lowest text-on-surface rounded-2xl border border-surface-container shadow-xl p-6 sm:p-8 transition-all">
       {/* Header */}
       <div className="text-left">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+        <h1 className="text-2xl font-bold text-primary tracking-tight">
           Institutional Sign In
         </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+        <p className="text-sm text-on-surface-variant mt-1">
           Sign in with your student mail id
         </p>
       </div>
 
       {/* Subtle Divider */}
-      <div className="border-b border-slate-100 dark:border-slate-800/80 my-5" />
+      <div className="border-b border-surface-container my-5" />
 
       {/* Error Alert Banner */}
       {errorMessage && (
-        <div className="mb-5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 flex items-start gap-3 text-red-700 dark:text-red-400 text-sm animate-in fade-in duration-200">
+        <div className="mb-5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-3 text-rose-700 dark:text-rose-400 text-sm animate-in fade-in duration-200">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="leading-snug">{errorMessage}</div>
         </div>
@@ -153,7 +153,7 @@ export function LoginDialog() {
         <div className="space-y-1.5">
           <Label
             htmlFor="identifier"
-            className="text-sm font-semibold text-slate-800 dark:text-slate-200"
+            className="text-sm font-semibold text-on-surface"
           >
             Roll Number / Institutional Email
           </Label>
@@ -170,14 +170,14 @@ export function LoginDialog() {
               }
             }}
             placeholder="eg., student@snsct.org"
-            className={`h-11 px-3.5 text-sm rounded-lg transition-colors ${
+            className={`h-11 px-3.5 text-sm rounded-lg transition-colors bg-surface-container-lowest text-on-surface ${
               emailError
-                ? 'border-red-500 focus-visible:ring-red-500 bg-red-50/20'
-                : 'border-slate-300 dark:border-slate-700 focus-visible:ring-blue-600 focus-visible:border-blue-600'
+                ? 'border-rose-500 focus-visible:ring-rose-500 bg-rose-50/20'
+                : 'border-outline-variant focus-visible:ring-primary focus-visible:border-primary'
             }`}
           />
           {emailError && (
-            <p className="text-xs text-red-600 dark:text-red-400 font-medium pt-0.5">
+            <p className="text-xs text-rose-600 dark:text-rose-400 font-medium pt-0.5">
               {emailErrorMessage || 'Enter your roll number or institutional email'}
             </p>
           )}
@@ -188,14 +188,14 @@ export function LoginDialog() {
           <div className="flex items-center justify-between">
             <Label
               htmlFor="password"
-              className="text-sm font-semibold text-slate-800 dark:text-slate-200"
+              className="text-sm font-semibold text-on-surface"
             >
               Account Password
             </Label>
             <button
               type="button"
               onClick={handleForgotPassword}
-              className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline transition-colors"
+              className="text-sm font-medium text-primary hover:underline transition-colors"
             >
               Forgot password?
             </button>
@@ -208,12 +208,12 @@ export function LoginDialog() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="h-11 pl-3.5 pr-10 text-sm rounded-lg border-slate-300 dark:border-slate-700 focus-visible:ring-blue-600 focus-visible:border-blue-600"
+              className="h-11 pl-3.5 pr-10 text-sm rounded-lg border-outline-variant bg-surface-container-lowest text-on-surface focus-visible:ring-primary focus-visible:border-primary"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface transition-colors p-1"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? (

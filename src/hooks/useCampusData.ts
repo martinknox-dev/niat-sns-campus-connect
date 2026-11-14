@@ -110,6 +110,8 @@ export function useCampusData(student: StudentProfile) {
           custom_tsv_payload,
           is_pinned,
           created_at,
+          created_by,
+          created_by_name,
           user_form_submissions (
             id,
             submitted_at,
@@ -191,6 +193,8 @@ export function useCampusData(student: StudentProfile) {
             submittedAt: isSubmitted
               ? formatDateWithTime(submission.submitted_at)
               : undefined,
+            createdBy: row.created_by || null,
+            createdByName: row.created_by_name || null,
           }
 
           mappedForms.push(formRecord)
