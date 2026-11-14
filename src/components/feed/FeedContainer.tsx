@@ -12,6 +12,7 @@ import {
 import { StudentProfile, Notice, ComplianceForm, EventPass } from '@/types';
 import { AdvisoryBanner } from './AdvisoryBanner';
 import { FeedControlBar, FeedCategoryTab } from './FeedControlBar';
+import { FeedFilterDialog, FeedFilterState, INITIAL_FEED_FILTERS } from './FeedFilterDialog';
 import { CircularItem } from './CircularItem';
 import { RightUtilityRail } from '../dashboard/RightUtilityRail';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
@@ -69,12 +70,32 @@ export function FeedContainer({
 }: FeedContainerProps) {
   const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, memberships } = useAuth();
   const [notices, setNotices] = useState<Notice[]>(initialNotices);
-  const [activeTab, setActiveTab] = useState<FeedCategoryTab>('all');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPass, setSelectedPass] = useState<EventPass | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCreateNoticeOpen, setIsCreateNoticeOpen] = useState(false);
   const [emptyIndex, setEmptyIndex] = useState(0);
+  const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
+  const [filterMatrix, setFilterMatrix] = useState<FeedFilterState>(INITIAL_FEED_FILTERS);
+
+  const activeFilterCount = useMemo(() => {
+    return (
+      Number(filterMatrix.club !== 'ALL') +
+      Number(filterMatrix.sections.length > 0) +
+      Number(filterMatrix.categories.length > 0) +
+      Number(filterMatrix.pinnedOnly) +
+      Number(filterMatrix.recency !== 'ALL')
+    );
+  }, [filterMatrix]);
+
+  const availableClubs = useMemo(() => {
+    const clubs = new Set<string>();
+    notices.forEach((n) => {
+      if (n.issuerClub) clubs.add(n.issuerClub);
+    });
+    return Array.from(clubs).sort();
+  }, [notices]);
 
   useEffect(() => {
     setNotices(initialNotices);
@@ -100,7 +121,20 @@ export function FeedContainer({
     setNotices((prev) => prev.filter((n) => n.id !== id));
   };
 
-  const isFiltering = activeTab !== 'all' || searchQuery.trim().length > 0;
+  const handleToggleCategory = (catId: string) => {
+    if (catId === 'all') {
+      setSelectedCategories([]);
+      setFilterMatrix((prev) => ({ ...prev, categories: [] }));
+      return;
+    }
+    setSelectedCategories((prev) => {
+      const next = prev.includes(catId) ? prev.filter((c) => c !== catId) : [...prev, catId];
+      setFilterMatrix((fPrev) => ({ ...fPrev, categories: next }));
+      return next;
+    });
+  };
+
+  const isFiltering = selectedCategories.length > 0 || searchQuery.trim().length > 0 || activeFilterCount > 0;
 
   // 1. Strict Internal Section & Review Workflow Status Filtering
   const visibleNotices = useMemo(() => {
@@ -129,18 +163,38 @@ export function FeedContainer({
 
       if (!audienceMatch) return false;
 
-      // Tab category filter
-      if (activeTab === 'priority' && !notice.isPinned && notice.category !== 'priority') {
+      // Filter Matrix filters:
+      if (filterMatrix.club !== 'ALL' && notice.issuerClub !== filterMatrix.club) {
         return false;
       }
-      if (activeTab === 'workshops' && notice.category !== 'workshops') {
+
+      if (filterMatrix.sections.length > 0) {
+        if (notice.targetSection !== 'ALL' && !filterMatrix.sections.includes(notice.targetSection)) {
+          return false;
+        }
+      }
+
+      const activeCats = filterMatrix.categories.length > 0 ? filterMatrix.categories : selectedCategories;
+      if (activeCats.length > 0) {
+        const matchesCategory = activeCats.some((cat) => {
+          if (cat === 'priority') {
+            return notice.isPinned || notice.category === 'priority';
+          }
+          return notice.category === cat;
+        });
+        if (!matchesCategory) return false;
+      }
+
+      if (filterMatrix.pinnedOnly && !notice.isPinned) {
         return false;
       }
-      if (activeTab === 'hackathons' && notice.category !== 'hackathons') {
-        return false;
-      }
-      if (activeTab === 'inductions' && notice.category !== 'inductions') {
-        return false;
+
+      if (filterMatrix.recency !== 'ALL') {
+        const noticeTime = new Date(notice.createdAt).getTime();
+        const now = Date.now();
+        if (filterMatrix.recency === '24h' && now - noticeTime > 24 * 60 * 60 * 1000) return false;
+        if (filterMatrix.recency === '7d' && now - noticeTime > 7 * 24 * 60 * 60 * 1000) return false;
+        if (filterMatrix.recency === '30d' && now - noticeTime > 30 * 24 * 60 * 60 * 1000) return false;
       }
 
       // Search query filter
@@ -169,18 +223,19 @@ export function FeedContainer({
     });
   }, [
     notices,
-    activeTab,
+    selectedCategories,
     searchQuery,
     student.section,
     isDeveloper,
     isFaculty,
     isGeneralPresident,
     canManageClub,
+    filterMatrix,
   ]);
 
   useEffect(() => {
     setEmptyIndex(Math.floor(Math.random() * CASUAL_EMPTY_MESSAGES.length));
-  }, [visibleNotices.length, activeTab]);
+  }, [visibleNotices.length, selectedCategories]);
 
   // Highlight referenced notice on hash change (e.g. #notice-{id}) with scroll + double blink
   useEffect(() => {
@@ -189,8 +244,8 @@ export function FeedContainer({
     const triggerHighlight = () => {
       const hash = window.location.hash;
       if (hash && hash.startsWith('#notice-')) {
-        if (activeTab !== 'all') {
-          setActiveTab('all');
+        if (selectedCategories.length > 0) {
+          setSelectedCategories([]);
         }
         if (searchQuery) {
           setSearchQuery('');
@@ -211,7 +266,7 @@ export function FeedContainer({
     triggerHighlight();
     window.addEventListener('hashchange', triggerHighlight);
     return () => window.removeEventListener('hashchange', triggerHighlight);
-  }, [visibleNotices.length, activeTab, searchQuery]);
+  }, [visibleNotices.length, selectedCategories, searchQuery]);
 
   const handleOpenPass = (pass: EventPass) => {
     setSelectedPass(pass);
@@ -220,12 +275,12 @@ export function FeedContainer({
 
   const availableNoticeCategories = useMemo(() => {
     const cats = new Set<string>();
-    visibleNotices.forEach((n) => {
+    notices.forEach((n) => {
       if (n.category) cats.add(n.category);
       if (n.isPinned) cats.add('priority');
     });
     return Array.from(cats);
-  }, [visibleNotices]);
+  }, [notices]);
 
   const hasEvents = eventPasses && eventPasses.length > 0;
   const hasForms = complianceForms && complianceForms.length > 0;
@@ -238,8 +293,8 @@ export function FeedContainer({
 
       {/* 2. Feed Control Bar (Tabs, Search, Scope Indicators, Post CTA) */}
       <FeedControlBar
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
+        selectedCategories={selectedCategories}
+        onToggleCategory={handleToggleCategory}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         studentSection={student.section}
@@ -247,6 +302,8 @@ export function FeedContainer({
         canPostNotice={canPostNotice}
         onOpenCreateNotice={() => setIsCreateNoticeOpen(true)}
         availableCategories={availableNoticeCategories}
+        onOpenFilterDialog={() => setIsFilterDialogOpen(true)}
+        activeFilterCount={activeFilterCount}
       />
 
       {/* 3. Responsive Non-Overlapping Feed & Auxiliary Rail Layout */}
@@ -284,8 +341,9 @@ export function FeedContainer({
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('all');
+                  setSelectedCategories([]);
                   setSearchQuery('');
+                  setFilterMatrix(INITIAL_FEED_FILTERS);
                 }}
                 className="mt-2 px-5 py-2 bg-primary text-on-primary rounded-full font-sans text-label-md font-medium shadow-xs hover:bg-primary-container transition-all active:scale-95"
               >
@@ -349,6 +407,18 @@ export function FeedContainer({
         isOpen={isCreateNoticeOpen}
         onClose={() => setIsCreateNoticeOpen(false)}
         onNoticeCreated={handleNoticeCreated}
+      />
+
+      {/* Filter Matrix Modal */}
+      <FeedFilterDialog
+        isOpen={isFilterDialogOpen}
+        onClose={() => setIsFilterDialogOpen(false)}
+        filters={filterMatrix}
+        onFiltersChange={(newFilters) => {
+          setFilterMatrix(newFilters);
+          setSelectedCategories(newFilters.categories);
+        }}
+        availableClubs={availableClubs}
       />
     </div>
   );

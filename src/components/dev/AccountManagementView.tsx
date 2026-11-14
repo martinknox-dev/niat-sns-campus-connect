@@ -23,11 +23,13 @@ import {
   Eye,
   EyeOff,
   Image as ImageIcon,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { UserAvatar } from '@/components/ui/user-avatar'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
+import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
 import {
   Dialog,
   DialogContent,
@@ -79,7 +81,18 @@ export function AccountManagementView() {
   const [clubsList, setClubsList] = useState<ClubOption[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
-  const [roleFilter, setRoleFilter] = useState<string>('all')
+
+  const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
+  const [filterMatrix, setFilterMatrix] = useState<AccountFilterState>(INITIAL_ACCOUNT_FILTERS)
+
+  const activeFilterCount = useMemo(() => {
+    return (
+      Number(filterMatrix.roles.length > 0) +
+      Number(filterMatrix.club !== 'all') +
+      Number(filterMatrix.sections.length > 0) +
+      Number(filterMatrix.avatarStatus !== 'all')
+    )
+  }, [filterMatrix])
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -151,7 +164,35 @@ export function AccountManagementView() {
   // Filter accounts
   const filteredAccounts = useMemo(() => {
     return accounts.filter((acc) => {
-      const matchesRole = roleFilter === 'all' || acc.system_role === roleFilter
+      // Role filter from filterMatrix
+      if (filterMatrix.roles.length > 0 && !filterMatrix.roles.includes(acc.system_role)) {
+        return false
+      }
+
+      // Club filter
+      if (filterMatrix.club !== 'all') {
+        if (filterMatrix.club === 'none') {
+          if (acc.club_name) return false
+        } else if (acc.club_name !== filterMatrix.club) {
+          return false
+        }
+      }
+
+      // Section filter
+      if (filterMatrix.sections.length > 0) {
+        const matchSection = filterMatrix.sections.some((sec) => {
+          if (sec === 'none') return !acc.section
+          return acc.section === sec
+        })
+        if (!matchSection) return false
+      }
+
+      // Avatar filter
+      if (filterMatrix.avatarStatus !== 'all') {
+        if (filterMatrix.avatarStatus === 'has_avatar' && !acc.avatar_url) return false
+        if (filterMatrix.avatarStatus === 'no_avatar' && acc.avatar_url) return false
+      }
+
       const query = searchTerm.toLowerCase().trim()
       const matchesSearch =
         !query ||
@@ -159,9 +200,10 @@ export function AccountManagementView() {
         acc.email?.toLowerCase().includes(query) ||
         acc.roll_no?.toLowerCase().includes(query) ||
         acc.club_name?.toLowerCase().includes(query)
-      return matchesRole && matchesSearch
+
+      return matchesSearch
     })
-  }, [accounts, roleFilter, searchTerm])
+  }, [accounts, searchTerm, filterMatrix])
 
   const handleOpenCreate = () => {
     setFormRole('student')
@@ -413,69 +455,52 @@ export function AccountManagementView() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        {/* Role Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-          {[
-            { id: 'all', label: 'All Accounts', count: accounts.length },
-            {
-              id: 'student',
-              label: 'Students',
-              count: accounts.filter((a) => a.system_role === 'student').length,
-            },
-            {
-              id: 'president',
-              label: 'Presidents',
-              count: accounts.filter((a) => a.system_role === 'president').length,
-            },
-            {
-              id: 'vice_president',
-              label: 'Vice Presidents',
-              count: accounts.filter((a) => a.system_role === 'vice_president').length,
-            },
-            {
-              id: 'faculty',
-              label: 'Faculty',
-              count: accounts.filter((a) => a.system_role === 'faculty').length,
-            },
-            {
-              id: 'developer',
-              label: 'Developers',
-              count: accounts.filter((a) => a.system_role === 'developer').length,
-            },
-          ].map((pill) => (
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-on-surface-variant font-sans">
+            Showing <strong className="text-on-surface font-mono">{filteredAccounts.length}</strong> of{' '}
+            <span className="font-mono">{accounts.length}</span> accounts
+          </span>
+          {activeFilterCount > 0 && (
             <button
-              key={pill.id}
-              onClick={() => setRoleFilter(pill.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-                roleFilter === pill.id
-                  ? 'bg-primary text-on-primary shadow-xs'
-                  : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-              }`}
+              type="button"
+              onClick={() => setFilterMatrix(INITIAL_ACCOUNT_FILTERS)}
+              className="text-[11px] text-primary hover:underline font-medium ml-1"
             >
-              <span>{pill.label}</span>
-              <span
-                className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full ${
-                  roleFilter === pill.id
-                    ? 'bg-white/20 text-white'
-                    : 'bg-surface-container-highest text-on-surface'
-                }`}
-              >
-                {pill.count}
-              </span>
+              Reset filters
             </button>
-          ))}
+          )}
         </div>
 
-        {/* Search input */}
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search name, email, roll no, club..."
-            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
-          />
+        {/* Search input & Filter Button */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search name, email, roll no, club..."
+              className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setIsFilterDialogOpen(true)}
+            className={`rounded-xl border-outline-variant/60 flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold shrink-0 transition-colors ${
+              activeFilterCount > 0
+                ? 'bg-primary/10 text-primary border-primary/20'
+                : 'hover:bg-surface-container text-on-surface'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4 text-primary" />
+            <span>Filter</span>
+            {activeFilterCount > 0 && (
+              <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-primary text-on-primary font-bold">
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
         </div>
       </div>
 
@@ -1085,6 +1110,15 @@ export function AccountManagementView() {
             This action cascades to delete their profile, leadership assignments, and credentials immediately.
           </>
         }
+      />
+
+      {/* FILTER MATRIX DIALOG */}
+      <AccountFilterDialog
+        isOpen={isFilterDialogOpen}
+        onClose={() => setIsFilterDialogOpen(false)}
+        filters={filterMatrix}
+        onFiltersChange={setFilterMatrix}
+        clubsList={clubsList}
       />
     </div>
   )

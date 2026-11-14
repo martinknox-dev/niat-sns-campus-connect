@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, User, Smartphone, Sliders, LogOut } from 'lucide-react';
 import {
@@ -15,6 +15,8 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { UserAvatar } from '@/components/ui/user-avatar';
+import { SettingsDialog, SettingsTab } from '@/components/modals/SettingsDialog';
+import { fetchUserDevices } from '@/lib/deviceTracker';
 
 interface UserProfileMenuProps {
   student: StudentProfile;
@@ -23,6 +25,9 @@ interface UserProfileMenuProps {
 export function UserProfileMenu({ student }: UserProfileMenuProps) {
   const router = useRouter();
   const { user: authProfile, authUser, signOut } = useAuth();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [activeDevicesCount, setActiveDevicesCount] = useState<number>(student.activeDevicesCount ?? 1);
 
   const fullName =
     authProfile?.full_name ||
@@ -51,6 +56,23 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
     student.email ||
     (rollNo ? `${rollNo.toLowerCase()}@snsct.org` : 'student@snsct.org');
 
+  const userId = authProfile?.id || authUser?.id || '';
+
+  // Fetch initial active devices count
+  useEffect(() => {
+    if (!userId) return;
+    fetchUserDevices(userId).then((devs) => {
+      if (devs && devs.length > 0) {
+        setActiveDevicesCount(devs.length);
+      }
+    });
+  }, [userId]);
+
+  const handleOpenSettings = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setIsSettingsOpen(true);
+  };
+
   const handleSignOut = async () => {
     try {
       const supabase = createClient();
@@ -71,78 +93,94 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
   };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="User Profile Menu"
-          className="relative flex items-center gap-space-sm pl-1.5 pr-2.5 py-1 cursor-pointer group outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full transition-colors hover:bg-surface-container"
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="User Profile Menu"
+            className="relative flex items-center gap-space-sm pl-1.5 pr-2.5 py-1 cursor-pointer group outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full transition-colors hover:bg-surface-container"
+          >
+            <UserAvatar name={fullName} avatarUrl={avatarUrl} size="md" />
+            <div className="hidden xl:flex flex-col text-left">
+              <div className="flex items-center gap-space-xs whitespace-nowrap">
+                <span className="font-sans text-label-md text-on-surface font-semibold">
+                  {fullName}
+                </span>
+                {section && section !== 'none' && (
+                  <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
+                    Sec {section}
+                  </span>
+                )}
+              </div>
+            </div>
+            <ChevronDown className="w-4 h-4 text-on-surface-variant transition-transform duration-200 group-data-[state=open]:rotate-180 shrink-0" />
+          </button>
+        </DropdownMenuTrigger>
+
+        {/* Widened to w-72 with flex items preventing wrapping */}
+        <DropdownMenuContent
+          align="end"
+          className="w-72 bg-surface-container-lowest rounded-2xl shadow-xl p-2 text-on-surface text-body-sm space-y-1 border border-outline-variant/60"
         >
-          <UserAvatar name={fullName} avatarUrl={avatarUrl} size="md" />
-          <div className="hidden xl:flex flex-col text-left">
-            <div className="flex items-center gap-space-xs whitespace-nowrap">
-              <span className="font-sans text-label-md text-on-surface font-semibold">
+          <div className="px-3 py-2 border-b border-surface-container mb-1 flex items-center gap-2.5">
+            <UserAvatar name={fullName} avatarUrl={avatarUrl} size="md" />
+            <div className="min-w-0 flex-1">
+              <span className="block font-semibold text-primary font-sans text-label-md truncate">
                 {fullName}
               </span>
-              {section && section !== 'none' && (
-                <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
-                  Sec {section}
-                </span>
-              )}
+              <span className="block font-mono text-label-code-sm text-on-surface-variant truncate">
+                {email}
+              </span>
             </div>
           </div>
-          <ChevronDown className="w-4 h-4 text-on-surface-variant transition-transform duration-200 group-data-[state=open]:rotate-180 shrink-0" />
-        </button>
-      </DropdownMenuTrigger>
 
-      {/* Widened to w-72 with flex items preventing wrapping */}
-      <DropdownMenuContent
-        align="end"
-        className="w-72 bg-surface-container-lowest rounded-2xl shadow-xl p-2 text-on-surface text-body-sm space-y-1 border border-outline-variant/60"
-      >
-        <div className="px-3 py-2 border-b border-surface-container mb-1 flex items-center gap-2.5">
-          <UserAvatar name={fullName} avatarUrl={avatarUrl} size="md" />
-          <div className="min-w-0 flex-1">
-            <span className="block font-semibold text-primary font-sans text-label-md truncate">
-              {fullName}
+          <DropdownMenuItem className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap">
+            <User className="w-4 h-4 text-secondary shrink-0" />
+            <span className="font-medium">Edit Profile</span>
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onClick={() => handleOpenSettings('devices')}
+            className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
+          >
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Smartphone className="w-4 h-4 text-secondary shrink-0" />
+              <span className="font-medium">Linked Devices</span>
+            </div>
+            <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-surface-container text-secondary font-semibold shrink-0">
+              {activeDevicesCount} active
             </span>
-            <span className="block font-mono text-label-code-sm text-on-surface-variant truncate">
-              {email}
-            </span>
-          </div>
-        </div>
+          </DropdownMenuItem>
 
-        <DropdownMenuItem className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap">
-          <User className="w-4 h-4 text-secondary shrink-0" />
-          <span className="font-medium">Edit Profile</span>
-        </DropdownMenuItem>
+          {/* Preferences */}
+          <DropdownMenuItem
+            onClick={() => handleOpenSettings('general')}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
+          >
+            <Sliders className="w-4 h-4 text-secondary shrink-0" />
+            <span className="font-medium">Preferences</span>
+          </DropdownMenuItem>
 
-        <DropdownMenuItem className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <Smartphone className="w-4 h-4 text-secondary shrink-0" />
-            <span className="font-medium">Linked Devices</span>
-          </div>
-          <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-surface-container text-secondary font-semibold shrink-0">
-            {student.activeDevicesCount ?? 1} active
-          </span>
-        </DropdownMenuItem>
+          <DropdownMenuSeparator className="h-px bg-surface-container my-1" />
 
-        {/* Renamed from Account Settings to Preferences */}
-        <DropdownMenuItem className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap">
-          <Sliders className="w-4 h-4 text-secondary shrink-0" />
-          <span className="font-medium">Preferences</span>
-        </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={handleSignOut}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-error-container/30 text-error transition-colors cursor-pointer focus:bg-error-container/30 focus:text-error whitespace-nowrap"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span className="font-medium">Sign Out</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-        <DropdownMenuSeparator className="h-px bg-surface-container my-1" />
-
-        <DropdownMenuItem
-          onClick={handleSignOut}
-          className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-error-container/30 text-error transition-colors cursor-pointer focus:bg-error-container/30 focus:text-error whitespace-nowrap"
-        >
-          <LogOut className="w-4 h-4 shrink-0" />
-          <span className="font-medium">Sign Out</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      {/* Unified Settings & Preferences Dialog */}
+      <SettingsDialog
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        initialTab={settingsTab}
+        onDevicesCountChange={(count) => setActiveDevicesCount(count)}
+      />
+    </>
   );
 }

@@ -97,7 +97,7 @@ export function EventsPageView({
   const { user, isDeveloper, isFaculty, isPresident, isVicePresident, memberships, canAccessReports } = useAuth();
   const [supabase] = useState(() => createClient());
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterCategory, setFilterCategory] = useState<string>('All');
+  const [filterCategories, setFilterCategories] = useState<string[]>([]);
   const [availableClubs, setAvailableClubs] = useState<ClubOption[]>([]);
 
   // Leadership identification
@@ -712,14 +712,25 @@ export function EventsPageView({
 
     if (!matchesSearch) return false;
 
-    if (filterCategory !== 'All') {
-      if ((event.category || '').toLowerCase() !== filterCategory.toLowerCase()) {
-        return false;
-      }
+    if (filterCategories.length > 0) {
+      const matchesCat = filterCategories.some(
+        (c) => (event.category || '').toLowerCase() === c.toLowerCase()
+      );
+      if (!matchesCat) return false;
     }
 
     return true;
   });
+
+  const handleToggleCategory = (cat: string) => {
+    if (cat === 'All') {
+      setFilterCategories([]);
+      return;
+    }
+    setFilterCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  };
 
   return (
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-space-lg">
@@ -772,13 +783,18 @@ export function EventsPageView({
                     (e) => (e.category || '').toLowerCase() === cat.toLowerCase()
                   ).length;
 
+            const isAll = cat === 'All';
+            const isSelected = isAll
+              ? filterCategories.length === 0
+              : filterCategories.includes(cat);
+
             return (
               <button
                 key={cat}
                 type="button"
-                onClick={() => setFilterCategory(cat)}
+                onClick={() => handleToggleCategory(cat)}
                 className={`px-3.5 py-1.5 rounded-full font-sans text-xs font-medium transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                  filterCategory === cat
+                  isSelected
                     ? 'bg-primary text-on-primary shadow-xs font-semibold'
                     : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
                 }`}
@@ -786,7 +802,7 @@ export function EventsPageView({
                 <span>{cat}</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                    filterCategory === cat
+                    isSelected
                       ? 'bg-white/20 text-white'
                       : 'bg-surface-container-high text-on-surface-variant'
                   }`}

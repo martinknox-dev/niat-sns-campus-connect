@@ -20,6 +20,7 @@ import {
   formatDeadlineText,
   formatEventDateTime,
 } from '@/lib/dateUtils'
+import { getInitials } from '@/lib/utils'
 
 interface SessionSpecs {
   author_name?: string
@@ -133,9 +134,7 @@ export function useCampusData(student: StudentProfile) {
             id: row.id,
             title: row.title,
             issuerClub: row.club?.name || 'Campus Club',
-            issuerClubCode: row.club?.slug
-              ? row.club.slug.split('-')[0].toUpperCase()
-              : 'CLUB',
+            issuerClubCode: getInitials(row.club?.name || 'Campus Club', 'CC'),
             authorName:
               specs.author_name || row.author?.full_name || 'Faculty Advisor',
             authorRole: specs.author_role || 'Advisor',

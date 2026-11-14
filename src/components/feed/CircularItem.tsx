@@ -53,6 +53,7 @@ import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { toast } from 'sonner';
+import { getInitials } from '@/lib/utils';
 
 interface CircularItemProps {
   notice: Notice;
@@ -412,8 +413,13 @@ export function CircularItem({
       >
         {/* Left: Club & Circular Details */}
         <div className="flex items-start gap-3.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center text-primary font-sans text-headline-sm font-semibold shrink-0">
-            {notice.issuerClubCode || notice.issuerClub.substring(0, 3).toUpperCase()}
+          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-sans text-xs font-bold tracking-wider shrink-0 select-none">
+            {getInitials(
+              notice.issuerClubCode && notice.issuerClubCode.length <= 4 && !notice.issuerClubCode.includes('-')
+                ? notice.issuerClubCode
+                : notice.issuerClub,
+              'CC'
+            )}
           </div>
 
           <div className="min-w-0 flex-1">

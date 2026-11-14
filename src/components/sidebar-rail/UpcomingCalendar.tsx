@@ -42,7 +42,7 @@ export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) 
         {events.map((event) => (
           <div
             key={event.id}
-            className="p-space-sm bg-surface-container-low rounded-xl space-y-space-xs border border-surface-container/60"
+            className="p-space-sm bg-surface-container-low rounded-xl space-y-space-xs border border-outline-variant/40"
           >
             <div className="flex items-start justify-between gap-space-xs">
               <div>

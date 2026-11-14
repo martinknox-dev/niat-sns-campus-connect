@@ -27,6 +27,7 @@ import { noticeSchema } from '@/lib/validations'
 import { toast } from 'sonner'
 import { PlusCircle, Loader2, Send, CheckCircle2 } from 'lucide-react'
 import type { Notice, TargetAudience, StudentProfile } from '@/types'
+import { getInitials } from '@/lib/utils'
 
 interface ClubOption {
   id: string
@@ -190,13 +191,12 @@ export function CreateNoticeDialog({
         metadata: { notice_id: data.id, club_id: selectedClubId, status: initialStatus },
       })
 
+      const clubName = (data.club as any)?.name || chosenClub?.name || 'Campus Club'
       const newNotice: Notice = {
         id: data.id,
         title: data.title,
-        issuerClub: (data.club as any)?.name || chosenClub?.name || 'Campus Club',
-        issuerClubCode: (data.club as any)?.slug
-          ? (data.club as any).slug.split('-')[0].toUpperCase()
-          : chosenClub?.slug.split('-')[0].toUpperCase() || 'CLUB',
+        issuerClub: clubName,
+        issuerClubCode: getInitials(clubName, 'CC'),
         authorName: sessionSpecs.author_name,
         authorRole: sessionSpecs.author_role,
         authorAvatarUrl: sessionSpecs.author_avatar_url,

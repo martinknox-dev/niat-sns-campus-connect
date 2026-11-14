@@ -56,6 +56,8 @@ export interface OpportunityItem {
   liked_by: string[];
   created_by?: string | null;
   creator?: { id: string; full_name: string; avatar_url?: string } | null;
+  accepted_by?: string | null;
+  approver?: { id: string; full_name: string } | null;
   created_at: string;
 }
 
@@ -87,7 +89,7 @@ export function OpportunitiesView() {
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>(() => opportunitiesMemoryCache || []);
   const [isLoading, setIsLoading] = useState<boolean>(() => !opportunitiesMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedType, setSelectedType] = useState<string>('all');
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
 
   // Modals state
@@ -126,6 +128,10 @@ export function OpportunitiesView() {
             id,
             full_name,
             avatar_url
+          ),
+          approver:profiles!accepted_by (
+            id,
+            full_name
           )
         `)
         .order('created_at', { ascending: false });
@@ -392,7 +398,11 @@ export function OpportunitiesView() {
     try {
       const { error } = await supabase
         .from('campus_opportunities')
-        .update({ status: 'published', updated_at: new Date().toISOString() })
+        .update({
+          status: 'published',
+          accepted_by: user?.id || null,
+          updated_at: new Date().toISOString()
+        })
         .eq('id', item.id);
 
       if (error) throw error;
@@ -475,17 +485,37 @@ export function OpportunitiesView() {
 
     if (!matchesSearch) return false;
 
-    if (selectedType === 'pending') {
-      return item.status === 'pending_review';
+    const hasPendingFilter = selectedTypes.includes('pending');
+    const nonPendingTypes = selectedTypes.filter((t) => t !== 'pending');
+
+    if (selectedTypes.length > 0) {
+      const matchesPending = hasPendingFilter && item.status === 'pending_review';
+      const matchesNonPending =
+        nonPendingTypes.length > 0 &&
+        (item.status === 'published' || (canManage && !hasPendingFilter)) &&
+        nonPendingTypes.includes(item.type);
+
+      if (!matchesPending && !matchesNonPending) {
+        return false;
+      }
+    } else {
+      if (item.status === 'pending_review' && !canManage) {
+        return false;
+      }
     }
 
-    if (item.status === 'pending_review' && selectedType !== 'pending') {
-      return canManage; // Authorities can see pending in other tabs as well
-    }
-
-    const matchesType = selectedType === 'all' || item.type === selectedType;
-    return matchesType;
+    return true;
   });
+
+  const handleToggleType = (typeId: string) => {
+    if (typeId === 'all') {
+      setSelectedTypes([]);
+      return;
+    }
+    setSelectedTypes((prev) =>
+      prev.includes(typeId) ? prev.filter((t) => t !== typeId) : [...prev, typeId]
+    );
+  };
 
   return (
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
@@ -542,27 +572,32 @@ export function OpportunitiesView() {
             ].filter((tab) =>
               opportunities.some((o) => o.status === 'published' && o.type === tab.id)
             ),
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSelectedType(tab.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all ${
-                selectedType === tab.id
-                  ? 'bg-primary text-on-primary font-medium shadow-xs'
-                  : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ].map((tab) => {
+            const isAll = tab.id === 'all';
+            const isSelected = isAll ? selectedTypes.length === 0 : selectedTypes.includes(tab.id);
+
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleToggleType(tab.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all ${
+                  isSelected
+                    ? 'bg-primary text-on-primary font-medium shadow-xs'
+                    : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
 
           {canManage && pendingCount > 0 && (
             <button
               type="button"
-              onClick={() => setSelectedType('pending')}
+              onClick={() => handleToggleType('pending')}
               className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
-                selectedType === 'pending'
+                selectedTypes.includes('pending')
                   ? 'bg-amber-600 text-white font-semibold shadow-xs'
                   : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
               }`}
@@ -642,6 +677,11 @@ export function OpportunitiesView() {
                       {item.creator?.full_name && (
                         <span className="font-mono text-[11px] text-on-surface-variant">
                           • Posted by {item.creator.full_name}
+                        </span>
+                      )}
+                      {isDeveloper && item.approver?.full_name && (
+                        <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md font-medium">
+                          Accepted by: {item.approver.full_name}
                         </span>
                       )}
                     </div>

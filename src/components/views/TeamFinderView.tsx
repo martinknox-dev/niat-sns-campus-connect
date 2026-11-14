@@ -47,6 +47,7 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { getInitials } from '@/lib/utils';
 import { toast } from 'sonner';
 
 // =========================================================================
@@ -232,6 +233,7 @@ export function TeamFinderView() {
 
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [viewingMembersPost, setViewingMembersPost] = useState<TeamPost | null>(null);
 
   // Form Field State (Shared between Create & Edit)
   const [formProjectName, setFormProjectName] = useState('');
@@ -1493,13 +1495,22 @@ export function TeamFinderView() {
                         {post.event}
                       </span>
                     </div>
-                    <p className="text-xs text-on-surface-variant font-mono">
-                      Lead: <span className="text-primary font-semibold">{post.author_name}</span>{' '}
-                      {post.author_section && `• Sec-${post.author_section}`} • Squad Size:{' '}
-                      <span className="font-bold text-primary">
-                        {realCount}
-                        {post.slots_capacity !== null && `/${post.slots_capacity}`}
-                      </span>
+                    <p className="text-xs text-on-surface-variant font-mono flex items-center gap-1.5 flex-wrap">
+                      <span>Lead: <strong className="text-primary font-semibold">{post.author_name}</strong></span>{' '}
+                      {post.author_section && <span>• Sec-{post.author_section}</span>}
+                      <span>• Squad Size:</span>
+                      <button
+                        type="button"
+                        onClick={() => setViewingMembersPost(post)}
+                        className="inline-flex items-center gap-1 font-bold text-primary hover:underline cursor-pointer bg-primary/10 px-2 py-0.5 rounded-md transition-colors"
+                        title="Click to view team members"
+                      >
+                        <Users className="w-3.5 h-3.5 text-primary" />
+                        <span>
+                          {realCount}
+                          {post.slots_capacity !== null && `/${post.slots_capacity}`}
+                        </span>
+                      </button>
                     </p>
                   </div>
                 </div>
@@ -2239,14 +2250,22 @@ export function TeamFinderView() {
                           {team.event}
                         </span>
 
-                        {/* Real Count ratio: Raw numbers e.g. 2/4 or 2 with people icon */}
-                        <div className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container text-on-surface flex items-center gap-1 shrink-0">
+                        {/* Real Count ratio: Clickable to view team members */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setViewingMembersPost(team);
+                          }}
+                          className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                          title="Click to view team members list"
+                        >
                           <Users className="w-3.5 h-3.5 text-secondary shrink-0" />
                           <span>
                             {realCount}
                             {team.slots_capacity !== null && `/${team.slots_capacity}`}
                           </span>
-                        </div>
+                        </button>
                       </div>
 
                       {/* Project Title */}
@@ -3278,6 +3297,128 @@ export function TeamFinderView() {
         targetIssuer={reportingTarget.issuer}
         onSubmitSuccess={(msg) => toast.success(msg)}
       />
+
+      {/* 8. SQUAD MEMBERS LIST MODAL */}
+      <Dialog open={!!viewingMembersPost} onOpenChange={(open) => !open && setViewingMembersPost(null)}>
+        <DialogContent className="max-w-md w-full bg-surface-container-lowest border border-outline-variant/60 rounded-3xl p-6 shadow-2xl space-y-4">
+          <DialogHeader className="pb-3 border-b border-surface-container">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
+                <Users className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="text-base font-bold font-sans text-on-surface truncate">
+                  {viewingMembersPost?.project_name} Squad
+                </DialogTitle>
+                <DialogDescription className="text-xs text-on-surface-variant font-sans truncate">
+                  {viewingMembersPost?.event} •{' '}
+                  <span className="font-mono font-semibold text-primary">
+                    {viewingMembersPost ? getRealMemberCount(viewingMembersPost) : 0}
+                    {viewingMembersPost?.slots_capacity !== null && `/${viewingMembersPost?.slots_capacity}`} members
+                  </span>
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-2.5 max-h-[55vh] overflow-y-auto no-scrollbar pr-1">
+            {/* Squad Lead / Organizer */}
+            {viewingMembersPost && (
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-surface-container-low border border-surface-container">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold text-xs shrink-0 font-sans">
+                    {getInitials(viewingMembersPost.author_name)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-on-surface truncate">
+                        {viewingMembersPost.author_name}
+                      </span>
+                      {viewingMembersPost.author_section && (
+                        <span className="font-mono text-[10px] text-on-surface-variant">
+                          Sec-{viewingMembersPost.author_section}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-primary font-medium block truncate">
+                      {viewingMembersPost.author_role || 'Squad Organizer'}
+                    </span>
+                  </div>
+                </div>
+                <span className="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-bold shrink-0 ml-2">
+                  Lead
+                </span>
+              </div>
+            )}
+
+            {/* Other Accepted Squad Members */}
+            {viewingMembersPost &&
+              viewingMembersPost.members
+                .filter(
+                  (m) =>
+                    m.id !== viewingMembersPost.author_id &&
+                    (m.status === 'accepted' || !m.status)
+                )
+                .map((member, idx) => (
+                  <div
+                    key={member.id || idx}
+                    className="flex items-center justify-between p-3 rounded-2xl bg-surface-container-lowest border border-outline-variant/60"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-secondary/15 text-secondary flex items-center justify-center font-bold text-xs shrink-0 font-sans">
+                        {getInitials(member.name)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-semibold text-on-surface truncate">
+                            {member.name}
+                          </span>
+                          {member.section && (
+                            <span className="font-mono text-[10px] text-on-surface-variant">
+                              Sec-{member.section}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-on-surface-variant block truncate">
+                          {member.role || 'Squad Member'}
+                          {member.roll_no ? ` • ${member.roll_no}` : ''}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="font-mono text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-200 dark:border-emerald-800 shrink-0 ml-2">
+                      Active
+                    </span>
+                  </div>
+                ))}
+
+            {viewingMembersPost &&
+              viewingMembersPost.members.filter(
+                (m) =>
+                  m.id !== viewingMembersPost.author_id &&
+                  (m.status === 'accepted' || !m.status)
+              ).length === 0 && (
+                <div className="p-6 text-center rounded-2xl bg-surface-container-low border border-surface-container space-y-1">
+                  <p className="text-xs font-medium text-on-surface">No additional members yet</p>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Pending join requests will appear here once accepted by the squad organizer.
+                  </p>
+                </div>
+              )}
+          </div>
+
+          <DialogFooter className="pt-2 border-t border-surface-container">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setViewingMembersPost(null)}
+              className="w-full text-xs text-on-surface-variant hover:bg-surface-container rounded-xl"
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

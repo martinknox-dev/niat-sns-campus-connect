@@ -73,7 +73,7 @@ export function RightRailSkeleton() {
           {[1, 2].map((k) => (
             <div
               key={`cal-skel-${k}`}
-              className="p-3 bg-surface-container-low rounded-xl space-y-2 border border-surface-container/60"
+              className="p-3 bg-surface-container-low rounded-xl space-y-2 border border-outline-variant/40"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-1.5 flex-1">

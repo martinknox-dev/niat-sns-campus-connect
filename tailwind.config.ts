@@ -1,5 +1,14 @@
 import type { Config } from "tailwindcss";
 
+const withOpacity = (variableName: string): any => {
+  return ({ opacityValue }: { opacityValue?: string }) => {
+    if (opacityValue !== undefined) {
+      return `color-mix(in srgb, var(${variableName}) calc(${opacityValue} * 100%), transparent)`;
+    }
+    return `var(${variableName})`;
+  };
+};
+
 const config: Config = {
   darkMode: ["class"],
   content: [
@@ -9,16 +18,19 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      borderColor: {
+        DEFAULT: "var(--outline-variant)",
+      },
       colors: {
-        surface: "var(--surface)",
-        "surface-container": "var(--surface-container)",
-        "surface-container-low": "var(--surface-container-low)",
-        "surface-container-lowest": "var(--surface-container-lowest)",
-        "surface-container-high": "var(--surface-container-high)",
-        "surface-container-highest": "var(--surface-container-highest)",
-        "surface-variant": "var(--surface-variant)",
-        "surface-bright": "var(--surface-bright)",
-        "surface-dim": "var(--surface-dim)",
+        surface: withOpacity("--surface"),
+        "surface-container": withOpacity("--surface-container"),
+        "surface-container-low": withOpacity("--surface-container-low"),
+        "surface-container-lowest": withOpacity("--surface-container-lowest"),
+        "surface-container-high": withOpacity("--surface-container-high"),
+        "surface-container-highest": withOpacity("--surface-container-highest"),
+        "surface-variant": withOpacity("--surface-variant"),
+        "surface-bright": withOpacity("--surface-bright"),
+        "surface-dim": withOpacity("--surface-dim"),
         "surface-tint": "rgb(37, 99, 235)",
         "inverse-surface": "#1e293b",
         "inverse-on-surface": "#f1f5f9",
@@ -42,9 +54,9 @@ const config: Config = {
         "on-secondary": "#ffffff",
         "secondary-container": "#bfdbfe",
         "on-secondary-container": "#1e40af",
-        "secondary-fixed": "var(--secondary-fixed)",
+        "secondary-fixed": withOpacity("--secondary-fixed"),
         "secondary-fixed-dim": "#bfdbfe",
-        "on-secondary-fixed": "var(--on-secondary-fixed)",
+        "on-secondary-fixed": withOpacity("--on-secondary-fixed"),
         "on-secondary-fixed-variant": "#2563eb",
         tertiary: "#047857",
         "on-tertiary": "#ffffff",
@@ -54,12 +66,12 @@ const config: Config = {
         "tertiary-fixed-dim": "#a7f3d0",
         "on-tertiary-fixed": "#064e3b",
         "on-tertiary-fixed-variant": "#047857",
-        "on-surface": "var(--on-surface)",
-        "on-surface-variant": "var(--on-surface-variant)",
-        background: "var(--surface)",
-        "on-background": "var(--on-surface)",
-        outline: "var(--outline)",
-        "outline-variant": "var(--outline-variant)",
+        "on-surface": withOpacity("--on-surface"),
+        "on-surface-variant": withOpacity("--on-surface-variant"),
+        background: withOpacity("--surface"),
+        "on-background": withOpacity("--on-surface"),
+        outline: withOpacity("--outline"),
+        "outline-variant": withOpacity("--outline-variant"),
         error: {
           DEFAULT: "#ef4444",
           foreground: "#ffffff",
@@ -68,25 +80,25 @@ const config: Config = {
         "error-container": "#fee2e2",
         "on-error-container": "#991b1b",
         // Shadcn UI mapped tokens
-        border: "var(--outline-variant)",
-        input: "var(--outline-variant)",
+        border: withOpacity("--outline-variant"),
+        input: withOpacity("--outline-variant"),
         ring: "rgb(37, 99, 235)",
-        foreground: "var(--on-surface)",
+        foreground: withOpacity("--on-surface"),
         muted: {
-          DEFAULT: "var(--surface-container)",
-          foreground: "var(--on-surface-variant)",
+          DEFAULT: withOpacity("--surface-container"),
+          foreground: withOpacity("--on-surface-variant"),
         },
         accent: {
-          DEFAULT: "var(--surface-container-high)",
+          DEFAULT: withOpacity("--surface-container-high"),
           foreground: "rgb(37, 99, 235)",
         },
         popover: {
-          DEFAULT: "var(--surface-container-lowest)",
-          foreground: "var(--on-surface)",
+          DEFAULT: withOpacity("--surface-container-lowest"),
+          foreground: withOpacity("--on-surface"),
         },
         card: {
-          DEFAULT: "var(--surface-container-lowest)",
-          foreground: "var(--on-surface)",
+          DEFAULT: withOpacity("--surface-container-lowest"),
+          foreground: withOpacity("--on-surface"),
         },
       },
       fontFamily: {

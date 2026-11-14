@@ -6,6 +6,7 @@ import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
 import { AppShellLoadingSkeleton } from '@/components/skeletons/CampusSkeletons';
 import type { StudentProfile, DashboardView } from '@/types';
+import { registerCurrentDevice } from '@/lib/deviceTracker';
 
 interface CampusAppShellProps {
   children?: React.ReactNode;
@@ -46,6 +47,14 @@ export function CampusAppShell({
       return;
     }
   }, [isLoading, authUser, user, isDevRoute, isReportsRoute, isDeveloper, canAccessReports, isLoginPage, router]);
+
+  // Automatically register and heartbeat the active device
+  useEffect(() => {
+    const activeUserId = user?.id || authUser?.id;
+    if (activeUserId && !isLoginPage) {
+      registerCurrentDevice(activeUserId);
+    }
+  }, [user?.id, authUser?.id, isLoginPage]);
 
   // Login page bypasses the campus app shell completely
   if (isLoginPage) {

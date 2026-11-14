@@ -54,6 +54,8 @@ export interface ShowcaseProject {
   status: 'published' | 'pending_review';
   created_by?: string | null;
   creator?: { id: string; full_name: string; avatar_url?: string } | null;
+  accepted_by?: string | null;
+  approver?: { id: string; full_name: string } | null;
   created_at: string;
 }
 
@@ -93,7 +95,7 @@ export function ShowcaseVaultView() {
   const [projects, setProjects] = useState<ShowcaseProject[]>(() => showcaseMemoryCache || []);
   const [isLoading, setIsLoading] = useState<boolean>(() => !showcaseMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -144,6 +146,10 @@ export function ShowcaseVaultView() {
             id,
             full_name,
             avatar_url
+          ),
+          approver:profiles!accepted_by (
+            id,
+            full_name
           )
         `)
         .order('stars', { ascending: false });
@@ -404,7 +410,11 @@ export function ShowcaseVaultView() {
     try {
       const { error } = await supabase
         .from('campus_showcases')
-        .update({ status: 'published', updated_at: new Date().toISOString() })
+        .update({
+          status: 'published',
+          accepted_by: user?.id || null,
+          updated_at: new Date().toISOString()
+        })
         .eq('id', item.id);
 
       if (error) throw error;
@@ -499,20 +509,37 @@ export function ShowcaseVaultView() {
 
     if (!matchesSearch) return false;
 
-    if (selectedCategory === 'pending') {
-      return item.status === 'pending_review';
-    }
+    const hasPendingFilter = selectedCategories.includes('pending');
+    const nonPendingCategories = selectedCategories.filter((c) => c !== 'pending');
 
-    if (item.status === 'pending_review' && selectedCategory !== 'pending') {
-      return canManage;
-    }
+    if (selectedCategories.length > 0) {
+      const matchesPending = hasPendingFilter && item.status === 'pending_review';
+      const matchesNonPending =
+        nonPendingCategories.length > 0 &&
+        (item.status === 'published' || (canManage && !hasPendingFilter)) &&
+        nonPendingCategories.includes(item.category);
 
-    if (selectedCategory !== 'All' && item.category !== selectedCategory) {
-      return false;
+      if (!matchesPending && !matchesNonPending) {
+        return false;
+      }
+    } else {
+      if (item.status === 'pending_review' && !canManage) {
+        return false;
+      }
     }
 
     return true;
   });
+
+  const handleToggleCategory = (cat: string) => {
+    if (cat === 'All') {
+      setSelectedCategories([]);
+      return;
+    }
+    setSelectedCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  };
 
   return (
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
@@ -559,27 +586,34 @@ export function ShowcaseVaultView() {
       {/* Filter Bar & Search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {dynamicCategories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all ${
-                selectedCategory === cat
-                  ? 'bg-primary text-on-primary font-medium shadow-xs'
-                  : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+          {dynamicCategories.map((cat) => {
+            const isAll = cat === 'All';
+            const isSelected = isAll
+              ? selectedCategories.length === 0
+              : selectedCategories.includes(cat);
+
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => handleToggleCategory(cat)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all ${
+                  isSelected
+                    ? 'bg-primary text-on-primary font-medium shadow-xs'
+                    : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                }`}
+              >
+                {cat}
+              </button>
+            );
+          })}
 
           {canManage && pendingCount > 0 && (
             <button
               type="button"
-              onClick={() => setSelectedCategory('pending')}
+              onClick={() => handleToggleCategory('pending')}
               className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
-                selectedCategory === 'pending'
+                selectedCategories.includes('pending')
                   ? 'bg-amber-600 text-white font-semibold shadow-xs'
                   : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
               }`}
@@ -661,9 +695,14 @@ export function ShowcaseVaultView() {
                     </h3>
                     <div className="flex items-center gap-2 flex-wrap text-xs text-secondary mt-0.5">
                       <span className="font-medium">By {item.team}</span>
-                      {item.creator?.full_name && (
-                        <span className="font-mono text-[11px] text-on-surface-variant">
-                          • Posted by {item.creator.full_name}
+                      {isDeveloper && item.creator?.full_name && (
+                        <span className="font-mono text-[11px] text-on-surface-variant bg-surface-container px-2 py-0.5 rounded-md">
+                          Author: {item.creator.full_name}
+                        </span>
+                      )}
+                      {isDeveloper && item.approver?.full_name && (
+                        <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md font-medium">
+                          Accepted by: {item.approver.full_name}
                         </span>
                       )}
                     </div>

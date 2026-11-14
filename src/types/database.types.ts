@@ -84,6 +84,7 @@ export type Database = {
       }
       campus_opportunities: {
         Row: {
+          accepted_by: string | null
           apply_url: string
           created_at: string
           created_by: string | null
@@ -101,6 +102,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          accepted_by?: string | null
           apply_url: string
           created_at?: string
           created_by?: string | null
@@ -118,6 +120,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          accepted_by?: string | null
           apply_url?: string
           created_at?: string
           created_by?: string | null
@@ -135,6 +138,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "campus_opportunities_accepted_by_fkey"
+            columns: ["accepted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "campus_opportunities_created_by_fkey"
             columns: ["created_by"]
@@ -227,6 +237,7 @@ export type Database = {
       }
       campus_showcases: {
         Row: {
+          accepted_by: string | null
           category: string
           created_at: string
           created_by: string | null
@@ -243,6 +254,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          accepted_by?: string | null
           category?: string
           created_at?: string
           created_by?: string | null
@@ -259,6 +271,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          accepted_by?: string | null
           category?: string
           created_at?: string
           created_by?: string | null
@@ -275,6 +288,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "campus_showcases_accepted_by_fkey"
+            columns: ["accepted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "campus_showcases_created_by_fkey"
             columns: ["created_by"]
@@ -894,6 +914,53 @@ export type Database = {
           },
         ]
       }
+      user_devices: {
+        Row: {
+          browser: string | null
+          created_at: string
+          device_name: string
+          device_type: string
+          id: string
+          ip_address: string | null
+          is_current: boolean
+          last_active_at: string
+          os: string | null
+          user_id: string
+        }
+        Insert: {
+          browser?: string | null
+          created_at?: string
+          device_name: string
+          device_type?: string
+          id?: string
+          ip_address?: string | null
+          is_current?: boolean
+          last_active_at?: string
+          os?: string | null
+          user_id: string
+        }
+        Update: {
+          browser?: string | null
+          created_at?: string
+          device_name?: string
+          device_type?: string
+          id?: string
+          ip_address?: string | null
+          is_current?: boolean
+          last_active_at?: string
+          os?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_devices_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1208,6 +1275,9 @@ export type TeamPostMessageUpdate = TablesUpdate<"team_post_messages">
 
 export type ShowcaseStarRow = Tables<"showcase_stars">
 export type OpportunityLikeRow = Tables<"opportunity_likes">
+export type UserDeviceRow = Tables<"user_devices">
+export type UserDeviceInsert = TablesInsert<"user_devices">
+export type UserDeviceUpdate = TablesUpdate<"user_devices">
 
 export type UserSection = Enums<"user_section">
 export type SystemRole = Enums<"system_role">

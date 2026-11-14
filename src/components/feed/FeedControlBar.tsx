@@ -13,8 +13,10 @@ export type FeedCategoryTab =
   | 'inductions';
 
 interface FeedControlBarProps {
-  activeTab: FeedCategoryTab;
-  onTabChange: (tab: FeedCategoryTab) => void;
+  selectedCategories?: string[];
+  activeTab?: FeedCategoryTab;
+  onTabChange?: (tab: FeedCategoryTab) => void;
+  onToggleCategory?: (tab: string) => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   studentSection?: Section;
@@ -22,6 +24,8 @@ interface FeedControlBarProps {
   onOpenCreateNotice?: () => void;
   canPostNotice?: boolean;
   availableCategories?: string[];
+  onOpenFilterDialog?: () => void;
+  activeFilterCount?: number;
 }
 
 const TABS: { id: FeedCategoryTab; label: string }[] = [
@@ -33,8 +37,10 @@ const TABS: { id: FeedCategoryTab; label: string }[] = [
 ];
 
 export function FeedControlBar({
-  activeTab,
+  selectedCategories,
+  activeTab = 'all',
   onTabChange,
+  onToggleCategory,
   searchQuery,
   onSearchChange,
   studentSection = 'A',
@@ -42,6 +48,8 @@ export function FeedControlBar({
   onOpenCreateNotice,
   canPostNotice = false,
   availableCategories,
+  onOpenFilterDialog,
+  activeFilterCount = 0,
 }: FeedControlBarProps) {
   const visibleTabs = React.useMemo(() => {
     if (!availableCategories) return TABS;
@@ -57,12 +65,26 @@ export function FeedControlBar({
         {/* Category Tabs - Curvy Rounded-Full */}
         <div className="flex items-center overflow-x-auto gap-1.5 bg-surface-container-low p-1.5 rounded-full shrink-0 no-scrollbar">
           {visibleTabs.map((tab) => {
-            const isActive = activeTab === tab.id;
+            const isAll = tab.id === 'all';
+            const isActive = selectedCategories
+              ? isAll
+                ? selectedCategories.length === 0
+                : selectedCategories.includes(tab.id)
+              : activeTab === tab.id;
+
+            const handleClick = () => {
+              if (onToggleCategory) {
+                onToggleCategory(tab.id);
+              } else if (onTabChange) {
+                onTabChange(tab.id);
+              }
+            };
+
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => onTabChange(tab.id)}
+                onClick={handleClick}
                 className={`px-4 py-1.5 rounded-full font-sans text-label-md whitespace-nowrap transition-all duration-150 ${
                   isActive
                     ? 'bg-primary text-on-primary font-medium shadow-xs scale-100'
@@ -102,23 +124,24 @@ export function FeedControlBar({
       </div>
 
       {/* Scope / Status Sub-bar */}
-      <div className="flex items-center justify-between px-space-xs">
-        <div className="flex items-center gap-space-xs font-mono text-label-code-sm text-on-surface-variant">
-          <span className="w-2 h-2 rounded-full bg-primary inline-block animate-pulse" />
-          <span>
-            Showing {noticeCount} active notices for Section {studentSection}
-          </span>
-        </div>
-
-        <div className="hidden sm:flex items-center gap-space-md font-mono text-label-code-sm text-on-surface-variant">
-          <span>Sort: Chronological (Newest First)</span>
-          <span>•</span>
+      <div className="flex items-center justify-end px-space-xs">
+        <div className="flex items-center gap-space-md font-mono text-label-code-sm text-on-surface-variant">
           <button
             type="button"
-            className="hover:text-primary transition-colors flex items-center gap-1 font-medium"
+            onClick={onOpenFilterDialog}
+            className={`transition-colors flex items-center gap-1.5 font-medium px-2.5 py-1 rounded-full ${
+              activeFilterCount > 0
+                ? 'bg-primary/10 text-primary border border-primary/20'
+                : 'hover:text-primary hover:bg-surface-container'
+            }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Filter Matrix</span>
+            {activeFilterCount > 0 && (
+              <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-primary text-on-primary font-bold">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
