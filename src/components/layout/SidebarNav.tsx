@@ -32,7 +32,7 @@ export function SidebarNav({
   eventsCount = 0,
   reportsCount = 0,
 }: SidebarNavProps) {
-  const { isDeveloper, canAccessReports } = useAuth();
+  const { isDeveloper, canAccessReports, isStudent } = useAuth();
 
   // Track seen counts/status in localStorage
   const [unseenEventsCount, setUnseenEventsCount] = useState<number>(0);
@@ -105,7 +105,8 @@ export function SidebarNav({
 
   return (
     <aside className="fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest z-30 flex flex-col justify-between py-space-md shadow-[0_1px_8px_rgba(0,0,0,0.02)] border-r border-surface-container">
-      <div className="flex flex-col px-3">
+      <div className="flex flex-col px-3 overflow-y-auto no-scrollbar flex-1 pb-4">
+        {/* Core Navigation (Home & Events + Authority Reports) */}
         <nav className="space-y-1.5">
           {/* 1. Home / Circulars */}
           <button
@@ -119,48 +120,11 @@ export function SidebarNav({
           >
             <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
               <Layers className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate">Home / Circulars</span>
+              <span className="font-sans text-sm truncate font-medium">Home / Circulars</span>
             </div>
           </button>
 
-          {/* 2. Forms & Compliance with non-overlapping dynamic badge */}
-          <button
-            type="button"
-            onClick={() => onSelectView('forms')}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
-              currentView === 'forms'
-                ? 'bg-primary text-on-primary font-semibold shadow-xs'
-                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
-              <FileCheck2 className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate font-medium">Forms &amp; Compliance</span>
-            </div>
-            {pendingFormsCount > 0 ? (
-              <span
-                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap transition-colors ${
-                  currentView === 'forms'
-                    ? 'bg-white text-primary'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {pendingFormsCount} Due
-              </span>
-            ) : (
-              <span
-                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                  currentView === 'forms'
-                    ? 'bg-white text-primary'
-                    : 'bg-emerald-100 text-emerald-800'
-                }`}
-              >
-                All Done
-              </span>
-            )}
-          </button>
-
-          {/* Events */}
+          {/* 2. Events */}
           <button
             type="button"
             onClick={() => onSelectView('events')}
@@ -187,115 +151,7 @@ export function SidebarNav({
             )}
           </button>
 
-          {/* 3. Opportunities */}
-          <button
-            type="button"
-            onClick={() => onSelectView('opportunities')}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
-              currentView === 'opportunities'
-                ? 'bg-primary text-on-primary font-semibold shadow-xs'
-                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
-              <Briefcase className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate font-medium">Opportunities</span>
-            </div>
-            {!hasSeenOpportunities && (
-              <span
-                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                  currentView === 'opportunities'
-                    ? 'bg-white text-primary'
-                    : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
-                }`}
-              >
-                4 New
-              </span>
-            )}
-          </button>
-
-          {/* 4. Clubs Directory */}
-          <button
-            type="button"
-            onClick={() => onSelectView('clubs')}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
-              currentView === 'clubs'
-                ? 'bg-primary text-on-primary font-semibold shadow-xs'
-                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
-              <Users className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate font-medium">Clubs Directory</span>
-            </div>
-            {!hasSeenClubs && (
-              <span
-                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                  currentView === 'clubs'
-                    ? 'bg-white text-primary'
-                    : 'bg-surface-container text-secondary'
-                }`}
-              >
-                8
-              </span>
-            )}
-          </button>
-
-          {/* 5. Showcase & Vault */}
-          <button
-            type="button"
-            onClick={() => onSelectView('vault')}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
-              currentView === 'vault'
-                ? 'bg-primary text-on-primary font-semibold shadow-xs'
-                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
-              <Archive className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate font-medium">Showcase &amp; Vault</span>
-            </div>
-            {!hasSeenVault && (
-              <span
-                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                  currentView === 'vault'
-                    ? 'bg-white text-primary'
-                    : 'bg-surface-container text-secondary'
-                }`}
-              >
-                3
-              </span>
-            )}
-          </button>
-
-          {/* 6. Team Finder */}
-          <button
-            type="button"
-            onClick={() => onSelectView('teams')}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
-              currentView === 'teams'
-                ? 'bg-primary text-on-primary font-semibold shadow-xs'
-                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
-              <Compass className="w-5 h-5 shrink-0" />
-              <span className="font-sans text-sm truncate font-medium">Team Finder</span>
-            </div>
-            {!hasSeenTeams && (
-              <span
-                className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
-                  currentView === 'teams'
-                    ? 'bg-white text-primary'
-                    : 'bg-surface-container text-secondary'
-                }`}
-              >
-                2
-              </span>
-            )}
-          </button>
-
-          {/* 7. Campus Reports (Authorities & Club Leaders only) */}
+          {/* 3. Campus Reports (Authorities & Club Leaders only - untouched) */}
           {canAccessReports && (
             <button
               type="button"
@@ -324,6 +180,161 @@ export function SidebarNav({
             </button>
           )}
         </nav>
+
+        {/* Beta Section (Authorities only: Everyone except students) */}
+        {!isStudent && (
+          <div className="mt-4 pt-3 border-t border-surface-container">
+            <span className="px-3.5 pb-2 block font-mono text-[10px] font-bold text-primary tracking-wider uppercase">
+              Beta
+            </span>
+            <div className="space-y-1.5">
+              {/* Forms & Compliance */}
+              <button
+                type="button"
+                onClick={() => onSelectView('forms')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'forms'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                  <FileCheck2 className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">Forms &amp; Compliance</span>
+                </div>
+                {pendingFormsCount > 0 ? (
+                  <span
+                    className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap transition-colors ${
+                      currentView === 'forms'
+                        ? 'bg-white text-primary'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {pendingFormsCount} Due
+                  </span>
+                ) : (
+                  <span
+                    className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                      currentView === 'forms'
+                        ? 'bg-white text-primary'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
+                    All Done
+                  </span>
+                )}
+              </button>
+
+              {/* Opportunities */}
+              <button
+                type="button"
+                onClick={() => onSelectView('opportunities')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'opportunities'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                  <Briefcase className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">Opportunities</span>
+                </div>
+                {!hasSeenOpportunities && (
+                  <span
+                    className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                      currentView === 'opportunities'
+                        ? 'bg-white text-primary'
+                        : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
+                    }`}
+                  >
+                    4 New
+                  </span>
+                )}
+              </button>
+
+              {/* Clubs Directory */}
+              <button
+                type="button"
+                onClick={() => onSelectView('clubs')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'clubs'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                  <Users className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">Clubs Directory</span>
+                </div>
+                {!hasSeenClubs && (
+                  <span
+                    className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                      currentView === 'clubs'
+                        ? 'bg-white text-primary'
+                        : 'bg-surface-container text-secondary'
+                    }`}
+                  >
+                    8
+                  </span>
+                )}
+              </button>
+
+              {/* Showcase & Vault */}
+              <button
+                type="button"
+                onClick={() => onSelectView('vault')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'vault'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                  <Archive className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">Showcase &amp; Vault</span>
+                </div>
+                {!hasSeenVault && (
+                  <span
+                    className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                      currentView === 'vault'
+                        ? 'bg-white text-primary'
+                        : 'bg-surface-container text-secondary'
+                    }`}
+                  >
+                    3
+                  </span>
+                )}
+              </button>
+
+              {/* Team Finder */}
+              <button
+                type="button"
+                onClick={() => onSelectView('teams')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                  currentView === 'teams'
+                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                    : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                  <Compass className="w-5 h-5 shrink-0" />
+                  <span className="font-sans text-sm truncate font-medium">Team Finder</span>
+                </div>
+                {!hasSeenTeams && (
+                  <span
+                    className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                      currentView === 'teams'
+                        ? 'bg-white text-primary'
+                        : 'bg-surface-container text-secondary'
+                    }`}
+                  >
+                    2
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Developer Portal Section */}
         {isDeveloper && (
