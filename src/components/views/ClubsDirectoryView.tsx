@@ -23,15 +23,19 @@ interface ClubWithLeadership extends Club {
   vice_president_name?: string | null;
 }
 
+let clubsMemoryCache: ClubWithLeadership[] | null = null;
+
 export function ClubsDirectoryView() {
   const [supabase] = useState(() => createClient());
-  const [clubs, setClubs] = useState<ClubWithLeadership[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [clubs, setClubs] = useState<ClubWithLeadership[]>(() => clubsMemoryCache || []);
+  const [isLoading, setIsLoading] = useState(() => !clubsMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
     async function fetchClubs() {
-      setIsLoading(true);
+      if (!clubsMemoryCache) {
+        setIsLoading(true);
+      }
       try {
         const { data: clubsData, error } = await supabase
           .from('clubs')
@@ -50,6 +54,7 @@ export function ClubsDirectoryView() {
             president_name: club.president_id ? profileMap.get(club.president_id) : null,
             vice_president_name: club.vice_president_id ? profileMap.get(club.vice_president_id) : null,
           }));
+          clubsMemoryCache = enriched;
           setClubs(enriched);
         }
       } catch {

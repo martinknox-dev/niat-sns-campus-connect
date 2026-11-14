@@ -153,6 +153,13 @@ export function getRealMemberCount(post: TeamPost): number {
 // MAIN TEAM FINDER VIEW COMPONENT
 // =========================================================================
 
+let teamPostsMemoryCache: TeamPost[] | null = null;
+let teamAuxiliaryMemoryCache: {
+  clubPresidentMap: Record<string, string>;
+  allProfiles: ProfileSummary[];
+  profileMap: Record<string, ProfileSummary>;
+} | null = null;
+
 export function TeamFinderView() {
   const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
@@ -161,12 +168,18 @@ export function TeamFinderView() {
 
   // Club president & profiles mapping
   const [isGeneralPresident, setIsGeneralPresident] = useState(false);
-  const [clubPresidentMap, setClubPresidentMap] = useState<Record<string, string>>({});
-  const [allProfiles, setAllProfiles] = useState<ProfileSummary[]>([]);
-  const [profileMap, setProfileMap] = useState<Record<string, ProfileSummary>>({});
+  const [clubPresidentMap, setClubPresidentMap] = useState<Record<string, string>>(
+    () => teamAuxiliaryMemoryCache?.clubPresidentMap || {}
+  );
+  const [allProfiles, setAllProfiles] = useState<ProfileSummary[]>(
+    () => teamAuxiliaryMemoryCache?.allProfiles || []
+  );
+  const [profileMap, setProfileMap] = useState<Record<string, ProfileSummary>>(
+    () => teamAuxiliaryMemoryCache?.profileMap || {}
+  );
 
   // Core Data
-  const [posts, setPosts] = useState<TeamPost[]>([]);
+  const [posts, setPosts] = useState<TeamPost[]>(() => teamPostsMemoryCache || []);
   const [joinRequests, setJoinRequests] = useState<Record<string, JoinRequest[]>>({});
   const [postMessages, setPostMessages] = useState<Record<string, PostMessage[]>>({});
 
@@ -187,7 +200,7 @@ export function TeamFinderView() {
   const [isDevDeleteModalOpen, setIsDevDeleteModalOpen] = useState(false);
 
   // Common UI State
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !teamPostsMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modals state
@@ -282,6 +295,20 @@ export function TeamFinderView() {
             pMap[p.id] = p;
           });
           setProfileMap(pMap);
+
+          if (clubsRes.data) {
+            const presMap: Record<string, string> = {};
+            clubsRes.data.forEach((c) => {
+              if (c.president_id) {
+                presMap[c.president_id] = c.tag || c.name;
+              }
+            });
+            teamAuxiliaryMemoryCache = {
+              clubPresidentMap: presMap,
+              allProfiles: list,
+              profileMap: pMap,
+            };
+          }
         }
       } catch (err) {
         console.error('Error loading auxiliary data:', err);
@@ -294,7 +321,9 @@ export function TeamFinderView() {
   // FETCH POSTS, REQUESTS, AND MESSAGES
   // -----------------------------------------------------------------------
   const fetchPosts = useCallback(async () => {
-    setIsLoading(true);
+    if (!teamPostsMemoryCache) {
+      setIsLoading(true);
+    }
     try {
       const { data, error } = await supabase
         .from('team_finder_posts')
@@ -305,6 +334,7 @@ export function TeamFinderView() {
         console.error('Error fetching team finder posts:', error);
       } else if (data) {
         const typedData = data as unknown as TeamPost[];
+        teamPostsMemoryCache = typedData;
         setPosts(typedData);
         setActiveDiscussionPost((current) => {
           if (!current) return null;

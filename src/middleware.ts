@@ -37,9 +37,8 @@ export async function middleware(request: NextRequest) {
   const isDevRoute = pathname.startsWith('/dev')
   const isReportsRoute = pathname.startsWith('/reports')
 
-  // Fast path for non-restricted routes (refresh session token)
+  // Fast path for non-restricted routes (bypasses blocking server-side Supabase network call)
   if (!isDevRoute && !isReportsRoute) {
-    await supabase.auth.getUser()
     return supabaseResponse
   }
 

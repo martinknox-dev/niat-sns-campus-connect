@@ -80,6 +80,8 @@ const SUGGESTED_TECH = [
   'Docker',
 ];
 
+let showcaseMemoryCache: ShowcaseProject[] | null = null;
+
 export function ShowcaseVaultView() {
   const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
@@ -88,8 +90,8 @@ export function ShowcaseVaultView() {
   const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());
 
-  const [projects, setProjects] = useState<ShowcaseProject[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [projects, setProjects] = useState<ShowcaseProject[]>(() => showcaseMemoryCache || []);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !showcaseMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
@@ -130,7 +132,9 @@ export function ShowcaseVaultView() {
   const [modalError, setModalError] = useState<string | null>(null);
 
   const fetchProjects = useCallback(async () => {
-    setIsLoading(true);
+    if (!showcaseMemoryCache) {
+      setIsLoading(true);
+    }
     try {
       const { data, error } = await supabase
         .from('campus_showcases')
@@ -147,7 +151,9 @@ export function ShowcaseVaultView() {
       if (error) {
         console.error('Error fetching showcase projects:', error);
       } else if (data) {
-        setProjects(data as ShowcaseProject[]);
+        const castData = data as ShowcaseProject[];
+        showcaseMemoryCache = castData;
+        setProjects(castData);
       }
     } catch (err) {
       console.error('Failed to load showcase vault:', err);

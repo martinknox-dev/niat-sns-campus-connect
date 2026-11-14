@@ -74,6 +74,8 @@ const POPULAR_OPPORTUNITY_TAGS = [
   'Python',
 ];
 
+let opportunitiesMemoryCache: OpportunityItem[] | null = null;
+
 export function OpportunitiesView() {
   const { user, isDeveloper, canAccessReports } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
@@ -82,8 +84,8 @@ export function OpportunitiesView() {
   const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());
 
-  const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [opportunities, setOpportunities] = useState<OpportunityItem[]>(() => opportunitiesMemoryCache || []);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !opportunitiesMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
@@ -112,7 +114,9 @@ export function OpportunitiesView() {
   const [modalError, setModalError] = useState<string | null>(null);
 
   const fetchOpportunities = useCallback(async () => {
-    setIsLoading(true);
+    if (!opportunitiesMemoryCache) {
+      setIsLoading(true);
+    }
     try {
       const { data, error } = await supabase
         .from('campus_opportunities')
@@ -129,7 +133,9 @@ export function OpportunitiesView() {
       if (error) {
         console.error('Error fetching opportunities:', error);
       } else if (data) {
-        setOpportunities(data as OpportunityItem[]);
+        const castData = data as OpportunityItem[];
+        opportunitiesMemoryCache = castData;
+        setOpportunities(castData);
       }
     } catch (err) {
       console.error('Failed to load opportunities:', err);

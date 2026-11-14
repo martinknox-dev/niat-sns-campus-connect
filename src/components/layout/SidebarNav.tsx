@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Layers,
   FileCheck2,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { DashboardView } from '@/types';
 import { useAuth } from '@/context/AuthContext';
+import { VIEW_TO_ROUTE } from '@/components/dashboard/DashboardShell';
 
 interface SidebarNavProps {
   currentView: DashboardView;
@@ -32,7 +34,31 @@ export function SidebarNav({
   eventsCount = 0,
   reportsCount = 0,
 }: SidebarNavProps) {
+  const router = useRouter();
   const { isDeveloper, canAccessReports, isStudent } = useAuth();
+
+  const handleWarmup = (view: DashboardView) => {
+    const route = VIEW_TO_ROUTE[view];
+    if (route) {
+      try {
+        router.prefetch(route);
+      } catch {}
+    }
+  };
+
+  // Idle route prefetching based on user roles
+  useEffect(() => {
+    const routesToPreload: string[] = ['/', '/events'];
+    if (canAccessReports) routesToPreload.push('/reports');
+    if (!isStudent) routesToPreload.push('/forms', '/opportunities', '/clubs', '/vault', '/teams');
+    if (isDeveloper) routesToPreload.push('/dev/accounts', '/dev/clubs', '/dev/logs');
+
+    routesToPreload.forEach((r) => {
+      try {
+        router.prefetch(r);
+      } catch {}
+    });
+  }, [router, canAccessReports, isStudent, isDeveloper]);
 
   // Track seen counts/status in localStorage
   const [unseenEventsCount, setUnseenEventsCount] = useState<number>(0);
@@ -111,6 +137,7 @@ export function SidebarNav({
           {/* 1. Home / Circulars */}
           <button
             type="button"
+            onMouseEnter={() => handleWarmup('feed')}
             onClick={() => onSelectView('feed')}
             className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
               currentView === 'feed'
@@ -127,6 +154,7 @@ export function SidebarNav({
           {/* 2. Events */}
           <button
             type="button"
+            onMouseEnter={() => handleWarmup('events')}
             onClick={() => onSelectView('events')}
             className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
               currentView === 'events'
@@ -155,6 +183,7 @@ export function SidebarNav({
           {canAccessReports && (
             <button
               type="button"
+              onMouseEnter={() => handleWarmup('reports')}
               onClick={() => onSelectView('reports')}
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                 currentView === 'reports'
@@ -191,6 +220,7 @@ export function SidebarNav({
               {/* Forms & Compliance */}
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('forms')}
                 onClick={() => onSelectView('forms')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'forms'
@@ -228,6 +258,7 @@ export function SidebarNav({
               {/* Opportunities */}
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('opportunities')}
                 onClick={() => onSelectView('opportunities')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'opportunities'
@@ -255,6 +286,7 @@ export function SidebarNav({
               {/* Clubs Directory */}
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('clubs')}
                 onClick={() => onSelectView('clubs')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'clubs'
@@ -282,6 +314,7 @@ export function SidebarNav({
               {/* Showcase & Vault */}
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('vault')}
                 onClick={() => onSelectView('vault')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'vault'
@@ -309,6 +342,7 @@ export function SidebarNav({
               {/* Team Finder */}
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('teams')}
                 onClick={() => {
                   if (typeof window !== 'undefined') {
                     window.dispatchEvent(new CustomEvent('reset-team-finder'));
@@ -350,6 +384,7 @@ export function SidebarNav({
             <div className="space-y-1">
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('dev-accounts')}
                 onClick={() => onSelectView('dev-accounts')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'dev-accounts'
@@ -365,6 +400,7 @@ export function SidebarNav({
 
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('dev-clubs')}
                 onClick={() => onSelectView('dev-clubs')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'dev-clubs'
@@ -380,6 +416,7 @@ export function SidebarNav({
 
               <button
                 type="button"
+                onMouseEnter={() => handleWarmup('dev-logs')}
                 onClick={() => onSelectView('dev-logs')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
                   currentView === 'dev-logs'
