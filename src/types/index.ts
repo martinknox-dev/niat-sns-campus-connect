@@ -11,6 +11,7 @@ export type DashboardView =
   | 'vault'
   | 'teams'
   | 'reports'
+  | 'classes'
   | 'dev-accounts'
   | 'dev-clubs'
   | 'dev-logs';

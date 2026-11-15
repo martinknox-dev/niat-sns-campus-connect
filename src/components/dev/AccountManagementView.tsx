@@ -28,6 +28,7 @@ import {
 import { UserAvatar } from '@/components/ui/user-avatar'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
+import { cn } from '@/lib/utils'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
 import {
@@ -160,6 +161,34 @@ export function AccountManagementView() {
   useEffect(() => {
     fetchAccounts()
   }, [fetchAccounts])
+
+  // Highlight referenced account on hash change (e.g. #account-{id}) with scroll + double blink
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const triggerHighlight = () => {
+      const hash = window.location.hash
+      if (hash && hash.startsWith('#account-')) {
+        if (searchTerm) {
+          setSearchTerm('')
+        }
+        setTimeout(() => {
+          const el = document.getElementById(hash.slice(1))
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            el.classList.add('animate-double-blink')
+            setTimeout(() => {
+              el.classList.remove('animate-double-blink')
+            }, 1800)
+          }
+        }, 300)
+      }
+    }
+
+    triggerHighlight()
+    window.addEventListener('hashchange', triggerHighlight)
+    return () => window.removeEventListener('hashchange', triggerHighlight)
+  }, [accounts.length, searchTerm])
 
   // Filter accounts
   const filteredAccounts = useMemo(() => {
@@ -532,6 +561,7 @@ export function AccountManagementView() {
                   return (
                     <tr
                       key={acc.id}
+                      id={`account-${acc.id}`}
                       className="hover:bg-surface-container-low/60 transition-colors"
                     >
                       <td className="py-3 px-4">

@@ -240,3 +240,70 @@ export const accountUpdateSchema = z
   )
 
 export type AccountUpdateInput = z.infer<typeof accountUpdateSchema>
+
+// ---------------------------------------------------------------------------
+// 5. Class Creation & Management Schema
+// ---------------------------------------------------------------------------
+export const classSchema = z.object({
+  department: z
+    .string()
+    .trim()
+    .min(2, 'Department name must be at least 2 characters long.')
+    .max(100, 'Department name cannot exceed 100 characters.')
+    .default('NIAT AI & ML'),
+  batchLabel: z
+    .string()
+    .trim()
+    .min(4, 'Batch label must be specified (e.g. 2026–2030).')
+    .max(50, 'Batch label cannot exceed 50 characters.'),
+  section: z
+    .string()
+    .trim()
+    .min(1, 'Section name is required (e.g. A, B, C).')
+    .max(10, 'Section name cannot exceed 10 characters.'),
+  currentYear: z
+    .number()
+    .int('Current academic year must be an integer.')
+    .min(1, 'Academic year must be between 1 and 4.')
+    .max(4, 'Academic year must be between 1 and 4.')
+    .default(1),
+  currentSemester: z
+    .number()
+    .int('Current semester must be an integer.')
+    .min(1, 'Semester must be between 1 and 8.')
+    .max(8, 'Semester must be between 1 and 8.')
+    .default(1),
+  status: z.enum(['active', 'graduated']).default('active'),
+  facultyAdvisorId: z.string().uuid().optional().nullable().or(z.literal('')),
+})
+
+export type ClassInput = z.infer<typeof classSchema>
+
+// ---------------------------------------------------------------------------
+// 6. Class Representative Assignment Schema
+// ---------------------------------------------------------------------------
+export const classRepSchema = z.object({
+  classId: z.string().uuid('Please select a valid class.'),
+  studentId: z.string().uuid('Please select a valid student.'),
+  roleTitle: z
+    .string()
+    .trim()
+    .min(2, 'Role title must be at least 2 characters.')
+    .max(50, 'Role title cannot exceed 50 characters.')
+    .default('Class Representative'),
+})
+
+export type ClassRepInput = z.infer<typeof classRepSchema>
+
+// ---------------------------------------------------------------------------
+// 7. Academic Class Promotion Schema
+// ---------------------------------------------------------------------------
+export const promoteClassSchema = z.object({
+  classId: z.string().uuid('Please select a valid class.'),
+  newYear: z.number().int().min(1).max(4),
+  newSemester: z.number().int().min(1).max(8),
+  status: z.enum(['active', 'graduated']).default('active'),
+})
+
+export type PromoteClassInput = z.infer<typeof promoteClassSchema>
+

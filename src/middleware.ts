@@ -36,9 +36,10 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const isDevRoute = pathname.startsWith('/dev')
   const isReportsRoute = pathname.startsWith('/reports')
+  const isClassesRoute = pathname.startsWith('/classes')
 
   // Fast path for non-restricted routes (bypasses blocking server-side Supabase network call)
-  if (!isDevRoute && !isReportsRoute) {
+  if (!isDevRoute && !isReportsRoute && !isClassesRoute) {
     return supabaseResponse
   }
 
@@ -104,6 +105,35 @@ export async function middleware(request: NextRequest) {
     if (!clubMembership) {
       return createRedirect(
         '/?error=unauthorized&msg=Access+denied.+Reports+management+is+restricted+to+campus+authorities.'
+      )
+    }
+
+    return supabaseResponse
+  }
+
+  // 4. Class Management Guard (/classes)
+  if (isClassesRoute) {
+    const isClassesStaff =
+      systemRole === 'developer' ||
+      systemRole === 'faculty' ||
+      systemRole === 'president' ||
+      systemRole === 'vice_president'
+
+    if (isClassesStaff) {
+      return supabaseResponse
+    }
+
+    const { data: clubLead } = await supabase
+      .from('club_memberships')
+      .select('role')
+      .eq('user_id', user.id)
+      .in('role', ['president', 'vice_president'])
+      .limit(1)
+      .maybeSingle()
+
+    if (!clubLead) {
+      return createRedirect(
+        '/?error=unauthorized&msg=Access+denied.+Class+Management+is+restricted+to+faculty,+leadership,+and+developers.'
       )
     }
 

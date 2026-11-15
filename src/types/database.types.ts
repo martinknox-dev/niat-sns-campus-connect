@@ -304,6 +304,102 @@ export type Database = {
           },
         ]
       }
+      class_representatives: {
+        Row: {
+          assigned_by: string | null
+          class_id: string
+          created_at: string
+          id: string
+          role_title: string
+          student_id: string
+        }
+        Insert: {
+          assigned_by?: string | null
+          class_id: string
+          created_at?: string
+          id?: string
+          role_title?: string
+          student_id: string
+        }
+        Update: {
+          assigned_by?: string | null
+          class_id?: string
+          created_at?: string
+          id?: string
+          role_title?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_representatives_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "class_representatives_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "class_representatives_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classes: {
+        Row: {
+          batch_label: string
+          created_at: string
+          current_semester: number
+          current_year: number
+          department: string
+          faculty_advisor_id: string | null
+          id: string
+          section: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          batch_label: string
+          created_at?: string
+          current_semester?: number
+          current_year?: number
+          department?: string
+          faculty_advisor_id?: string | null
+          id?: string
+          section: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          batch_label?: string
+          created_at?: string
+          current_semester?: number
+          current_year?: number
+          department?: string
+          faculty_advisor_id?: string | null
+          id?: string
+          section?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classes_faculty_advisor_id_fkey"
+            columns: ["faculty_advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       club_memberships: {
         Row: {
           club_id: string
@@ -559,6 +655,7 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null
+          class_id: string | null
           created_at: string
           full_name: string
           id: string
@@ -568,6 +665,7 @@ export type Database = {
         }
         Insert: {
           avatar_url?: string | null
+          class_id?: string | null
           created_at?: string
           full_name: string
           id: string
@@ -577,6 +675,7 @@ export type Database = {
         }
         Update: {
           avatar_url?: string | null
+          class_id?: string | null
           created_at?: string
           full_name?: string
           id?: string
@@ -584,7 +683,15 @@ export type Database = {
           section?: Database["public"]["Enums"]["user_section"] | null
           system_role?: Database["public"]["Enums"]["system_role"]
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       showcase_stars: {
         Row: {
@@ -878,42 +985,6 @@ export type Database = {
           },
         ]
       }
-      user_form_submissions: {
-        Row: {
-          form_id: string
-          id: string
-          submitted_at: string
-          user_id: string
-        }
-        Insert: {
-          form_id: string
-          id?: string
-          submitted_at?: string
-          user_id: string
-        }
-        Update: {
-          form_id?: string
-          id?: string
-          submitted_at?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "user_form_submissions_form_id_fkey"
-            columns: ["form_id"]
-            isOneToOne: false
-            referencedRelation: "compliance_forms"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "user_form_submissions_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       user_devices: {
         Row: {
           browser: string | null
@@ -954,6 +1025,42 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "user_devices_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_form_submissions: {
+        Row: {
+          form_id: string
+          id: string
+          submitted_at: string
+          user_id: string
+        }
+        Insert: {
+          form_id: string
+          id?: string
+          submitted_at?: string
+          user_id: string
+        }
+        Update: {
+          form_id?: string
+          id?: string
+          submitted_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_form_submissions_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "compliance_forms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_form_submissions_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -1010,13 +1117,29 @@ export type Database = {
         Returns: boolean
       }
       authenticate_roll_no: {
-        Args: {
-          p_roll_no: string
-          p_password: string
-        }
+        Args: { p_password: string; p_roll_no: string }
         Returns: Json
       }
       can_manage_reports: { Args: never; Returns: boolean }
+      get_classes_overview: {
+        Args: never
+        Returns: {
+          advisor_email: string
+          advisor_name: string
+          batch_label: string
+          class_reps: Json
+          created_at: string
+          current_semester: number
+          current_year: number
+          department: string
+          faculty_advisor_id: string
+          id: string
+          section: string
+          status: string
+          student_count: number
+          updated_at: string
+        }[]
+      }
       get_email_by_roll_no: { Args: { p_roll_no: string }; Returns: string }
       get_my_section: {
         Args: never
@@ -1042,6 +1165,22 @@ export type Database = {
           p_metadata?: Json
         }
         Returns: string
+      }
+      promote_class_academic_year: {
+        Args: {
+          p_class_id: string
+          p_new_semester: number
+          p_new_year: number
+          p_status?: string
+        }
+        Returns: boolean
+      }
+      reassign_student_class: {
+        Args: {
+          p_student_id: string
+          p_target_class_id: string
+        }
+        Returns: boolean
       }
       toggle_opportunity_like: {
         Args: { p_opportunity_id: string }
@@ -1216,6 +1355,39 @@ export const Constants = {
 export type Profile = Tables<"profiles">
 export type ProfileInsert = TablesInsert<"profiles">
 export type ProfileUpdate = TablesUpdate<"profiles">
+
+export type Class = Tables<"classes">
+export type ClassInsert = TablesInsert<"classes">
+export type ClassUpdate = TablesUpdate<"classes">
+
+export type ClassRepresentative = Tables<"class_representatives">
+export type ClassRepresentativeInsert = TablesInsert<"class_representatives">
+export type ClassRepresentativeUpdate = TablesUpdate<"class_representatives">
+
+export interface ClassRepOverview {
+  id: string
+  student_id: string
+  student_name: string
+  student_roll_no: string | null
+  role_title: string
+}
+
+export interface ClassOverview {
+  id: string
+  department: string
+  batch_label: string
+  section: string
+  current_year: number
+  current_semester: number
+  status: 'active' | 'graduated' | string
+  faculty_advisor_id: string | null
+  advisor_name: string | null
+  advisor_email: string | null
+  student_count: number
+  class_reps: ClassRepOverview[]
+  created_at: string
+  updated_at: string
+}
 
 export type Club = Tables<"clubs">
 export type ClubInsert = TablesInsert<"clubs">

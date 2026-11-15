@@ -33,6 +33,7 @@ const fallbackDefaultProfile: Profile = {
   section: null,
   system_role: 'student',
   avatar_url: null,
+  class_id: null,
   created_at: new Date().toISOString(),
 }
 
@@ -90,6 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatar_url:
             (sessionUser.user_metadata?.avatar_url as string) ||
             fallbackDefaultProfile.avatar_url,
+          class_id:
+            (sessionUser.user_metadata?.class_id as string) ||
+            fallbackDefaultProfile.class_id,
           created_at: sessionUser.created_at || new Date().toISOString(),
           email: sessionUser.email || undefined,
         })

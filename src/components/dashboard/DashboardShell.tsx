@@ -140,6 +140,17 @@ const SystemLogsView = dynamic(
   }
 );
 
+const ClassesManagementView = dynamic(
+  () => import('../views/ClassesManagementView').then((m) => m.ClassesManagementView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        <ClubManagementGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
 export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   feed: '/',
   forms: '/forms',
@@ -149,6 +160,7 @@ export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   vault: '/vault',
   teams: '/teams',
   reports: '/reports',
+  classes: '/classes',
   'dev-accounts': '/dev/accounts',
   'dev-clubs': '/dev/clubs',
   'dev-logs': '/dev/logs',
@@ -163,6 +175,7 @@ export const ROUTE_TO_VIEW: Record<string, DashboardView> = {
   '/vault': 'vault',
   '/teams': 'teams',
   '/reports': 'reports',
+  '/classes': 'classes',
   '/dev/accounts': 'dev-accounts',
   '/dev/clubs': 'dev-clubs',
   '/dev/logs': 'dev-logs',
@@ -568,6 +581,12 @@ export function DashboardShell({
                     onClearAllReports={clearAllReports}
                     isLoading={isLoading}
                   />
+                )}
+
+                {currentView === 'classes' && (
+                  <div className="max-w-7xl mx-auto px-6 py-8">
+                    <ClassesManagementView />
+                  </div>
                 )}
 
                 {currentView === 'dev-accounts' && (

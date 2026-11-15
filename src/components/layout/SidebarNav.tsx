@@ -14,6 +14,7 @@ import {
   Building2,
   ScrollText,
   ShieldAlert,
+  GraduationCap,
 } from 'lucide-react';
 import { DashboardView } from '@/types';
 import { useAuth } from '@/context/AuthContext';
@@ -35,7 +36,8 @@ export function SidebarNav({
   reportsCount = 0,
 }: SidebarNavProps) {
   const router = useRouter();
-  const { isDeveloper, canAccessReports, isStudent } = useAuth();
+  const { isDeveloper, canAccessReports, isStudent, isFaculty, isPresident, isVicePresident } = useAuth();
+  const canAccessClasses = isDeveloper || isFaculty || isPresident || isVicePresident;
 
   const handleWarmup = (view: DashboardView) => {
     const route = VIEW_TO_ROUTE[view];
@@ -50,6 +52,7 @@ export function SidebarNav({
   useEffect(() => {
     const routesToPreload: string[] = ['/', '/events'];
     if (canAccessReports) routesToPreload.push('/reports');
+    if (canAccessClasses) routesToPreload.push('/classes');
     if (!isStudent) routesToPreload.push('/forms', '/opportunities', '/clubs', '/vault', '/teams');
     if (isDeveloper) routesToPreload.push('/dev/accounts', '/dev/clubs', '/dev/logs');
 
@@ -58,7 +61,7 @@ export function SidebarNav({
         router.prefetch(r);
       } catch {}
     });
-  }, [router, canAccessReports, isStudent, isDeveloper]);
+  }, [router, canAccessReports, canAccessClasses, isStudent, isDeveloper]);
 
   // Track seen counts/status in localStorage
   const [unseenEventsCount, setUnseenEventsCount] = useState<number>(0);
@@ -206,6 +209,25 @@ export function SidebarNav({
                   {unseenReportsCount} New
                 </span>
               )}
+            </button>
+          )}
+
+          {/* 4. Class Management (Developer, Faculty, President, Vice President) */}
+          {canAccessClasses && (
+            <button
+              type="button"
+              onMouseEnter={() => handleWarmup('classes')}
+              onClick={() => onSelectView('classes')}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                currentView === 'classes'
+                  ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                  : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                <GraduationCap className="w-5 h-5 shrink-0" />
+                <span className="font-sans text-sm truncate font-medium">Class Management</span>
+              </div>
             </button>
           )}
         </nav>

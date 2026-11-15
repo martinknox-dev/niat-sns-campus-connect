@@ -13,6 +13,7 @@ interface CampusAppShellProps {
   initialView?: DashboardView;
   requireDeveloper?: boolean;
   requireReportsAccess?: boolean;
+  requireClassesAccess?: boolean;
 }
 
 export function CampusAppShell({
@@ -20,14 +21,17 @@ export function CampusAppShell({
   initialView = 'feed',
   requireDeveloper = false,
   requireReportsAccess = false,
+  requireClassesAccess = false,
 }: CampusAppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, authUser, isLoading, isDeveloper, canAccessReports } = useAuth();
+  const { user, authUser, isLoading, isDeveloper, canAccessReports, isFaculty, isPresident, isVicePresident } = useAuth();
+  const canAccessClasses = isDeveloper || isFaculty || isPresident || isVicePresident;
 
   const isLoginPage = pathname === '/login';
   const isDevRoute = pathname?.startsWith('/dev') || requireDeveloper;
   const isReportsRoute = pathname?.startsWith('/reports') || requireReportsAccess;
+  const isClassesRoute = pathname?.startsWith('/classes') || requireClassesAccess;
 
   useEffect(() => {
     if (isLoading || isLoginPage) return;
@@ -46,7 +50,12 @@ export function CampusAppShell({
       router.replace('/?error=unauthorized&msg=Access+denied.+Reports+management+is+restricted+to+campus+authorities.');
       return;
     }
-  }, [isLoading, authUser, user, isDevRoute, isReportsRoute, isDeveloper, canAccessReports, isLoginPage, router]);
+
+    if (isClassesRoute && !canAccessClasses) {
+      router.replace('/?error=unauthorized&msg=Access+denied.+Class+Management+is+restricted+to+faculty,+leadership,+and+developers.');
+      return;
+    }
+  }, [isLoading, authUser, user, isDevRoute, isReportsRoute, isClassesRoute, isDeveloper, canAccessReports, canAccessClasses, isLoginPage, router]);
 
   // Automatically register and heartbeat the active device
   useEffect(() => {
@@ -75,6 +84,10 @@ export function CampusAppShell({
   }
 
   if (isReportsRoute && !canAccessReports) {
+    return null;
+  }
+
+  if (isClassesRoute && !canAccessClasses) {
     return null;
   }
 
