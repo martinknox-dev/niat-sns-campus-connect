@@ -46,7 +46,17 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { toast } from 'sonner';
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import type { CampusReport, StudentProfile } from '@/types';
+
+export type ReportSortOption = 'newest' | 'oldest' | 'status' | 'type';
+
+const REPORT_SORT_OPTIONS: SortOption<ReportSortOption>[] = [
+  { value: 'newest', label: 'Created: Newest First' },
+  { value: 'oldest', label: 'Created: Oldest First' },
+  { value: 'status', label: 'Status' },
+  { value: 'type', label: 'Target Type' },
+];
 
 interface ReportsManagementViewProps {
   student: StudentProfile;
@@ -72,6 +82,7 @@ export function ReportsManagementView({
   const { isDeveloper } = useAuth();
   const [supabase] = useState(() => createClient());
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortOption, setSortOption] = useState<ReportSortOption>('newest');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'investigating' | 'resolved' | 'dismissed'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [messagePostMap, setMessagePostMap] = useState<Record<string, string>>({});
@@ -163,8 +174,28 @@ export function ReportsManagementView({
       }
 
       return true;
+    })
+    .sort((a, b) => {
+      switch (sortOption) {
+        case 'newest': {
+          const timeA = new Date(a.createdAt).getTime();
+          const timeB = new Date(b.createdAt).getTime();
+          return timeB - timeA;
+        }
+        case 'oldest': {
+          const timeA = new Date(a.createdAt).getTime();
+          const timeB = new Date(b.createdAt).getTime();
+          return timeA - timeB;
+        }
+        case 'status':
+          return a.status.localeCompare(b.status);
+        case 'type':
+          return a.targetType.localeCompare(b.targetType);
+        default:
+          return 0;
+      }
     });
-  }, [reports, statusFilter, typeFilter, searchTerm]);
+  }, [reports, statusFilter, typeFilter, searchTerm, sortOption]);
 
   // Handle simple status updates (investigating, dismissed, pending)
   const handleSetStatus = async (
@@ -533,15 +564,22 @@ export function ReportsManagementView({
             ))}
           </div>
 
-          {/* Search Box */}
-          <div className="relative min-w-[200px] flex-1 sm:w-64">
-            <Search className="w-3.5 h-3.5 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search reports or roll no..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/60 focus:border-primary focus:ring-1 focus:ring-primary text-xs font-sans text-on-surface placeholder:text-on-surface-variant/60 transition-colors"
+          {/* Search Box & Sort */}
+          <div className="flex items-center gap-2 flex-1 sm:w-auto">
+            <div className="relative min-w-[200px] flex-1 sm:w-64">
+              <Search className="w-3.5 h-3.5 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search reports or roll no..."
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/60 focus:border-primary focus:ring-1 focus:ring-primary text-xs font-sans text-on-surface placeholder:text-on-surface-variant/60 transition-colors"
+              />
+            </div>
+            <SortDropdown
+              options={REPORT_SORT_OPTIONS}
+              value={sortOption}
+              onChange={setSortOption}
             />
           </div>
         </div>

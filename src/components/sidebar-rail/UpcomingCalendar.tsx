@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { CalendarCheck2, Eye, ChevronRight } from 'lucide-react';
 import { EventPass } from '@/types';
+import { isEventEnded } from '@/lib/dateUtils';
 
 interface UpcomingCalendarProps {
   events: EventPass[];
@@ -11,8 +12,11 @@ interface UpcomingCalendarProps {
 }
 
 export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) {
+  // Only display events that have NOT ended
+  const activeUpcoming = (events || []).filter((e) => !isEventEnded(e));
+
   // If upcoming calendar has nothing to show, do not render it
-  if (!events || events.length === 0) {
+  if (activeUpcoming.length === 0) {
     return null;
   }
 
@@ -32,14 +36,14 @@ export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) 
           className="group font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-surface-container hover:bg-surface-container-high text-secondary hover:text-primary transition-all flex items-center gap-0.5 cursor-pointer"
           title="View all upcoming events"
         >
-          <span>{events.length} Events</span>
+          <span>{activeUpcoming.length} Events</span>
           <ChevronRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
         </Link>
       </div>
 
       {/* Events List */}
       <div className="space-y-space-sm">
-        {events.map((event) => (
+        {activeUpcoming.map((event) => (
           <div
             key={event.id}
             className="p-space-sm bg-surface-container-low rounded-xl space-y-space-xs border border-outline-variant/40"
@@ -72,7 +76,9 @@ export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) 
 
             <div className="pt-1 flex items-center justify-between">
               <span className="font-mono text-label-code-sm text-secondary font-medium">
-                {event.entryType}
+                {event.entryType && event.participationType
+                  ? `${event.entryType} • ${event.participationType}`
+                  : event.entryType || event.participationType || ''}
               </span>
               <Link
                 href={`/events#event-${event.id}`}

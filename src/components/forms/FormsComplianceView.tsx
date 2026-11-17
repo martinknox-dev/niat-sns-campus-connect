@@ -48,6 +48,16 @@ import { StudentProfile, ComplianceForm, SubmittedFormRecord } from '@/types';
 import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
+
+export type FormSortOption = 'deadline-asc' | 'deadline-desc' | 'title-asc' | 'newest';
+
+const FORM_SORT_OPTIONS: SortOption<FormSortOption>[] = [
+  { value: 'deadline-asc', label: 'Deadline: Soonest First' },
+  { value: 'deadline-desc', label: 'Deadline: Latest First' },
+  { value: 'title-asc', label: 'Title: A–Z' },
+  { value: 'newest', label: 'Created: Newest First' },
+];
 import { formatPickerToDeadline, parseDateToPicker, formatDeadlineText, computeUrgencyText } from '@/lib/dateUtils';
 import { toast } from 'sonner';
 
@@ -84,6 +94,7 @@ export function FormsComplianceView({
   const [copiedTsvQuick, setCopiedTsvQuick] = useState(false);
   const [copiedFormId, setCopiedFormId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortOption, setSortOption] = useState<FormSortOption>('deadline-asc');
   
   // Track locally ticked/completed forms so they stay visible with tick animation until reload
   const [locallyCompletedIds, setLocallyCompletedIds] = useState<Set<string>>(new Set());
@@ -632,17 +643,77 @@ export function FormsComplianceView({
     }
   };
 
-  // Filter forms based on active tab and sort globally pinned forms to top
-  const filteredForms = visibleActiveForms
-    .filter((form) => {
-      if (activeTab === 'active') return true;
-      return form.category === activeTab;
-    })
-    .sort((a, b) => {
-      const aPinned = a.isPinned ? 1 : 0;
-      const bPinned = b.isPinned ? 1 : 0;
-      return bPinned - aPinned;
-    });
+  // Filter forms based on active tab and sort globally pinned forms to top, then apply user-selected sort
+  const filteredForms = useMemo(() => {
+    return visibleActiveForms
+      .filter((form) => {
+        if (activeTab === 'active') return true;
+        return form.category === activeTab;
+      })
+      .sort((a, b) => {
+        const aPinned = a.isPinned ? 1 : 0;
+        const bPinned = b.isPinned ? 1 : 0;
+        if (bPinned !== aPinned) {
+          return bPinned - aPinned;
+        }
+
+        switch (sortOption) {
+          case 'deadline-asc': {
+            const timeA = a.deadline ? new Date(a.deadline).getTime() : Infinity;
+            const timeB = b.deadline ? new Date(b.deadline).getTime() : Infinity;
+            return timeA - timeB;
+          }
+          case 'deadline-desc': {
+            const timeA = a.deadline ? new Date(a.deadline).getTime() : -Infinity;
+            const timeB = b.deadline ? new Date(b.deadline).getTime() : -Infinity;
+            return timeB - timeA;
+          }
+          case 'title-asc':
+            return a.title.localeCompare(b.title);
+          case 'newest': {
+            const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return timeB - timeA;
+          }
+          default:
+            return 0;
+        }
+      });
+  }, [visibleActiveForms, activeTab, sortOption]);
+
+  // Filtered and sorted submission history
+  const sortedHistory = useMemo(() => {
+    return [...completedHistory]
+      .filter((item) =>
+        searchQuery
+          ? item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            item.issuer.toLowerCase().includes(searchQuery.toLowerCase())
+          : true
+      )
+      .sort((a, b) => {
+        switch (sortOption) {
+          case 'deadline-asc': {
+            const timeA = a.deadline ? new Date(a.deadline).getTime() : Infinity;
+            const timeB = b.deadline ? new Date(b.deadline).getTime() : Infinity;
+            return timeA - timeB;
+          }
+          case 'deadline-desc': {
+            const timeA = a.deadline ? new Date(a.deadline).getTime() : -Infinity;
+            const timeB = b.deadline ? new Date(b.deadline).getTime() : -Infinity;
+            return timeB - timeA;
+          }
+          case 'title-asc':
+            return a.title.localeCompare(b.title);
+          case 'newest': {
+            const timeA = new Date(a.submittedAt).getTime();
+            const timeB = new Date(b.submittedAt).getTime();
+            return timeB - timeA;
+          }
+          default:
+            return 0;
+        }
+      });
+  }, [completedHistory, searchQuery, sortOption]);
 
   return (
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-space-lg">
@@ -798,18 +869,25 @@ export function FormsComplianceView({
           </button>
         </div>
 
-        {activeTab === 'history' && (
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-            <input
-              type="text"
-              placeholder="Search history..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-1.5 text-xs rounded-full bg-surface-container-low border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-        )}
+        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+          {activeTab === 'history' && (
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+              <input
+                type="text"
+                placeholder="Search history..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-1.5 text-xs rounded-full bg-surface-container-low border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+          )}
+          <SortDropdown
+            options={FORM_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
+          />
+        </div>
       </div>
 
       {/* Content Canvas: Active Forms Grid or Submission History Table */}
@@ -1074,14 +1152,7 @@ export function FormsComplianceView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-container">
-                {completedHistory
-                  .filter((item) =>
-                    searchQuery
-                      ? item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                        item.issuer.toLowerCase().includes(searchQuery.toLowerCase())
-                      : true
-                  )
-                  .map((record) => (
+                {sortedHistory.map((record) => (
                     <tr
                       key={record.id}
                       onClick={() => setSelectedHistoryForm(record)}

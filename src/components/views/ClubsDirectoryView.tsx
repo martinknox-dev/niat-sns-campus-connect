@@ -15,7 +15,17 @@ import { Input } from '@/components/ui/input';
 import { createClient } from '@/lib/supabase/client';
 import { ClubsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { getInitials } from '@/lib/utils';
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import type { Club } from '@/types/database.types';
+
+export type ClubDirectorySortOption = 'name-asc' | 'name-desc' | 'newest' | 'oldest';
+
+const CLUB_DIRECTORY_SORT_OPTIONS: SortOption<ClubDirectorySortOption>[] = [
+  { value: 'name-asc', label: 'Name: A–Z' },
+  { value: 'name-desc', label: 'Name: Z–A' },
+  { value: 'newest', label: 'Created: Newest First' },
+  { value: 'oldest', label: 'Created: Oldest First' },
+];
 
 interface ClubWithLeadership extends Club {
   advisor_name?: string | null;
@@ -30,6 +40,7 @@ export function ClubsDirectoryView() {
   const [clubs, setClubs] = useState<ClubWithLeadership[]>(() => clubsMemoryCache || []);
   const [isLoading, setIsLoading] = useState(() => !clubsMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortOption, setSortOption] = useState<ClubDirectorySortOption>('name-asc');
 
   useEffect(() => {
     async function fetchClubs() {
@@ -66,16 +77,37 @@ export function ClubsDirectoryView() {
     fetchClubs();
   }, [supabase]);
 
-  const filtered = clubs.filter((club) => {
-    const query = searchTerm.toLowerCase();
-    const matchesName = club.name.toLowerCase().includes(query);
-    const matchesSlug = (club.slug || '').toLowerCase().includes(query);
-    const matchesDesc = (club.description || '').toLowerCase().includes(query);
-    const matchesPresident = (club.president_name || '').toLowerCase().includes(query);
-    const matchesAdvisor = (club.advisor_name || '').toLowerCase().includes(query);
+  const filtered = clubs
+    .filter((club) => {
+      const query = searchTerm.toLowerCase();
+      const matchesName = club.name.toLowerCase().includes(query);
+      const matchesSlug = (club.slug || '').toLowerCase().includes(query);
+      const matchesDesc = (club.description || '').toLowerCase().includes(query);
+      const matchesPresident = (club.president_name || '').toLowerCase().includes(query);
+      const matchesAdvisor = (club.advisor_name || '').toLowerCase().includes(query);
 
-    return matchesName || matchesSlug || matchesDesc || matchesPresident || matchesAdvisor;
-  });
+      return matchesName || matchesSlug || matchesDesc || matchesPresident || matchesAdvisor;
+    })
+    .sort((a, b) => {
+      switch (sortOption) {
+        case 'name-asc':
+          return a.name.localeCompare(b.name);
+        case 'name-desc':
+          return b.name.localeCompare(a.name);
+        case 'newest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeB - timeA;
+        }
+        case 'oldest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeA - timeB;
+        }
+        default:
+          return 0;
+      }
+    });
 
   return (
     <div className="w-full max-w-7xl mx-auto px-6 py-8 space-y-6">
@@ -99,14 +131,21 @@ export function ClubsDirectoryView() {
         </span>
       </div>
 
-      {/* Search Input */}
-      <div className="relative w-full max-w-md">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-        <Input
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search club name, slug, president, advisor..."
-          className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
+      {/* Search Input & Sort */}
+      <div className="flex items-center gap-2 w-full max-w-lg">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+          <Input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search club name, slug, president, advisor..."
+            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
+          />
+        </div>
+        <SortDropdown
+          options={CLUB_DIRECTORY_SORT_OPTIONS}
+          value={sortOption}
+          onChange={setSortOption}
         />
       </div>
 

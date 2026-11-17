@@ -36,6 +36,16 @@ import { Button } from '@/components/ui/button'
 import { formatDateWithTime } from '@/lib/dateUtils'
 import { getInitials, slugify } from '@/lib/utils'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
+
+export type ClubDevSortOption = 'name-asc' | 'name-desc' | 'newest' | 'oldest';
+
+const CLUB_DEV_SORT_OPTIONS: SortOption<ClubDevSortOption>[] = [
+  { value: 'name-asc', label: 'Name: A–Z' },
+  { value: 'name-desc', label: 'Name: Z–A' },
+  { value: 'newest', label: 'Created: Newest First' },
+  { value: 'oldest', label: 'Created: Oldest First' },
+];
 
 interface ClubWithLeadership extends Club {
   advisor_name?: string | null
@@ -59,6 +69,7 @@ export function ClubManagementView() {
   const [studentCandidates, setStudentCandidates] = useState<UserCandidate[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
+  const [sortOption, setSortOption] = useState<ClubDevSortOption>('name-asc')
 
   // Modals state
   const [isAddOpen, setIsAddOpen] = useState(false)
@@ -204,18 +215,41 @@ export function ClubManagementView() {
     fetchClubs()
   }, [fetchClubs])
 
-  const filteredClubs = clubs.filter((c) => {
-    const query = searchTerm.toLowerCase().trim()
-    return (
-      !query ||
-      c.name.toLowerCase().includes(query) ||
-      c.slug.toLowerCase().includes(query) ||
-      c.tag?.toLowerCase().includes(query) ||
-      c.description?.toLowerCase().includes(query) ||
-      c.president_name?.toLowerCase().includes(query) ||
-      c.vice_president_name?.toLowerCase().includes(query)
-    )
-  })
+  const filteredClubs = useMemo(() => {
+    return clubs
+      .filter((c) => {
+        const query = searchTerm.toLowerCase().trim()
+        return (
+          !query ||
+          c.name.toLowerCase().includes(query) ||
+          c.slug.toLowerCase().includes(query) ||
+          c.tag?.toLowerCase().includes(query) ||
+          c.description?.toLowerCase().includes(query) ||
+          c.president_name?.toLowerCase().includes(query) ||
+          c.vice_president_name?.toLowerCase().includes(query)
+        )
+      })
+      .sort((a, b) => {
+        switch (sortOption) {
+          case 'name-asc':
+            return a.name.localeCompare(b.name)
+          case 'name-desc':
+            return b.name.localeCompare(a.name)
+          case 'newest': {
+            const timeA = new Date(a.created_at).getTime()
+            const timeB = new Date(b.created_at).getTime()
+            return timeB - timeA
+          }
+          case 'oldest': {
+            const timeA = new Date(a.created_at).getTime()
+            const timeB = new Date(b.created_at).getTime()
+            return timeA - timeB
+          }
+          default:
+            return 0
+        }
+      })
+  }, [clubs, searchTerm, sortOption])
 
   // Auto-generate slug from name
   const handleNameChange = (val: string) => {
@@ -525,15 +559,22 @@ export function ClubManagementView() {
         </div>
       )}
 
-      {/* Search Bar */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search clubs, presidents, or slugs..."
-            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
+      {/* Search Bar & Sort */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search clubs, presidents, or slugs..."
+              className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
+            />
+          </div>
+          <SortDropdown
+            options={CLUB_DEV_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
           />
         </div>
         <span className="font-mono text-xs text-on-surface-variant">

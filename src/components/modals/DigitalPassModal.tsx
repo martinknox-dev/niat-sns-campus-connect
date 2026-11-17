@@ -38,9 +38,16 @@ export function DigitalPassModal({
         {/* Modal Content */}
         <div className="p-space-lg space-y-space-md">
           <div className="border-b border-dashed border-outline-variant pb-space-md space-y-1">
-            <span className="font-mono text-label-code-sm text-secondary font-bold uppercase tracking-wider block">
-              {pass.club}
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-label-code-sm text-secondary font-bold uppercase tracking-wider block">
+                {pass.club}
+              </span>
+              {pass.participationType && (
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-medium">
+                  {pass.participationType}
+                </span>
+              )}
+            </div>
             <h3 className="font-sans text-headline-md text-on-surface font-semibold leading-tight">
               {pass.title}
             </h3>

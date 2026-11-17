@@ -36,12 +36,22 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { formatDateWithTime, formatRelativeTime } from '@/lib/dateUtils'
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
+
+export type LogSortOption = 'newest' | 'oldest' | 'action-asc'
+
+const LOG_SORT_OPTIONS: SortOption<LogSortOption>[] = [
+  { value: 'newest', label: 'Timestamp: Newest First' },
+  { value: 'oldest', label: 'Timestamp: Oldest First' },
+  { value: 'action-asc', label: 'Action: A–Z' },
+]
 
 export function SystemLogsView() {
   const [supabase] = useState(() => createClient())
   const [logs, setLogs] = useState<SystemAuditLogRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
+  const [sortOption, setSortOption] = useState<LogSortOption>('newest')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [selectedLog, setSelectedLog] = useState<SystemAuditLogRow | null>(null)
   const [isDetailsOpen, setIsDetailsOpen] = useState(false)
@@ -88,22 +98,41 @@ export function SystemLogsView() {
   }, [supabase, fetchLogs])
 
   const filteredLogs = useMemo(() => {
-    return logs.filter((log) => {
-      const matchesCat =
-        categoryFilter === 'all' ||
-        log.category.toLowerCase() === categoryFilter.toLowerCase()
+    return logs
+      .filter((log) => {
+        const matchesCat =
+          categoryFilter === 'all' ||
+          log.category.toLowerCase() === categoryFilter.toLowerCase()
 
-      const query = searchTerm.toLowerCase().trim()
-      const matchesSearch =
-        !query ||
-        log.description.toLowerCase().includes(query) ||
-        log.actor_name.toLowerCase().includes(query) ||
-        (log.actor_email && log.actor_email.toLowerCase().includes(query)) ||
-        log.action_type.toLowerCase().includes(query)
+        const query = searchTerm.toLowerCase().trim()
+        const matchesSearch =
+          !query ||
+          log.description.toLowerCase().includes(query) ||
+          log.actor_name.toLowerCase().includes(query) ||
+          (log.actor_email && log.actor_email.toLowerCase().includes(query)) ||
+          log.action_type.toLowerCase().includes(query)
 
-      return matchesCat && matchesSearch
-    })
-  }, [logs, categoryFilter, searchTerm])
+        return matchesCat && matchesSearch
+      })
+      .sort((a, b) => {
+        switch (sortOption) {
+          case 'newest': {
+            const timeA = a.created_at ? new Date(a.created_at).getTime() : 0
+            const timeB = b.created_at ? new Date(b.created_at).getTime() : 0
+            return timeB - timeA
+          }
+          case 'oldest': {
+            const timeA = a.created_at ? new Date(a.created_at).getTime() : 0
+            const timeB = b.created_at ? new Date(b.created_at).getTime() : 0
+            return timeA - timeB
+          }
+          case 'action-asc':
+            return a.action_type.localeCompare(b.action_type)
+          default:
+            return 0
+        }
+      })
+  }, [logs, categoryFilter, searchTerm, sortOption])
 
   const handleRowClick = (log: SystemAuditLogRow) => {
     setSelectedLog(log)
@@ -190,14 +219,21 @@ export function SystemLogsView() {
           ))}
         </div>
 
-        {/* Search Bar */}
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search action, actor, email..."
-            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
+        {/* Search Bar & Sort */}
+        <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="relative flex-1 md:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search action, actor, email..."
+              className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
+            />
+          </div>
+          <SortDropdown
+            options={LOG_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
           />
         </div>
       </div>

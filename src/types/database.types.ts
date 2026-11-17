@@ -25,6 +25,7 @@ export type Database = {
           entry_type: string | null
           has_end_time: boolean | null
           id: string
+          participation_type: string | null
           registered_count: number | null
           slots_capacity: number | null
           start_time: string
@@ -44,6 +45,7 @@ export type Database = {
           entry_type?: string | null
           has_end_time?: boolean | null
           id?: string
+          participation_type?: string | null
           registered_count?: number | null
           slots_capacity?: number | null
           start_time: string
@@ -63,6 +65,7 @@ export type Database = {
           entry_type?: string | null
           has_end_time?: boolean | null
           id?: string
+          participation_type?: string | null
           registered_count?: number | null
           slots_capacity?: number | null
           start_time?: string

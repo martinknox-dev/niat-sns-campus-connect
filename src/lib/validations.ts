@@ -75,7 +75,8 @@ export const eventSchema = z
       .string()
       .trim()
       .min(10, 'Event description must be at least 10 characters long.'),
-    entryType: z.string().trim().default('Digital Pass Required'),
+    entryType: z.string().trim().optional().nullable().default(null),
+    participationType: z.enum(['Individual', 'Team']).optional().nullable(),
   })
   .refine(
     (data) => {

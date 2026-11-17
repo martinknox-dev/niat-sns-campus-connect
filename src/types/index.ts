@@ -90,6 +90,7 @@ export interface ComplianceForm {
   status: FormStatus;
   isPinned?: boolean;
   submittedAt?: string;
+  createdAt?: string;
   createdBy?: string | null;
   createdByName?: string | null;
 }
@@ -122,6 +123,7 @@ export interface EventPass {
   registeredCount?: number;
   slotsInfo?: string;
   entryType?: string;
+  participationType?: 'Individual' | 'Team' | string | null;
   category?: string;
   tags?: string[];
   actionLabel?: string;

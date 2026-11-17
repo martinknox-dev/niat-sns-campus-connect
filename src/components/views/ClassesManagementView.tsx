@@ -30,6 +30,16 @@ import { useAuth } from '@/context/AuthContext'
 import { logClientAction } from '@/lib/auditLogger'
 import { ClubManagementGridSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
+
+export type ClassSortOption = 'batch-desc' | 'batch-asc' | 'section-asc' | 'students-desc'
+
+const CLASS_SORT_OPTIONS: SortOption<ClassSortOption>[] = [
+  { value: 'batch-desc', label: 'Batch: Latest First' },
+  { value: 'batch-asc', label: 'Batch: Earliest First' },
+  { value: 'section-asc', label: 'Section: A–Z' },
+  { value: 'students-desc', label: 'Most Students' },
+]
 import {
   Dialog,
   DialogContent,
@@ -85,6 +95,7 @@ export function ClassesManagementView() {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'graduated'>('active')
   const [selectedBatchFilter, setSelectedBatchFilter] = useState<string>('all')
+  const [sortOption, setSortOption] = useState<ClassSortOption>('batch-desc')
 
   // Modals state
   const [isAddOpen, setIsAddOpen] = useState(false)
@@ -175,35 +186,50 @@ export function ClassesManagementView() {
     return batches.sort().reverse()
   }, [classesList])
 
-  // 4. Filtered Classes
+  // 4. Filtered and Sorted Classes
   const filteredClasses = useMemo(() => {
-    return classesList.filter((item) => {
-      // Status filter
-      if (statusFilter !== 'all' && item.status !== statusFilter) {
-        return false
-      }
+    return classesList
+      .filter((item) => {
+        // Status filter
+        if (statusFilter !== 'all' && item.status !== statusFilter) {
+          return false
+        }
 
-      // Batch filter
-      if (selectedBatchFilter !== 'all' && item.batch_label !== selectedBatchFilter) {
-        return false
-      }
+        // Batch filter
+        if (selectedBatchFilter !== 'all' && item.batch_label !== selectedBatchFilter) {
+          return false
+        }
 
-      // Search query
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase().trim()
-        const matchesSection = item.section.toLowerCase().includes(query)
-        const matchesBatch = item.batch_label.toLowerCase().includes(query)
-        const matchesDept = item.department.toLowerCase().includes(query)
-        const matchesAdvisor = (item.advisor_name || '').toLowerCase().includes(query)
-        const matchesCR = item.class_reps?.some((cr) =>
-          cr.student_name.toLowerCase().includes(query) || (cr.student_roll_no || '').toLowerCase().includes(query)
-        )
-        return matchesSection || matchesBatch || matchesDept || matchesAdvisor || matchesCR
-      }
+        // Search query
+        if (searchTerm.trim()) {
+          const query = searchTerm.toLowerCase().trim()
+          const matchesSection = item.section.toLowerCase().includes(query)
+          const matchesBatch = item.batch_label.toLowerCase().includes(query)
+          const matchesDept = item.department.toLowerCase().includes(query)
+          const matchesAdvisor = (item.advisor_name || '').toLowerCase().includes(query)
+          const matchesCR = item.class_reps?.some((cr) =>
+            cr.student_name.toLowerCase().includes(query) || (cr.student_roll_no || '').toLowerCase().includes(query)
+          )
+          return matchesSection || matchesBatch || matchesDept || matchesAdvisor || matchesCR
+        }
 
-      return true
-    })
-  }, [classesList, statusFilter, selectedBatchFilter, searchTerm])
+        return true
+      })
+      .sort((a, b) => {
+        switch (sortOption) {
+          case 'batch-desc':
+            return b.batch_label.localeCompare(a.batch_label) || a.section.localeCompare(b.section)
+          case 'batch-asc':
+            return a.batch_label.localeCompare(b.batch_label) || a.section.localeCompare(b.section)
+          case 'section-asc':
+            return a.section.localeCompare(b.section)
+          case 'students-desc':
+            return (b.student_count || 0) - (a.student_count || 0)
+          default:
+            return 0
+        }
+      })
+  }, [classesList, statusFilter, selectedBatchFilter, searchTerm, sortOption])
 
   // 5. Open Add Modal
   const handleOpenAdd = () => {
@@ -813,6 +839,13 @@ export function ClassesManagementView() {
               </SelectContent>
             </Select>
           )}
+
+          {/* Sort Dropdown */}
+          <SortDropdown
+            options={CLASS_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
+          />
         </div>
       </div>
 

@@ -38,7 +38,17 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import { toast } from 'sonner';
+
+export type ShowcaseSortOption = 'stars-desc' | 'newest' | 'oldest' | 'title-asc';
+
+const SHOWCASE_SORT_OPTIONS: SortOption<ShowcaseSortOption>[] = [
+  { value: 'stars-desc', label: 'Most Stars' },
+  { value: 'newest', label: 'Created: Newest First' },
+  { value: 'oldest', label: 'Created: Oldest First' },
+  { value: 'title-asc', label: 'Title: A–Z' },
+];
 
 export interface ShowcaseProject {
   id: string;
@@ -95,6 +105,7 @@ export function ShowcaseVaultView() {
   const [projects, setProjects] = useState<ShowcaseProject[]>(() => showcaseMemoryCache || []);
   const [isLoading, setIsLoading] = useState<boolean>(() => !showcaseMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortOption, setSortOption] = useState<ShowcaseSortOption>('stars-desc');
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
   // Modals state
@@ -500,36 +511,57 @@ export function ShowcaseVaultView() {
     ),
   ];
 
-  const filtered = projects.filter((item) => {
-    const query = searchTerm.toLowerCase();
-    const matchesSearch =
-      item.title.toLowerCase().includes(query) ||
-      item.team.toLowerCase().includes(query) ||
-      (item.tech_stack || []).some((t) => t.toLowerCase().includes(query));
+  const filtered = projects
+    .filter((item) => {
+      const query = searchTerm.toLowerCase();
+      const matchesSearch =
+        item.title.toLowerCase().includes(query) ||
+        item.team.toLowerCase().includes(query) ||
+        (item.tech_stack || []).some((t) => t.toLowerCase().includes(query));
 
-    if (!matchesSearch) return false;
+      if (!matchesSearch) return false;
 
-    const hasPendingFilter = selectedCategories.includes('pending');
-    const nonPendingCategories = selectedCategories.filter((c) => c !== 'pending');
+      const hasPendingFilter = selectedCategories.includes('pending');
+      const nonPendingCategories = selectedCategories.filter((c) => c !== 'pending');
 
-    if (selectedCategories.length > 0) {
-      const matchesPending = hasPendingFilter && item.status === 'pending_review';
-      const matchesNonPending =
-        nonPendingCategories.length > 0 &&
-        (item.status === 'published' || (canManage && !hasPendingFilter)) &&
-        nonPendingCategories.includes(item.category);
+      if (selectedCategories.length > 0) {
+        const matchesPending = hasPendingFilter && item.status === 'pending_review';
+        const matchesNonPending =
+          nonPendingCategories.length > 0 &&
+          (item.status === 'published' || (canManage && !hasPendingFilter)) &&
+          nonPendingCategories.includes(item.category);
 
-      if (!matchesPending && !matchesNonPending) {
-        return false;
+        if (!matchesPending && !matchesNonPending) {
+          return false;
+        }
+      } else {
+        if (item.status === 'pending_review' && !canManage) {
+          return false;
+        }
       }
-    } else {
-      if (item.status === 'pending_review' && !canManage) {
-        return false;
-      }
-    }
 
-    return true;
-  });
+      return true;
+    })
+    .sort((a, b) => {
+      switch (sortOption) {
+        case 'stars-desc':
+          return (b.stars || 0) - (a.stars || 0);
+        case 'newest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeB - timeA;
+        }
+        case 'oldest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeA - timeB;
+        }
+        case 'title-asc':
+          return a.title.localeCompare(b.title);
+        default:
+          return 0;
+      }
+    });
 
   const handleToggleCategory = (cat: string) => {
     if (cat === 'All') {
@@ -624,13 +656,20 @@ export function ShowcaseVaultView() {
           )}
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search projects, technologies, teams..."
-            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
+        <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="relative flex-1 md:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search projects, technologies, teams..."
+              className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
+            />
+          </div>
+          <SortDropdown
+            options={SHOWCASE_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
           />
         </div>
       </div>

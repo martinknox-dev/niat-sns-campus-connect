@@ -31,6 +31,17 @@ import { useAuth } from '@/context/AuthContext'
 import { cn } from '@/lib/utils'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
+
+export type AccountSortOption = 'name-asc' | 'name-desc' | 'roll-asc' | 'newest' | 'oldest'
+
+const ACCOUNT_SORT_OPTIONS: SortOption<AccountSortOption>[] = [
+  { value: 'name-asc', label: 'Name: A–Z' },
+  { value: 'name-desc', label: 'Name: Z–A' },
+  { value: 'roll-asc', label: 'Roll No: Ascending' },
+  { value: 'newest', label: 'Created: Newest First' },
+  { value: 'oldest', label: 'Created: Oldest First' },
+]
 import {
   Dialog,
   DialogContent,
@@ -82,6 +93,7 @@ export function AccountManagementView() {
   const [clubsList, setClubsList] = useState<ClubOption[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
+  const [sortOption, setSortOption] = useState<AccountSortOption>('name-asc')
 
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
   const [filterMatrix, setFilterMatrix] = useState<AccountFilterState>(INITIAL_ACCOUNT_FILTERS)
@@ -232,7 +244,29 @@ export function AccountManagementView() {
 
       return matchesSearch
     })
-  }, [accounts, searchTerm, filterMatrix])
+    .sort((a, b) => {
+      switch (sortOption) {
+        case 'name-asc':
+          return (a.full_name || '').localeCompare(b.full_name || '')
+        case 'name-desc':
+          return (b.full_name || '').localeCompare(a.full_name || '')
+        case 'roll-asc':
+          return (a.roll_no || '').localeCompare(b.roll_no || '')
+        case 'newest': {
+          const timeA = new Date(a.created_at).getTime()
+          const timeB = new Date(b.created_at).getTime()
+          return timeB - timeA
+        }
+        case 'oldest': {
+          const timeA = new Date(a.created_at).getTime()
+          const timeB = new Date(b.created_at).getTime()
+          return timeA - timeB
+        }
+        default:
+          return 0
+      }
+    })
+  }, [accounts, searchTerm, filterMatrix, sortOption])
 
   const handleOpenCreate = () => {
     setFormRole('student')
@@ -530,6 +564,11 @@ export function AccountManagementView() {
               </span>
             )}
           </Button>
+          <SortDropdown
+            options={ACCOUNT_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
+          />
         </div>
       </div>
 

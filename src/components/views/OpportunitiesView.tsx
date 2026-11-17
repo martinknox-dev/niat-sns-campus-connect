@@ -39,7 +39,18 @@ import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { formatDeadlineDisplay, parseToDateInput } from '@/lib/dateUtils';
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import { toast } from 'sonner';
+
+export type OpportunitySortOption = 'newest' | 'oldest' | 'deadline-asc' | 'title-asc' | 'likes-desc';
+
+const OPPORTUNITY_SORT_OPTIONS: SortOption<OpportunitySortOption>[] = [
+  { value: 'newest', label: 'Created: Newest First' },
+  { value: 'oldest', label: 'Created: Oldest First' },
+  { value: 'deadline-asc', label: 'Deadline: Soonest First' },
+  { value: 'title-asc', label: 'Role Title: A–Z' },
+  { value: 'likes-desc', label: 'Most Liked' },
+];
 
 export interface OpportunityItem {
   id: string;
@@ -89,6 +100,7 @@ export function OpportunitiesView() {
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>(() => opportunitiesMemoryCache || []);
   const [isLoading, setIsLoading] = useState<boolean>(() => !opportunitiesMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortOption, setSortOption] = useState<OpportunitySortOption>('newest');
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
 
@@ -476,36 +488,62 @@ export function OpportunitiesView() {
 
   const pendingCount = opportunities.filter((o) => o.status === 'pending_review').length;
 
-  const filtered = opportunities.filter((item) => {
-    const query = searchTerm.toLowerCase();
-    const matchesSearch =
-      item.title.toLowerCase().includes(query) ||
-      item.issuer.toLowerCase().includes(query) ||
-      (item.tags || []).some((t) => t.toLowerCase().includes(query));
+  const filtered = opportunities
+    .filter((item) => {
+      const query = searchTerm.toLowerCase();
+      const matchesSearch =
+        item.title.toLowerCase().includes(query) ||
+        item.issuer.toLowerCase().includes(query) ||
+        (item.tags || []).some((t) => t.toLowerCase().includes(query));
 
-    if (!matchesSearch) return false;
+      if (!matchesSearch) return false;
 
-    const hasPendingFilter = selectedTypes.includes('pending');
-    const nonPendingTypes = selectedTypes.filter((t) => t !== 'pending');
+      const hasPendingFilter = selectedTypes.includes('pending');
+      const nonPendingTypes = selectedTypes.filter((t) => t !== 'pending');
 
-    if (selectedTypes.length > 0) {
-      const matchesPending = hasPendingFilter && item.status === 'pending_review';
-      const matchesNonPending =
-        nonPendingTypes.length > 0 &&
-        (item.status === 'published' || (canManage && !hasPendingFilter)) &&
-        nonPendingTypes.includes(item.type);
+      if (selectedTypes.length > 0) {
+        const matchesPending = hasPendingFilter && item.status === 'pending_review';
+        const matchesNonPending =
+          nonPendingTypes.length > 0 &&
+          (item.status === 'published' || (canManage && !hasPendingFilter)) &&
+          nonPendingTypes.includes(item.type);
 
-      if (!matchesPending && !matchesNonPending) {
-        return false;
+        if (!matchesPending && !matchesNonPending) {
+          return false;
+        }
+      } else {
+        if (item.status === 'pending_review' && !canManage) {
+          return false;
+        }
       }
-    } else {
-      if (item.status === 'pending_review' && !canManage) {
-        return false;
-      }
-    }
 
-    return true;
-  });
+      return true;
+    })
+    .sort((a, b) => {
+      switch (sortOption) {
+        case 'newest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeB - timeA;
+        }
+        case 'oldest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeA - timeB;
+        }
+        case 'deadline-asc': {
+          const timeA = a.deadline ? new Date(a.deadline).getTime() : Infinity;
+          const timeB = b.deadline ? new Date(b.deadline).getTime() : Infinity;
+          return timeA - timeB;
+        }
+        case 'title-asc':
+          return a.title.localeCompare(b.title);
+        case 'likes-desc':
+          return (b.likes_count || 0) - (a.likes_count || 0);
+        default:
+          return 0;
+      }
+    });
 
   const handleToggleType = (typeId: string) => {
     if (typeId === 'all') {
@@ -608,13 +646,20 @@ export function OpportunitiesView() {
           )}
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search roles, skills, clubs..."
-            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
+        <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="relative flex-1 md:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search roles, skills, clubs..."
+              className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
+            />
+          </div>
+          <SortDropdown
+            options={OPPORTUNITY_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
           />
         </div>
       </div>

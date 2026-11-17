@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   CalendarDays,
   Search,
@@ -14,6 +14,7 @@ import {
   Clock,
   MapPin,
   Users,
+  User,
   Eye,
   Loader2,
   AlertCircle,
@@ -46,9 +47,19 @@ import { eventSchema } from '@/lib/validations';
 import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
-import { formatEventDateTime, parseDateToPicker } from '@/lib/dateUtils';
+import { formatEventDateTime, parseDateToPicker, isEventEnded } from '@/lib/dateUtils';
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import { toast } from 'sonner';
 import type { EventPass, StudentProfile } from '@/types';
+
+export type EventSortOption = 'soonest' | 'latest' | 'title-asc' | 'capacity-desc';
+
+const EVENT_SORT_OPTIONS: SortOption<EventSortOption>[] = [
+  { value: 'soonest', label: 'Date: Soonest First' },
+  { value: 'latest', label: 'Date: Latest First' },
+  { value: 'title-asc', label: 'Title: A–Z' },
+  { value: 'capacity-desc', label: 'Capacity: Highest' },
+];
 
 export const PRESET_VENUES = ['M-202', 'M-207', 'M-208'] as const;
 
@@ -99,6 +110,8 @@ export function EventsPageView({
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategories, setFilterCategories] = useState<string[]>([]);
   const [availableClubs, setAvailableClubs] = useState<ClubOption[]>([]);
+  const [statusTab, setStatusTab] = useState<'upcoming' | 'ended'>('upcoming');
+  const [sortOption, setSortOption] = useState<EventSortOption>('soonest');
 
   // Leadership identification
   const userLedMembership = memberships.find(
@@ -126,6 +139,7 @@ export function EventsPageView({
   const [createHasEndTime, setCreateHasEndTime] = useState(false);
   const [createSlotsCapacity, setCreateSlotsCapacity] = useState('');
   const [createEntryType, setCreateEntryType] = useState('');
+  const [createParticipationType, setCreateParticipationType] = useState<string>('');
   const [createDescription, setCreateDescription] = useState('');
   const [createTags, setCreateTags] = useState<string[]>([]);
   const [customTagInput, setCustomTagInput] = useState('');
@@ -146,6 +160,7 @@ export function EventsPageView({
   const [editHasEndTime, setEditHasEndTime] = useState(false);
   const [editSlotsCapacity, setEditSlotsCapacity] = useState('');
   const [editEntryType, setEditEntryType] = useState('');
+  const [editParticipationType, setEditParticipationType] = useState<string>('');
   const [editDescription, setEditDescription] = useState('');
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editCustomTagInput, setEditCustomTagInput] = useState('');
@@ -259,6 +274,7 @@ export function EventsPageView({
     setCreateHasEndTime(false);
     setCreateSlotsCapacity('');
     setCreateEntryType('');
+    setCreateParticipationType('');
     setCreateDescription('');
     setCreateTags([]);
     setCustomTagInput('');
@@ -349,7 +365,8 @@ export function EventsPageView({
       hasEndTime: createHasEndTime,
       slotsCapacity: isNaN(parsedCapacity as number) ? null : parsedCapacity,
       description: createDescription,
-      entryType: createEntryType.trim() || 'Digital Pass Required',
+      entryType: createEntryType.trim() || null,
+      participationType: createParticipationType || null,
     });
 
     if (!parseResult.success) {
@@ -392,7 +409,8 @@ export function EventsPageView({
         registeredCount: 0,
         isWaitlist,
         slotsInfo,
-        entryType: createEntryType.trim() || 'Digital Pass Required',
+        entryType: createEntryType.trim() || undefined,
+        participationType: createParticipationType || null,
         category: createCategory || 'General',
         tags: createTags,
         actionLabel: 'View',
@@ -467,7 +485,8 @@ export function EventsPageView({
         ? String(event.slotsCapacity)
         : ''
     );
-    setEditEntryType(event.entryType || 'Digital Pass Required');
+    setEditEntryType(event.entryType || '');
+    setEditParticipationType(event.participationType || '');
     setEditDescription(event.description || '');
     setEditTags(event.tags || []);
     setEditCustomTagInput('');
@@ -597,7 +616,8 @@ export function EventsPageView({
         registeredCount: regCount,
         isWaitlist,
         slotsInfo,
-        entryType: editEntryType.trim() || 'Digital Pass Required',
+        entryType: editEntryType.trim() || undefined,
+        participationType: editParticipationType ? (editParticipationType as 'Individual' | 'Team') : null,
         category: editCategory || 'General',
         tags: editTags,
         description: editDescription.trim(),
@@ -689,38 +709,78 @@ export function EventsPageView({
     );
   };
 
-  // Dynamic categories: only show categories present in current events list
-  const dynamicCategories: string[] = [
+  // Separate events into Upcoming and Ended based on systematic 7-hour rule or explicit end time
+  const upcomingEventsList = useMemo(
+    () => events.filter((e) => !isEventEnded(e)),
+    [events]
+  );
+  const endedEventsList = useMemo(
+    () => events.filter((e) => isEventEnded(e)),
+    [events]
+  );
+  const upcomingCount = upcomingEventsList.length;
+  const endedCount = endedEventsList.length;
+
+  const currentStatusEvents = statusTab === 'upcoming' ? upcomingEventsList : endedEventsList;
+
+  // Dynamic categories: based on currently visible status tab events
+  const dynamicCategories: string[] = useMemo(() => [
     'All',
     ...Array.from(
       new Set(
-        events
+        currentStatusEvents
           .map((e) => e.category)
           .filter((c): c is string => Boolean(c))
       )
     ),
-  ];
+  ], [currentStatusEvents]);
 
-  const filteredEvents = events.filter((event) => {
-    const query = searchTerm.toLowerCase();
-    const matchesSearch =
-      event.title.toLowerCase().includes(query) ||
-      event.club.toLowerCase().includes(query) ||
-      event.venue.toLowerCase().includes(query) ||
-      (event.category && event.category.toLowerCase().includes(query)) ||
-      (event.tags && event.tags.some((t) => t.toLowerCase().includes(query)));
+  const filteredEvents = useMemo(() => {
+    const list = currentStatusEvents.filter((event) => {
+      const query = searchTerm.toLowerCase();
+      const matchesSearch =
+        event.title.toLowerCase().includes(query) ||
+        event.club.toLowerCase().includes(query) ||
+        event.venue.toLowerCase().includes(query) ||
+        (event.category && event.category.toLowerCase().includes(query)) ||
+        (event.participationType && event.participationType.toLowerCase().includes(query)) ||
+        (event.entryType && event.entryType.toLowerCase().includes(query)) ||
+        (event.tags && event.tags.some((t) => t.toLowerCase().includes(query)));
 
-    if (!matchesSearch) return false;
+      if (!matchesSearch) return false;
 
-    if (filterCategories.length > 0) {
-      const matchesCat = filterCategories.some(
-        (c) => (event.category || '').toLowerCase() === c.toLowerCase()
-      );
-      if (!matchesCat) return false;
-    }
+      if (filterCategories.length > 0) {
+        const matchesCat = filterCategories.some(
+          (c) => (event.category || '').toLowerCase() === c.toLowerCase()
+        );
+        if (!matchesCat) return false;
+      }
 
-    return true;
-  });
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortOption === 'soonest') {
+        const aTime = new Date(a.startTime || a.time).getTime() || 0;
+        const bTime = new Date(b.startTime || b.time).getTime() || 0;
+        return aTime - bTime;
+      }
+      if (sortOption === 'latest') {
+        const aTime = new Date(a.startTime || a.time).getTime() || 0;
+        const bTime = new Date(b.startTime || b.time).getTime() || 0;
+        return bTime - aTime;
+      }
+      if (sortOption === 'title-asc') {
+        return a.title.localeCompare(b.title);
+      }
+      if (sortOption === 'capacity-desc') {
+        const aCap = a.slotsCapacity ?? -1;
+        const bCap = b.slotsCapacity ?? -1;
+        return bCap - aCap;
+      }
+      return 0;
+    });
+  }, [currentStatusEvents, searchTerm, filterCategories, sortOption]);
 
   const handleToggleCategory = (cat: string) => {
     if (cat === 'All') {
@@ -772,57 +832,117 @@ export function EventsPageView({
         </div>
       </div>
 
-      {/* 2. Filter Bar & Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container pb-3">
-        <div className="flex items-center overflow-x-auto gap-2 no-scrollbar py-1">
-          {dynamicCategories.map((cat) => {
-            const count =
-              cat === 'All'
-                ? events.length
-                : events.filter(
-                    (e) => (e.category || '').toLowerCase() === cat.toLowerCase()
-                  ).length;
+      {/* 2. Status Segmented Tabs: Upcoming vs Ended & Sort/Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center p-1 rounded-full bg-surface-container-low border border-outline-variant/40 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setStatusTab('upcoming');
+              setFilterCategories([]);
+            }}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-2 ${
+              statusTab === 'upcoming'
+                ? 'bg-surface-container-lowest text-primary shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span>Upcoming Events</span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-medium ${
+                statusTab === 'upcoming'
+                  ? 'bg-primary/10 text-primary'
+                  : 'bg-surface-container text-on-surface-variant'
+              }`}
+            >
+              {upcomingCount}
+            </span>
+          </button>
 
-            const isAll = cat === 'All';
-            const isSelected = isAll
-              ? filterCategories.length === 0
-              : filterCategories.includes(cat);
-
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => handleToggleCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full font-sans text-xs font-medium transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                  isSelected
-                    ? 'bg-primary text-on-primary shadow-xs font-semibold'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
-                }`}
-              >
-                <span>{cat}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                    isSelected
-                      ? 'bg-white/20 text-white'
-                      : 'bg-surface-container-high text-on-surface-variant'
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={() => {
+              setStatusTab('ended');
+              setFilterCategories([]);
+            }}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center gap-2 ${
+              statusTab === 'ended'
+                ? 'bg-surface-container-lowest text-primary shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span>Ended Events</span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-medium ${
+                statusTab === 'ended'
+                  ? 'bg-primary/10 text-primary'
+                  : 'bg-surface-container text-on-surface-variant'
+              }`}
+            >
+              {endedCount}
+            </span>
+          </button>
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search events, clubs, venues, tags..."
-            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
+        {/* Sort & Search Controls */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search events, clubs, venues, tags..."
+              className="pl-9 bg-surface-container-lowest rounded-full sm:rounded-xl border-outline-variant/60 text-xs"
+            />
+          </div>
+
+          <SortDropdown
+            options={EVENT_SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
           />
         </div>
+      </div>
+
+      {/* 3. Filter Bar & Categories */}
+      <div className="flex items-center overflow-x-auto gap-2 no-scrollbar py-1 border-b border-surface-container pb-3">
+        {dynamicCategories.map((cat) => {
+          const count =
+            cat === 'All'
+              ? currentStatusEvents.length
+              : currentStatusEvents.filter(
+                  (e) => (e.category || '').toLowerCase() === cat.toLowerCase()
+                ).length;
+
+          const isAll = cat === 'All';
+          const isSelected = isAll
+            ? filterCategories.length === 0
+            : filterCategories.includes(cat);
+
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => handleToggleCategory(cat)}
+              className={`px-3.5 py-1.5 rounded-full font-sans text-xs font-medium transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                isSelected
+                  ? 'bg-primary text-on-primary shadow-xs font-semibold'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              <span>{cat}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                  isSelected
+                    ? 'bg-white/20 text-white'
+                    : 'bg-surface-container-high text-on-surface-variant'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* 3. Events Grid */}
@@ -831,9 +951,13 @@ export function EventsPageView({
       ) : filteredEvents.length === 0 ? (
         <div className="bg-surface-container-lowest rounded-2xl border border-surface-container p-12 text-center space-y-2">
           <CalendarDays className="w-12 h-12 text-outline mx-auto" />
-          <h3 className="text-base font-semibold text-primary font-sans">No events found</h3>
+          <h3 className="text-base font-semibold text-primary font-sans">
+            {statusTab === 'upcoming' ? 'No upcoming events found' : 'No ended events found'}
+          </h3>
           <p className="text-xs text-on-surface-variant max-w-sm mx-auto">
-            Try adjusting your search query or tab filters to view other scheduled campus activities.
+            {statusTab === 'upcoming'
+              ? 'Try adjusting your search query or tab filters to view other scheduled campus activities.'
+              : 'Past events and concluded campus sessions will appear archived here.'}
           </p>
         </div>
       ) : (
@@ -845,22 +969,45 @@ export function EventsPageView({
               (isClubLocked &&
                 event.club.toLowerCase() === lockedClubName.toLowerCase());
 
+            const isEnded = isEventEnded(event);
+
             return (
               <div
                 key={event.id}
                 id={`event-${event.id}`}
-                className="bg-surface-container-lowest rounded-2xl border border-surface-container p-5 shadow-xs hover:border-primary/40 transition-all flex flex-col justify-between space-y-4"
+                className={`bg-surface-container-lowest rounded-2xl border p-5 shadow-xs transition-all flex flex-col justify-between space-y-4 ${
+                  isEnded
+                    ? 'border-surface-container opacity-90'
+                    : 'border-surface-container hover:border-primary/40'
+                }`}
               >
                 <div className="space-y-3">
                   {/* Header row: Entry type badge, Category, Slots & 3-dot menu */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
-                        {event.entryType || 'Event Pass'}
-                      </span>
+                      {event.entryType && (
+                        <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
+                          {event.entryType}
+                        </span>
+                      )}
+                      {event.participationType && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/40 flex items-center gap-1 font-sans">
+                          {event.participationType === 'Team' ? (
+                            <Users className="w-2.5 h-2.5 text-secondary" />
+                          ) : (
+                            <User className="w-2.5 h-2.5 text-secondary" />
+                          )}
+                          <span>{event.participationType}</span>
+                        </span>
+                      )}
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                         {event.category || 'General'}
                       </span>
+                      {isEnded && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 font-semibold border border-rose-300 dark:border-rose-800">
+                          Ended
+                        </span>
+                      )}
                       {event.slotsInfo && (
                         <span
                           className={`font-mono text-[10px] px-2 py-0.5 rounded-full font-medium ${
@@ -1034,12 +1181,29 @@ export function EventsPageView({
             <>
               <DialogHeader>
                 <div className="flex items-center gap-1.5 flex-wrap pb-1">
-                  <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
-                    {selectedEventForDetails.entryType || 'Event Pass'}
-                  </span>
+                  {selectedEventForDetails.entryType && (
+                    <span className="font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
+                      {selectedEventForDetails.entryType}
+                    </span>
+                  )}
+                  {selectedEventForDetails.participationType && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/40 flex items-center gap-1 font-sans">
+                      {selectedEventForDetails.participationType === 'Team' ? (
+                        <Users className="w-2.5 h-2.5 text-secondary" />
+                      ) : (
+                        <User className="w-2.5 h-2.5 text-secondary" />
+                      )}
+                      <span>{selectedEventForDetails.participationType}</span>
+                    </span>
+                  )}
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                     {selectedEventForDetails.category || 'General'}
                   </span>
+                  {isEventEnded(selectedEventForDetails) && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 font-semibold border border-rose-300 dark:border-rose-800">
+                      Ended
+                    </span>
+                  )}
                   {selectedEventForDetails.slotsInfo && (
                     <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-medium">
                       {selectedEventForDetails.slotsInfo}
@@ -1339,6 +1503,22 @@ export function EventsPageView({
                   className="rounded-xl border-outline-variant text-xs"
                 />
               </div>
+            </div>
+
+            {/* Participation Type (Optional: Individual vs Team) */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Participation Type (Optional)
+              </Label>
+              <select
+                value={createParticipationType}
+                onChange={(e) => setCreateParticipationType(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="">Select format (Optional)</option>
+                <option value="Individual">Individual</option>
+                <option value="Team">Team</option>
+              </select>
             </div>
 
             {/* Mandatory Description (Min 10 characters) */}
@@ -1644,6 +1824,22 @@ export function EventsPageView({
                   className="rounded-xl border-outline-variant text-xs"
                 />
               </div>
+            </div>
+
+            {/* Participation Type (Optional: Individual vs Team) */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">
+                Participation Type (Optional)
+              </Label>
+              <select
+                value={editParticipationType}
+                onChange={(e) => setEditParticipationType(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="">Select format (Optional)</option>
+                <option value="Individual">Individual</option>
+                <option value="Team">Team</option>
+              </select>
             </div>
 
             {/* Mandatory Description (Min 10 characters) */}

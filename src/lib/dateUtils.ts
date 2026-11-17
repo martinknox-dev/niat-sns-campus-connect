@@ -177,3 +177,38 @@ export function formatDeadlineDisplay(deadlineStr?: string | null): string {
   })
 }
 
+/**
+ * Determines whether a campus event has ended.
+ * If an event has no end time provided, it is systematically considered ended 7 hours after its start time.
+ * Note: This systematic 7-hour duration is purely operational and MUST NOT be shown as an explicit end time in the UI.
+ */
+export function isEventEnded(event: {
+  startTime?: string | null
+  endTime?: string | null
+  hasEndTime?: boolean | null
+  time?: string | null
+}): boolean {
+  const now = Date.now()
+
+  // 1. Explicit end time provided
+  if (event.hasEndTime && event.endTime) {
+    const endMs = new Date(event.endTime).getTime()
+    if (!isNaN(endMs)) {
+      return endMs <= now
+    }
+  }
+
+  // 2. No end time provided: systematically consider ended 7 hours after start
+  const startIso = event.startTime || event.time
+  if (startIso) {
+    const startMs = new Date(startIso).getTime()
+    if (!isNaN(startMs)) {
+      const SEVEN_HOURS_MS = 7 * 60 * 60 * 1000
+      return now >= startMs + SEVEN_HOURS_MS
+    }
+  }
+
+  return false
+}
+
+

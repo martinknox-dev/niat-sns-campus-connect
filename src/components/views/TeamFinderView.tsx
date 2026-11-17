@@ -48,6 +48,16 @@ import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { getInitials } from '@/lib/utils';
+import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
+
+export type TeamSortOption = 'newest' | 'oldest' | 'name-asc' | 'slots-desc';
+
+const TEAM_SORT_OPTIONS: SortOption<TeamSortOption>[] = [
+  { value: 'newest', label: 'Created: Newest First' },
+  { value: 'oldest', label: 'Created: Oldest First' },
+  { value: 'name-asc', label: 'Squad Name: A–Z' },
+  { value: 'slots-desc', label: 'Most Capacity' },
+];
 import { toast } from 'sonner';
 
 // =========================================================================
@@ -203,6 +213,7 @@ export function TeamFinderView() {
   // Common UI State
   const [isLoading, setIsLoading] = useState(() => !teamPostsMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortOption, setSortOption] = useState<TeamSortOption>('newest');
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -1429,17 +1440,41 @@ export function TeamFinderView() {
   };
 
   // Filtered Posts
-  const filteredPosts = posts.filter((team) => {
-    const q = searchTerm.toLowerCase();
-    const matchProject = team.project_name.toLowerCase().includes(q);
-    const matchEvent = team.event.toLowerCase().includes(q);
-    const matchDesc = team.description.toLowerCase().includes(q);
-    const matchAuthor = team.author_name.toLowerCase().includes(q);
-    const matchLooking = (team.looking_for || []).some((role) =>
-      role.toLowerCase().includes(q)
-    );
-    return matchProject || matchEvent || matchDesc || matchAuthor || matchLooking;
-  });
+  const filteredPosts = posts
+    .filter((team) => {
+      const q = searchTerm.toLowerCase();
+      const matchProject = team.project_name.toLowerCase().includes(q);
+      const matchEvent = team.event.toLowerCase().includes(q);
+      const matchDesc = team.description.toLowerCase().includes(q);
+      const matchAuthor = team.author_name.toLowerCase().includes(q);
+      const matchLooking = (team.looking_for || []).some((role) =>
+        role.toLowerCase().includes(q)
+      );
+      return matchProject || matchEvent || matchDesc || matchAuthor || matchLooking;
+    })
+    .sort((a, b) => {
+      switch (sortOption) {
+        case 'newest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeB - timeA;
+        }
+        case 'oldest': {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeA - timeB;
+        }
+        case 'name-asc':
+          return a.project_name.localeCompare(b.project_name);
+        case 'slots-desc': {
+          const capA = a.slots_capacity ?? 0;
+          const capB = b.slots_capacity ?? 0;
+          return capB - capA;
+        }
+        default:
+          return 0;
+      }
+    });
 
   // =========================================================================
   // RENDER COMPONENT
@@ -2173,15 +2208,22 @@ export function TeamFinderView() {
             </div>
           </div>
 
-          {/* Search bar */}
+          {/* Search bar & Sort */}
           <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-outline" />
-              <Input
-                placeholder="Search squads, roles, events..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 h-10 rounded-xl bg-surface-container-lowest border-outline-variant/60 text-xs"
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-outline" />
+                <Input
+                  placeholder="Search squads, roles, events..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9 h-10 rounded-xl bg-surface-container-lowest border-outline-variant/60 text-xs"
+                />
+              </div>
+              <SortDropdown
+                options={TEAM_SORT_OPTIONS}
+                value={sortOption}
+                onChange={setSortOption}
               />
             </div>
             <span className="text-xs text-on-surface-variant font-mono self-end sm:self-center">
