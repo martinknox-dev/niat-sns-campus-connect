@@ -292,7 +292,7 @@ export function SettingsDialog({
             </div>
 
             {/* Tab Content Panel */}
-            <div className="flex-1 p-6 overflow-y-auto max-h-[550px] no-scrollbar">
+            <div className="flex-1 p-6 pr-4 overflow-y-auto max-h-[550px]">
               {/* TAB 1: GENERAL & THEME */}
               {activeTab === 'general' && (
                 <div className="space-y-6">

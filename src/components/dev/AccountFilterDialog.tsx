@@ -99,7 +99,7 @@ export function AccountFilterDialog({
           </div>
         </DialogHeader>
 
-        <div className="space-y-4 max-h-[60vh] overflow-y-auto no-scrollbar pr-1">
+        <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
           {/* 1. System Role */}
           <div className="space-y-2">
             <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">

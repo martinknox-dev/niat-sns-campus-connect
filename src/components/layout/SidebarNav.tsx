@@ -134,7 +134,7 @@ export function SidebarNav({
 
   return (
     <aside className="fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest z-30 flex flex-col justify-between py-space-md shadow-[0_1px_8px_rgba(0,0,0,0.02)] border-r border-surface-container">
-      <div className="flex flex-col px-3 overflow-y-auto no-scrollbar flex-1 pb-4">
+      <div className="flex flex-col px-3 overflow-y-auto custom-scrollbar-thin flex-1 pb-4">
         {/* Core Navigation (Home & Events + Authority Reports) */}
         <nav className="space-y-1.5">
           {/* 1. Home / Circulars */}

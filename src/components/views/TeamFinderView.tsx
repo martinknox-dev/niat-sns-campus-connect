@@ -3363,7 +3363,7 @@ export function TeamFinderView() {
             </div>
           </DialogHeader>
 
-          <div className="space-y-2.5 max-h-[55vh] overflow-y-auto no-scrollbar pr-1">
+          <div className="space-y-2.5 max-h-[55vh] overflow-y-auto pr-2">
             {/* Squad Lead / Organizer */}
             {viewingMembersPost && (
               <div className="flex items-center justify-between p-3 rounded-2xl bg-surface-container-low border border-surface-container">

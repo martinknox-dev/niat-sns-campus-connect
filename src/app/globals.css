@@ -41,6 +41,16 @@
     --outline-variant: #cbd5e1;
     --secondary-fixed: #dbeafe;
     --on-secondary-fixed: #1e3a8a;
+
+    /* Scrollbar design tokens - Light theme */
+    --scrollbar-width: 8px;
+    --scrollbar-height: 8px;
+    --scrollbar-track: transparent;
+    --scrollbar-track-hover: rgba(218, 226, 253, 0.45);
+    --scrollbar-thumb: rgba(148, 163, 184, 0.45);
+    --scrollbar-thumb-hover: rgba(37, 99, 235, 0.75);
+    --scrollbar-thumb-active: rgba(29, 78, 216, 0.95);
+    --scrollbar-radius: 9999px;
   }
 
   .dark {
@@ -80,6 +90,16 @@
     --outline-variant: #1e293b;
     --secondary-fixed: #1e293b;
     --on-secondary-fixed: #93c5fd;
+
+    /* Scrollbar design tokens - Dark theme */
+    --scrollbar-width: 8px;
+    --scrollbar-height: 8px;
+    --scrollbar-track: transparent;
+    --scrollbar-track-hover: rgba(26, 35, 55, 0.5);
+    --scrollbar-thumb: rgba(100, 116, 139, 0.4);
+    --scrollbar-thumb-hover: rgba(59, 130, 246, 0.75);
+    --scrollbar-thumb-active: rgba(96, 165, 250, 0.95);
+    --scrollbar-radius: 9999px;
   }
 
   html,
@@ -122,13 +142,104 @@ html.transition-theme *::after {
   clear: both;
 }
 
-/* Custom scrollbar utility */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+/* =========================================================================
+   CUSTOM SLEEK THEMED SCROLLBARS
+   Universal, responsive, and adaptive to light & dark accents
+   ========================================================================= */
+
+/* Modern standard CSS scrollbar styling for modern Chromium, Firefox & Safari */
+html,
+body,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
+
+/* WebKit / Blink engine custom scrollbar styling */
+::-webkit-scrollbar {
+  width: var(--scrollbar-width);
+  height: var(--scrollbar-height);
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: var(--scrollbar-radius);
+}
+
+::-webkit-scrollbar-track:hover {
+  background: var(--scrollbar-track-hover);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: var(--scrollbar-radius);
+  /* The padding-box trick ensures a comfortable hit-target while maintaining an elegant, floating pill appearance */
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Micro thin scrollbar utility for compact panels, code blocks, or sidebars */
+.custom-scrollbar-thin {
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb) transparent !important;
+}
+
+.custom-scrollbar-thin::-webkit-scrollbar {
+  width: 5px !important;
+  height: 5px !important;
+}
+
+.custom-scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb) !important;
+  border-radius: var(--scrollbar-radius) !important;
+  border: 1px solid transparent !important;
+  background-clip: padding-box !important;
+}
+
+.custom-scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover) !important;
+  background-clip: padding-box !important;
+}
+
+/* Vibrant accent scrollbar utility for highlighted streams */
+.custom-scrollbar-accent {
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb-hover) transparent !important;
+}
+
+.custom-scrollbar-accent::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover) !important;
+}
+
+.custom-scrollbar-accent::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-active) !important;
+}
+
+/* Clean utility to completely hide scrollbars where horizontal sliding or pill-scroll is used */
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 .no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
 }
 
 /* Progress indicator shrinking and fading to the left for toasts */
