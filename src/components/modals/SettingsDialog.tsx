@@ -30,6 +30,8 @@ import {
   AlertCircle,
   Database,
   Calendar,
+  Loader2,
+  Send,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
@@ -50,6 +52,12 @@ import {
   showBrowserNotification,
   type NotificationPermissionState,
 } from '@/lib/notificationService';
+import {
+  isFcmConfigured,
+  subscribeToPushNotifications,
+  unsubscribeFromPushNotifications,
+} from '@/lib/fcmClient';
+import { sendTestPushNotification } from '@/app/actions/notifications';
 
 export type SettingsTab = 'general' | 'notifications' | 'devices';
 
@@ -145,6 +153,12 @@ export function SettingsDialog({
   const [prefBrowserNotifs, setPrefBrowserNotifs] = useState(true);
   const [browserPermission, setBrowserPermission] = useState<NotificationPermissionState>('default');
 
+  // FCM Background Push States
+  const [hasFcmConfig, setHasFcmConfig] = useState(false);
+  const [isFcmSubscribed, setIsFcmSubscribed] = useState(false);
+  const [isSubscribingFcm, setIsSubscribingFcm] = useState(false);
+  const [isSendingTestFcm, setIsSendingTestFcm] = useState(false);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     setPrefAudio(localStorage.getItem('campus_pref_audio') !== 'false');
@@ -154,6 +168,11 @@ export function SettingsDialog({
     setPrefOpportunities(localStorage.getItem('campus_pref_opportunities') !== 'false');
     setPrefBrowserNotifs(localStorage.getItem('campus_pref_browser_notifs') !== 'false');
     setBrowserPermission(getBrowserNotificationPermission());
+
+    const isConfigured = isFcmConfigured();
+    setHasFcmConfig(isConfigured);
+    const hasToken = Boolean(localStorage.getItem('campus_fcm_token'));
+    setIsFcmSubscribed(hasToken);
   }, [isOpen]);
 
   const togglePref = (
@@ -184,6 +203,55 @@ export function SettingsDialog({
       playCampusSound('success', true);
     } else if (perm === 'denied') {
       toast.error('Notification permission was blocked in browser settings.');
+    }
+  };
+
+  const handleSubscribeFcm = async () => {
+    if (!userId) {
+      toast.error('You must be logged in to subscribe to push notifications.');
+      return;
+    }
+    setIsSubscribingFcm(true);
+    const res = await subscribeToPushNotifications(userId);
+    setIsSubscribingFcm(false);
+
+    if (res.success) {
+      setIsFcmSubscribed(true);
+      playCampusSound('success', true);
+      toast.success('Device registered for Firebase Cloud Messaging push alerts!');
+    } else {
+      toast.error(res.error || 'Failed to subscribe to push notifications.');
+    }
+  };
+
+  const handleUnsubscribeFcm = async () => {
+    if (!userId) return;
+    setIsSubscribingFcm(true);
+    const success = await unsubscribeFromPushNotifications(userId);
+    setIsSubscribingFcm(false);
+
+    if (success) {
+      setIsFcmSubscribed(false);
+      toast.info('Device unsubscribed from background push alerts.');
+    } else {
+      toast.error('Failed to unsubscribe.');
+    }
+  };
+
+  const handleSendTestFcm = async () => {
+    setIsSendingTestFcm(true);
+    try {
+      const res = await sendTestPushNotification();
+      if (res.success) {
+        toast.success(res.message);
+        playCampusSound('notice', true);
+      } else {
+        toast.error(res.message);
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to send test push notification.');
+    } finally {
+      setIsSendingTestFcm(false);
     }
   };
 
@@ -640,6 +708,106 @@ export function SettingsDialog({
                           </Button>
                         )}
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Firebase Cloud Messaging (Web Push) */}
+                  <div className="space-y-3 pt-4 border-t border-surface-container">
+                    <div className="flex items-center justify-between">
+                      <span className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
+                        Firebase Cloud Messaging (FCM Push)
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full font-semibold ${
+                          hasFcmConfig
+                            ? isFcmSubscribed
+                              ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-blue-100 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300'
+                            : 'bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                        }`}
+                      >
+                        {hasFcmConfig
+                          ? isFcmSubscribed
+                            ? 'Device Subscribed'
+                            : 'Ready to Subscribe'
+                          : 'Awaiting .env Config'}
+                      </span>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 space-y-3">
+                      <div className="flex items-start justify-between gap-4 flex-wrap">
+                        <div className="min-w-0 max-w-sm">
+                          <span className="text-xs font-semibold text-on-surface block">
+                            Background Web Push Alerts
+                          </span>
+                          <span className="text-[11px] text-on-surface-variant block mt-0.5">
+                            Delivers urgent circulars, pass updates, and form deadlines even when this website or browser is completely closed.
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {hasFcmConfig ? (
+                            isFcmSubscribed ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={handleSendTestFcm}
+                                  disabled={isSendingTestFcm}
+                                  className="h-8 px-2.5 rounded-xl text-xs gap-1.5"
+                                >
+                                  {isSendingTestFcm ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Send className="w-3.5 h-3.5 text-primary" />
+                                  )}
+                                  <span>Test Push</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={handleUnsubscribeFcm}
+                                  disabled={isSubscribingFcm}
+                                  className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                                >
+                                  Unsubscribe
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={handleSubscribeFcm}
+                                disabled={isSubscribingFcm}
+                                className="bg-primary text-on-primary hover:bg-primary/90 h-8 px-3 rounded-xl text-xs font-medium gap-1.5"
+                              >
+                                {isSubscribingFcm ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Bell className="w-3.5 h-3.5" />
+                                )}
+                                <span>Enable FCM Push</span>
+                              </Button>
+                            )
+                          ) : (
+                            <span className="text-[11px] text-amber-700 dark:text-amber-300 font-mono">
+                              Add NEXT_PUBLIC_FIREBASE_* in .env.local
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {hasFcmConfig && isFcmSubscribed && (
+                        <div className="pt-2 border-t border-surface-container flex items-center justify-between text-[10px] font-mono text-on-surface-variant">
+                          <span>Service Worker: /firebase-messaging-sw.js</span>
+                          <span className="text-emerald-600 font-semibold flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Active on this device
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

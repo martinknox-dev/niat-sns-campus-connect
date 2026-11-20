@@ -1083,6 +1083,44 @@ export type Database = {
           },
         ]
       }
+      user_fcm_tokens: {
+        Row: {
+          created_at: string
+          device_type: string
+          id: string
+          last_used_at: string
+          token: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          device_type?: string
+          id?: string
+          last_used_at?: string
+          token: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          device_type?: string
+          id?: string
+          last_used_at?: string
+          token?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_fcm_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_form_submissions: {
         Row: {
           form_id: string
@@ -1501,6 +1539,10 @@ export type OpportunityLikeRow = Tables<"opportunity_likes">
 export type UserDeviceRow = Tables<"user_devices">
 export type UserDeviceInsert = TablesInsert<"user_devices">
 export type UserDeviceUpdate = TablesUpdate<"user_devices">
+
+export type UserFcmTokenRow = Tables<"user_fcm_tokens">
+export type UserFcmTokenInsert = TablesInsert<"user_fcm_tokens">
+export type UserFcmTokenUpdate = TablesUpdate<"user_fcm_tokens">
 
 export type UserSection = Enums<"user_section">
 export type SystemRole = Enums<"system_role">

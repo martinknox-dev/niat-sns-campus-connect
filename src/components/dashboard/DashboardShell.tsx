@@ -17,6 +17,7 @@ import { SidebarNav } from '../layout/SidebarNav';
 import { FeedContainer } from '../feed/FeedContainer';
 import { DigitalPassModal } from '../modals/DigitalPassModal';
 import { useCampusData } from '@/hooks/useCampusData';
+import { initForegroundPushListener } from '@/lib/fcmClient';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { CampusDataContext, type CampusContextType } from './CampusDataContext';
@@ -277,6 +278,12 @@ export function DashboardShell({
       const cleanUrl = window.location.pathname;
       window.history.replaceState({}, '', cleanUrl);
     }
+  }, []);
+
+  // Listen to foreground FCM messages
+  useEffect(() => {
+    const unsubscribe = initForegroundPushListener();
+    return () => unsubscribe();
   }, []);
 
   const handleSelectView = (view: DashboardView) => {
