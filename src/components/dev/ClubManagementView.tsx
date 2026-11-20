@@ -12,7 +12,6 @@ import {
   AlertCircle,
   CheckCircle2,
   X,
-  Shield,
   Crown,
   Award,
 } from 'lucide-react'
@@ -48,7 +47,6 @@ const CLUB_DEV_SORT_OPTIONS: SortOption<ClubDevSortOption>[] = [
 ];
 
 interface ClubWithLeadership extends Club {
-  advisor_name?: string | null
   president_name?: string | null
   vice_president_name?: string | null
 }
@@ -65,7 +63,6 @@ export function ClubManagementView() {
   const { user: currentProfile } = useAuth()
 
   const [clubs, setClubs] = useState<ClubWithLeadership[]>([])
-  const [facultyUsers, setFacultyUsers] = useState<{ id: string; full_name: string }[]>([])
   const [studentCandidates, setStudentCandidates] = useState<UserCandidate[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -88,7 +85,6 @@ export function ClubManagementView() {
   const [clubTag, setClubTag] = useState('')
   const [clubDescription, setClubDescription] = useState('')
   const [clubLogoUrl, setClubLogoUrl] = useState('')
-  const [clubAdvisorId, setClubAdvisorId] = useState<string>('')
   const [clubPresidentId, setClubPresidentId] = useState<string>('')
   const [clubVicePresidentId, setClubVicePresidentId] = useState<string>('')
   const [candidateSearchQuery, setCandidateSearchQuery] = useState('')
@@ -99,7 +95,6 @@ export function ClubManagementView() {
   const [editTag, setEditTag] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editLogoUrl, setEditLogoUrl] = useState('')
-  const [editAdvisorId, setEditAdvisorId] = useState<string>('')
   const [editPresidentId, setEditPresidentId] = useState<string>('')
   const [editVicePresidentId, setEditVicePresidentId] = useState<string>('')
   const [editCandidateSearchQuery, setEditCandidateSearchQuery] = useState('')
@@ -142,20 +137,19 @@ export function ClubManagementView() {
       setIsLoading(true)
       setErrorMessage(null)
 
-      // Fetch clubs with faculty, president, and vice president profiles
+      // Fetch clubs with president and vice president profiles
       const { data, error } = await supabase
         .from('clubs')
         .select(`
           id,
           name,
           slug,
+          tag,
           description,
           logo_url,
-          faculty_advisor_id,
           president_id,
           vice_president_id,
           created_at,
-          advisor:profiles!clubs_faculty_advisor_id_fkey(full_name),
           president:profiles!clubs_president_id_fkey(full_name),
           vice_president:profiles!clubs_vice_president_id_fkey(full_name)
         `)
@@ -172,26 +166,13 @@ export function ClubManagementView() {
           tag: item.tag || null,
           description: item.description,
           logo_url: item.logo_url,
-          faculty_advisor_id: item.faculty_advisor_id,
           president_id: item.president_id,
           vice_president_id: item.vice_president_id,
           created_at: item.created_at,
-          advisor_name: item.advisor?.full_name || null,
           president_name: item.president?.full_name || null,
           vice_president_name: item.vice_president?.full_name || null,
         }))
         setClubs(mapped)
-      }
-
-      // Fetch faculty list
-      const { data: facultyData } = await supabase
-        .from('profiles')
-        .select('id, full_name')
-        .eq('system_role', 'faculty')
-        .order('full_name', { ascending: true })
-
-      if (facultyData) {
-        setFacultyUsers(facultyData)
       }
 
       // Fetch student / leader candidates for President and Vice President
@@ -268,7 +249,6 @@ export function ClubManagementView() {
     setClubTag('')
     setClubDescription('')
     setClubLogoUrl('')
-    setClubAdvisorId('')
     setClubPresidentId('')
     setClubVicePresidentId('')
     setCandidateSearchQuery('')
@@ -301,7 +281,6 @@ export function ClubManagementView() {
           tag: clubTag.trim() || null,
           description: clubDescription.trim() || null,
           logo_url: clubLogoUrl.trim() || null,
-          faculty_advisor_id: clubAdvisorId ? clubAdvisorId : null,
           president_id: clubPresidentId ? clubPresidentId : null,
           vice_president_id: clubVicePresidentId ? clubVicePresidentId : null,
         })
@@ -365,7 +344,6 @@ export function ClubManagementView() {
     setEditTag(club.tag || '')
     setEditDescription(club.description || '')
     setEditLogoUrl(club.logo_url || '')
-    setEditAdvisorId(club.faculty_advisor_id || '')
     setEditPresidentId(club.president_id || '')
     setEditVicePresidentId(club.vice_president_id || '')
     setEditCandidateSearchQuery('')
@@ -399,7 +377,6 @@ export function ClubManagementView() {
           tag: editTag.trim() || null,
           description: editDescription.trim() || null,
           logo_url: editLogoUrl.trim() || null,
-          faculty_advisor_id: editAdvisorId ? editAdvisorId : null,
           president_id: editPresidentId ? editPresidentId : null,
           vice_president_id: editVicePresidentId ? editVicePresidentId : null,
         })
@@ -680,17 +657,6 @@ export function ClubManagementView() {
                       </strong>
                     </div>
                   )}
-
-                  {/* Faculty badge (renamed from Faculty Advisor to Faculty) */}
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-surface-container/60">
-                    <span className="text-on-surface-variant flex items-center gap-1">
-                      <Shield className="w-3.5 h-3.5 text-secondary shrink-0" />
-                      Faculty:
-                    </span>
-                    <span className="font-sans text-on-surface-variant truncate">
-                      {club.advisor_name || 'None'}
-                    </span>
-                  </div>
                 </div>
               </div>
             )
@@ -839,25 +805,6 @@ export function ClubManagementView() {
                 className="rounded-xl border-outline-variant text-xs"
               />
             </div>
-
-            {/* Faculty Selector (renamed to Faculty) */}
-            {facultyUsers.length > 0 && (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Faculty</Label>
-                <select
-                  value={clubAdvisorId}
-                  onChange={(e) => setClubAdvisorId(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="">None / Unassigned</option>
-                  {facultyUsers.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.full_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             <DialogFooter className="pt-3">
               <Button
@@ -1010,25 +957,6 @@ export function ClubManagementView() {
                 className="rounded-xl border-outline-variant text-xs"
               />
             </div>
-
-            {/* Faculty Selector */}
-            {facultyUsers.length > 0 && (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Faculty</Label>
-                <select
-                  value={editAdvisorId}
-                  onChange={(e) => setEditAdvisorId(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="">None / Unassigned</option>
-                  {facultyUsers.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.full_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             <DialogFooter className="pt-3">
               <Button

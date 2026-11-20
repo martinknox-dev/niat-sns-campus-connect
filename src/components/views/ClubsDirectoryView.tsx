@@ -7,7 +7,6 @@ import {
   Building2,
   Crown,
   Award,
-  Shield,
   Loader2,
   Sparkles,
 } from 'lucide-react';
@@ -28,7 +27,6 @@ const CLUB_DIRECTORY_SORT_OPTIONS: SortOption<ClubDirectorySortOption>[] = [
 ];
 
 interface ClubWithLeadership extends Club {
-  advisor_name?: string | null;
   president_name?: string | null;
   vice_president_name?: string | null;
 }
@@ -61,7 +59,6 @@ export function ClubsDirectoryView() {
 
           const enriched = clubsData.map((club) => ({
             ...club,
-            advisor_name: club.faculty_advisor_id ? profileMap.get(club.faculty_advisor_id) : null,
             president_name: club.president_id ? profileMap.get(club.president_id) : null,
             vice_president_name: club.vice_president_id ? profileMap.get(club.vice_president_id) : null,
           }));
@@ -84,9 +81,9 @@ export function ClubsDirectoryView() {
       const matchesSlug = (club.slug || '').toLowerCase().includes(query);
       const matchesDesc = (club.description || '').toLowerCase().includes(query);
       const matchesPresident = (club.president_name || '').toLowerCase().includes(query);
-      const matchesAdvisor = (club.advisor_name || '').toLowerCase().includes(query);
+      const matchesVicePresident = (club.vice_president_name || '').toLowerCase().includes(query);
 
-      return matchesName || matchesSlug || matchesDesc || matchesPresident || matchesAdvisor;
+      return matchesName || matchesSlug || matchesDesc || matchesPresident || matchesVicePresident;
     })
     .sort((a, b) => {
       switch (sortOption) {
@@ -138,7 +135,7 @@ export function ClubsDirectoryView() {
           <Input
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search club name, slug, president, advisor..."
+            placeholder="Search club name, slug, president, vice president..."
             className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
           />
         </div>
@@ -207,14 +204,6 @@ export function ClubsDirectoryView() {
                       <Award className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                       <span className="text-on-surface-variant">Vice Pres:</span>
                       <span className="font-medium truncate">{club.vice_president_name}</span>
-                    </div>
-                  )}
-
-                  {club.advisor_name && (
-                    <div className="flex items-center gap-2 text-on-surface">
-                      <Shield className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="text-on-surface-variant">Faculty:</span>
-                      <span className="font-medium truncate">{club.advisor_name}</span>
                     </div>
                   )}
                 </div>

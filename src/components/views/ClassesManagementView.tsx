@@ -953,7 +953,12 @@ export function ClassesManagementView() {
                 {/* Class Representatives (CRs) */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-on-surface-variant/80">
-                    <span>Class Representatives ({item.class_reps?.length || 0})</span>
+                    <div className="flex items-center gap-1.5">
+                      <span>Class Representatives</span>
+                      <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-medium">
+                        {item.class_reps?.length || 0}
+                      </span>
+                    </div>
                     {canAssignCR && (
                       <button
                         onClick={() => handleOpenManageCRs(item)}
@@ -1437,9 +1442,14 @@ export function ClassesManagementView() {
           <div className="space-y-4 py-2">
             {/* Existing CRs List */}
             <div>
-              <Label className="text-xs font-semibold text-on-surface uppercase tracking-wider block mb-2">
-                Active Representatives ({selectedClass?.class_reps?.length || 0})
-              </Label>
+              <div className="flex items-center gap-1.5 mb-2">
+                <Label className="text-xs font-semibold text-on-surface uppercase tracking-wider block">
+                  Active Representatives
+                </Label>
+                <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-medium">
+                  {selectedClass?.class_reps?.length || 0}
+                </span>
+              </div>
 
               {selectedClass?.class_reps && selectedClass.class_reps.length > 0 ? (
                 <div className="space-y-2">

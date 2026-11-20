@@ -830,13 +830,22 @@ export function FormsComplianceView({
           <button
             type="button"
             onClick={() => setActiveTab('active')}
-            className={`px-4 py-2 rounded-full font-sans text-sm font-medium transition-all whitespace-nowrap ${
+            className={`px-4 py-2 rounded-full font-sans text-sm font-medium transition-all whitespace-nowrap flex items-center gap-2 ${
               activeTab === 'active'
                 ? 'bg-primary text-on-primary shadow-xs'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
             }`}
           >
-            Active Due ({pendingCount})
+            <span>Active Due</span>
+            <span
+              className={`text-xs px-2 py-0.5 rounded-full font-mono font-medium ${
+                activeTab === 'active'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-surface-container text-on-surface-variant'
+              }`}
+            >
+              {pendingCount}
+            </span>
           </button>
 
           {/* Render category tabs dynamically ONLY if active uncompleted forms exist in that category */}
@@ -845,13 +854,22 @@ export function FormsComplianceView({
               key={categoryName}
               type="button"
               onClick={() => setActiveTab(categoryName)}
-              className={`px-4 py-2 rounded-full font-sans text-sm font-medium transition-all whitespace-nowrap ${
+              className={`px-4 py-2 rounded-full font-sans text-sm font-medium transition-all whitespace-nowrap flex items-center gap-2 ${
                 activeTab === categoryName
                   ? 'bg-primary text-on-primary shadow-xs'
                   : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
               }`}
             >
-              {categoryName} ({count})
+              <span>{categoryName}</span>
+              <span
+                className={`text-xs px-2 py-0.5 rounded-full font-mono font-medium ${
+                  activeTab === categoryName
+                    ? 'bg-white/20 text-white'
+                    : 'bg-surface-container text-on-surface-variant'
+                }`}
+              >
+                {count}
+              </span>
             </button>
           ))}
 
@@ -859,13 +877,22 @@ export function FormsComplianceView({
           <button
             type="button"
             onClick={() => setActiveTab('history')}
-            className={`px-4 py-2 rounded-full font-sans text-sm font-medium transition-all whitespace-nowrap ${
+            className={`px-4 py-2 rounded-full font-sans text-sm font-medium transition-all whitespace-nowrap flex items-center gap-2 ${
               activeTab === 'history'
                 ? 'bg-primary text-on-primary shadow-xs'
                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
             }`}
           >
-            Submission History ({completedCount})
+            <span>Submission History</span>
+            <span
+              className={`text-xs px-2 py-0.5 rounded-full font-mono font-medium ${
+                activeTab === 'history'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-surface-container text-on-surface-variant'
+              }`}
+            >
+              {completedCount}
+            </span>
           </button>
         </div>
 

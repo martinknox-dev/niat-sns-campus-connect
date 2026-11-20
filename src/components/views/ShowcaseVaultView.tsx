@@ -623,19 +623,31 @@ export function ShowcaseVaultView() {
             const isSelected = isAll
               ? selectedCategories.length === 0
               : selectedCategories.includes(cat);
+            const count = isAll
+              ? projects.filter((p) => p.status === 'published').length
+              : projects.filter((p) => p.status === 'published' && p.category === cat).length;
 
             return (
               <button
                 key={cat}
                 type="button"
                 onClick={() => handleToggleCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
                   isSelected
                     ? 'bg-primary text-on-primary font-medium shadow-xs'
                     : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
                 }`}
               >
-                {cat}
+                <span>{cat}</span>
+                <span
+                  className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
+                    isSelected
+                      ? 'bg-white/20 text-white'
+                      : 'bg-surface-container-high text-on-surface-variant'
+                  }`}
+                >
+                  {count}
+                </span>
               </button>
             );
           })}
@@ -651,7 +663,16 @@ export function ShowcaseVaultView() {
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>Pending Review ({pendingCount})</span>
+              <span>Pending Review</span>
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
+                  selectedCategories.includes('pending')
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-200 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200'
+                }`}
+              >
+                {pendingCount}
+              </span>
             </button>
           )}
         </div>

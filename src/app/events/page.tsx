@@ -23,6 +23,8 @@ export default function EventsPage() {
     editEvent,
     deleteEvent,
     clearAllEvents,
+    registerForEvent,
+    cancelRegistration,
     handleToggleSaveEvent,
     handleViewPass,
     isLoading,
@@ -38,6 +40,8 @@ export default function EventsPage() {
       onClearAllEvents={clearAllEvents}
       onToggleSaveEvent={handleToggleSaveEvent}
       onViewPass={handleViewPass}
+      onRegisterEvent={registerForEvent}
+      onCancelRegistration={cancelRegistration}
       isLoading={isLoading}
     />
   )

@@ -28,6 +28,8 @@ export interface CampusContextType {
   editEvent: (event: EventPass) => Promise<boolean>
   deleteEvent: (eventId: string) => Promise<boolean>
   clearAllEvents: () => void
+  registerForEvent: (eventId: string) => Promise<{ success: boolean; passCode?: string; message?: string }>
+  cancelRegistration: (eventId: string) => Promise<boolean>
   updateReportStatus: (reportId: string, status: CampusReport['status']) => Promise<boolean>
   deleteReport: (reportId: string) => Promise<boolean>
   clearAllReports: () => void

@@ -14,6 +14,7 @@ interface CampusAppShellProps {
   requireDeveloper?: boolean;
   requireReportsAccess?: boolean;
   requireClassesAccess?: boolean;
+  requireReviewsAccess?: boolean;
 }
 
 export function CampusAppShell({
@@ -22,16 +23,19 @@ export function CampusAppShell({
   requireDeveloper = false,
   requireReportsAccess = false,
   requireClassesAccess = false,
+  requireReviewsAccess = false,
 }: CampusAppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, authUser, isLoading, isDeveloper, canAccessReports, isFaculty, isPresident, isVicePresident } = useAuth();
   const canAccessClasses = isDeveloper || isFaculty || isPresident || isVicePresident;
+  const canAccessReviews = isDeveloper || isFaculty || isPresident || isVicePresident || canAccessReports;
 
   const isLoginPage = pathname === '/login';
   const isDevRoute = pathname?.startsWith('/dev') || requireDeveloper;
   const isReportsRoute = pathname?.startsWith('/reports') || requireReportsAccess;
   const isClassesRoute = pathname?.startsWith('/classes') || requireClassesAccess;
+  const isReviewsRoute = pathname?.startsWith('/reviews') || requireReviewsAccess;
 
   useEffect(() => {
     if (isLoading || isLoginPage) return;
@@ -55,7 +59,12 @@ export function CampusAppShell({
       router.replace('/?error=unauthorized&msg=Access+denied.+Class+Management+is+restricted+to+faculty,+leadership,+and+developers.');
       return;
     }
-  }, [isLoading, authUser, user, isDevRoute, isReportsRoute, isClassesRoute, isDeveloper, canAccessReports, canAccessClasses, isLoginPage, router]);
+
+    if (isReviewsRoute && !canAccessReviews) {
+      router.replace('/?error=unauthorized&msg=Access+denied.+Review+management+is+restricted+to+campus+authorities.');
+      return;
+    }
+  }, [isLoading, authUser, user, isDevRoute, isReportsRoute, isClassesRoute, isReviewsRoute, isDeveloper, canAccessReports, canAccessClasses, canAccessReviews, isLoginPage, router]);
 
   // Automatically register and heartbeat the active device
   useEffect(() => {
@@ -88,6 +97,10 @@ export function CampusAppShell({
   }
 
   if (isClassesRoute && !canAccessClasses) {
+    return null;
+  }
+
+  if (isReviewsRoute && !canAccessReviews) {
     return null;
   }
 

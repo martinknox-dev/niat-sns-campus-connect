@@ -15,10 +15,12 @@ import {
   ScrollText,
   ShieldAlert,
   GraduationCap,
+  ClipboardCheck,
 } from 'lucide-react';
 import { DashboardView } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { VIEW_TO_ROUTE } from '@/components/dashboard/DashboardShell';
+import { createClient } from '@/lib/supabase/client';
 
 interface SidebarNavProps {
   currentView: DashboardView;
@@ -36,8 +38,31 @@ export function SidebarNav({
   reportsCount = 0,
 }: SidebarNavProps) {
   const router = useRouter();
+  const [supabase] = useState(() => createClient());
   const { isDeveloper, canAccessReports, isStudent, isFaculty, isPresident, isVicePresident } = useAuth();
   const canAccessClasses = isDeveloper || isFaculty || isPresident || isVicePresident;
+  const canAccessReviews = isDeveloper || isFaculty || isPresident || isVicePresident || canAccessReports;
+
+  const [pendingReviewsCount, setPendingReviewsCount] = useState<number>(0);
+
+  // Poll/sync pending review counts for authorities
+  useEffect(() => {
+    if (!canAccessReviews) return;
+    async function fetchPendingCount() {
+      try {
+        const [showcasesRes, oppsRes, noticesRes] = await Promise.all([
+          supabase.from('campus_showcases').select('id', { count: 'exact', head: true }).eq('status', 'pending_review'),
+          supabase.from('campus_opportunities').select('id', { count: 'exact', head: true }).eq('status', 'pending_review'),
+          supabase.from('notices').select('id', { count: 'exact', head: true }).in('status', ['pending_faculty_review', 'pending_general_review']),
+        ]);
+        const total = (showcasesRes.count || 0) + (oppsRes.count || 0) + (noticesRes.count || 0);
+        setPendingReviewsCount(total);
+      } catch {
+        // ignore
+      }
+    }
+    fetchPendingCount();
+  }, [canAccessReviews, supabase, currentView]);
 
   const handleWarmup = (view: DashboardView) => {
     const route = VIEW_TO_ROUTE[view];
@@ -53,6 +78,7 @@ export function SidebarNav({
     const routesToPreload: string[] = ['/', '/events'];
     if (canAccessReports) routesToPreload.push('/reports');
     if (canAccessClasses) routesToPreload.push('/classes');
+    if (canAccessReviews) routesToPreload.push('/reviews');
     if (!isStudent) routesToPreload.push('/forms', '/opportunities', '/clubs', '/vault', '/teams');
     if (isDeveloper) routesToPreload.push('/dev/accounts', '/dev/clubs', '/dev/logs');
 
@@ -61,7 +87,7 @@ export function SidebarNav({
         router.prefetch(r);
       } catch {}
     });
-  }, [router, canAccessReports, canAccessClasses, isStudent, isDeveloper]);
+  }, [router, canAccessReports, canAccessClasses, canAccessReviews, isStudent, isDeveloper]);
 
   // Track seen counts/status in localStorage
   const [unseenEventsCount, setUnseenEventsCount] = useState<number>(0);
@@ -228,6 +254,36 @@ export function SidebarNav({
                 <GraduationCap className="w-5 h-5 shrink-0" />
                 <span className="font-sans text-sm truncate font-medium">Class Management</span>
               </div>
+            </button>
+          )}
+
+          {/* 5. Review Submissions Hub (Authorities: Faculty, Leadership, Core Leads, Dev) */}
+          {canAccessReviews && (
+            <button
+              type="button"
+              onMouseEnter={() => handleWarmup('reviews')}
+              onClick={() => onSelectView('reviews')}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                currentView === 'reviews'
+                  ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                  : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                <ClipboardCheck className="w-5 h-5 shrink-0" />
+                <span className="font-sans text-sm truncate font-medium">Review Submissions</span>
+              </div>
+              {pendingReviewsCount > 0 && (
+                <span
+                  className={`font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                    currentView === 'reviews'
+                      ? 'bg-white text-primary'
+                      : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                  }`}
+                >
+                  {pendingReviewsCount}
+                </span>
+              )}
             </button>
           )}
         </nav>

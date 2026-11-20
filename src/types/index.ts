@@ -12,6 +12,7 @@ export type DashboardView =
   | 'teams'
   | 'reports'
   | 'classes'
+  | 'reviews'
   | 'dev-accounts'
   | 'dev-clubs'
   | 'dev-logs';
@@ -110,6 +111,22 @@ export interface SubmittedFormRecord {
   status: 'Verified Submitted';
 }
 
+export interface EventRegistration {
+  id: string;
+  eventId: string;
+  userId: string;
+  passCode: string;
+  status: 'registered' | 'waitlist' | 'attended' | 'cancelled';
+  registeredAt: string;
+  attendedAt?: string | null;
+  checkedInBy?: string | null;
+  notes?: string | null;
+  attendeeName?: string;
+  attendeeRollNo?: string | null;
+  attendeeSection?: string | null;
+  attendeeAvatarUrl?: string | null;
+}
+
 export interface EventPass {
   id: string;
   title: string;
@@ -137,6 +154,10 @@ export interface EventPass {
   rawDateTime?: string;
   authorRole?: string;
   createdBy?: string;
+  isRegistered?: boolean;
+  userPassCode?: string;
+  registrationStatus?: 'registered' | 'waitlist' | 'attended' | 'cancelled';
+  attendedAt?: string | null;
 }
 
 export interface CampusReport {

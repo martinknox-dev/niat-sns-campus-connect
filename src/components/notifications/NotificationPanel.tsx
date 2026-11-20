@@ -150,25 +150,45 @@ export function NotificationPanel({
         <div className="px-4 py-2 bg-surface-container-low border-b border-surface-container flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1">
             {[
-              { id: 'all', label: `All (${notifications.length})` },
-              { id: 'unread', label: unreadCount > 0 ? `Unread (${unreadCount})` : 'Unread' },
-              ...(notifications.some((n) => n.type === 'form') ? [{ id: 'forms', label: 'Forms' }] : []),
-              ...(notifications.some((n) => n.type === 'event') ? [{ id: 'events', label: 'Events' }] : []),
-              ...(notifications.some((n) => n.type === 'report') ? [{ id: 'reports', label: 'Reports' }] : []),
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilterTab(tab.id as any)}
-                className={`px-2.5 py-1 rounded-full text-xs font-sans transition-all whitespace-nowrap ${
-                  filterTab === tab.id
-                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+              { id: 'all', label: 'All', count: notifications.length },
+              { id: 'unread', label: 'Unread', count: unreadCount },
+              ...(notifications.some((n) => n.type === 'form')
+                ? [{ id: 'forms', label: 'Forms', count: notifications.filter((n) => n.type === 'form').length }]
+                : []),
+              ...(notifications.some((n) => n.type === 'event')
+                ? [{ id: 'events', label: 'Events', count: notifications.filter((n) => n.type === 'event').length }]
+                : []),
+              ...(notifications.some((n) => n.type === 'report')
+                ? [{ id: 'reports', label: 'Reports', count: notifications.filter((n) => n.type === 'report').length }]
+                : []),
+            ].map((tab) => {
+              const isSelected = filterTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterTab(tab.id as any)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-sans transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                    isSelected
+                      ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.count !== undefined && (
+                    <span
+                      className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-surface-container-high text-on-surface-variant'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {notifications.length > 0 && (

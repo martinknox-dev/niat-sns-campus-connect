@@ -2112,7 +2112,10 @@ export function TeamFinderView() {
                       <div className="flex items-center justify-between">
                         <h4 className="font-bold text-xs text-primary flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-secondary" />
-                          <span>Pending Requests ({pendingReqCount})</span>
+                          <span>Pending Requests</span>
+                          <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-secondary/15 text-primary font-medium">
+                            {pendingReqCount}
+                          </span>
                         </h4>
                         <button
                           type="button"
@@ -2443,7 +2446,10 @@ export function TeamFinderView() {
                           title="Open dedicated discussion page"
                         >
                           <MessageSquare className="w-3.5 h-3.5 text-secondary" />
-                          <span>Chat ({messages.length})</span>
+                          <span>Chat</span>
+                          <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-primary/10 text-primary font-medium">
+                            {messages.length}
+                          </span>
                         </button>
 
                         <div className="flex items-center gap-1">
@@ -2692,9 +2698,14 @@ export function TeamFinderView() {
                   {/* Multi-Select Student Search */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs font-semibold text-on-surface">
-                        Select Team Members ({formSelectedMembers.length} / {formCurrentMembersCount - 1} selected)
-                      </Label>
+                      <div className="flex items-center gap-1.5">
+                        <Label className="text-xs font-semibold text-on-surface">
+                          Select Team Members
+                        </Label>
+                        <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-medium">
+                          {formSelectedMembers.length} / {formCurrentMembersCount - 1}
+                        </span>
+                      </div>
                       {formSelectedMembers.length === formCurrentMembersCount - 1 ? (
                         <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" /> Count matched
@@ -2994,9 +3005,14 @@ export function TeamFinderView() {
                   {/* Multi-Select Student Search */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs font-semibold text-on-surface">
-                        Select Team Members ({formSelectedMembers.length} / {formCurrentMembersCount - 1} selected)
-                      </Label>
+                      <div className="flex items-center gap-1.5">
+                        <Label className="text-xs font-semibold text-on-surface">
+                          Select Team Members
+                        </Label>
+                        <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-medium">
+                          {formSelectedMembers.length} / {formCurrentMembersCount - 1}
+                        </span>
+                      </div>
                       {formSelectedMembers.length === formCurrentMembersCount - 1 ? (
                         <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" /> Count matched

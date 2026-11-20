@@ -37,9 +37,10 @@ export async function middleware(request: NextRequest) {
   const isDevRoute = pathname.startsWith('/dev')
   const isReportsRoute = pathname.startsWith('/reports')
   const isClassesRoute = pathname.startsWith('/classes')
+  const isReviewsRoute = pathname.startsWith('/reviews')
 
   // Fast path for non-restricted routes (bypasses blocking server-side Supabase network call)
-  if (!isDevRoute && !isReportsRoute && !isClassesRoute) {
+  if (!isDevRoute && !isReportsRoute && !isClassesRoute && !isReviewsRoute) {
     return supabaseResponse
   }
 
@@ -134,6 +135,35 @@ export async function middleware(request: NextRequest) {
     if (!clubLead) {
       return createRedirect(
         '/?error=unauthorized&msg=Access+denied.+Class+Management+is+restricted+to+faculty,+leadership,+and+developers.'
+      )
+    }
+
+    return supabaseResponse
+  }
+
+  // 5. Review Submissions Guard (/reviews)
+  if (isReviewsRoute) {
+    const isReviewsStaff =
+      systemRole === 'developer' ||
+      systemRole === 'faculty' ||
+      systemRole === 'president' ||
+      systemRole === 'vice_president'
+
+    if (isReviewsStaff) {
+      return supabaseResponse
+    }
+
+    const { data: leadMembership } = await supabase
+      .from('club_memberships')
+      .select('role')
+      .eq('user_id', user.id)
+      .in('role', ['president', 'vice_president', 'core_lead'])
+      .limit(1)
+      .maybeSingle()
+
+    if (!leadMembership) {
+      return createRedirect(
+        '/?error=unauthorized&msg=Access+denied.+Review+management+is+restricted+to+campus+authorities.'
       )
     }
 

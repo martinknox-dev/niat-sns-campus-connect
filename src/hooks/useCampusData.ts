@@ -21,6 +21,7 @@ import {
   formatEventDateTime,
 } from '@/lib/dateUtils'
 import { getInitials } from '@/lib/utils'
+import { logClientAction } from '@/lib/auditLogger'
 
 interface SessionSpecs {
   author_name?: string
@@ -231,7 +232,7 @@ export function useCampusData(student: StudentProfile) {
         setHistory(mappedHistory)
       }
 
-      // 3. Fetch campus events from Supabase
+      // 3. Fetch campus events and user registrations from Supabase
       const { data: eventsData, error: eventsErr } = await supabase
         .from('campus_events')
         .select('*')
@@ -239,6 +240,20 @@ export function useCampusData(student: StudentProfile) {
 
       if (eventsErr) {
         console.error('Error fetching campus events:', eventsErr)
+      }
+
+      let regMap = new Map<string, any>()
+      if (student.id) {
+        const { data: userRegsData } = await supabase
+          .from('event_registrations')
+          .select('*')
+          .eq('user_id', student.id)
+
+        if (userRegsData) {
+          userRegsData.forEach((r: any) => {
+            regMap.set(r.event_id, r)
+          })
+        }
       }
 
       let mappedEvents: EventPass[] = []
@@ -253,6 +268,10 @@ export function useCampusData(student: StudentProfile) {
           } else {
             slotsInfo = `${row.registered_count}/${row.slots_capacity} slots`
           }
+
+          const userReg = regMap.get(row.id)
+          const isRegistered = Boolean(userReg && userReg.status !== 'cancelled')
+          const effectivePassCode = userReg?.pass_code || `SNSCT-PASS-${row.id.slice(0, 4).toUpperCase()}`
 
           return {
             id: row.id,
@@ -276,7 +295,11 @@ export function useCampusData(student: StudentProfile) {
             attendeeName: student.fullName,
             attendeeRollNo: student.rollNo,
             attendeeSection: `Sec-${student.section}`,
-            passCode: `SNSCT-PASS-${row.id.slice(0, 4).toUpperCase()}`,
+            passCode: effectivePassCode,
+            isRegistered,
+            userPassCode: userReg?.pass_code,
+            registrationStatus: userReg?.status,
+            attendedAt: userReg?.attended_at,
           }
         })
         setEvents(mappedEvents)
@@ -358,6 +381,11 @@ export function useCampusData(student: StudentProfile) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_events' },
+        () => fetchAllData()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'event_registrations' },
         () => fetchAllData()
       )
       .on(
@@ -609,6 +637,118 @@ export function useCampusData(student: StudentProfile) {
     }
   }
 
+  // Register for an event
+  const registerForEvent = async (
+    eventId: string
+  ): Promise<{ success: boolean; passCode?: string; message?: string }> => {
+    try {
+      if (!student.id) {
+        return { success: false, message: 'You must be signed in to claim a pass.' }
+      }
+
+      // Check capacity
+      const targetEvent = events.find((e) => e.id === eventId)
+      const isWaitlist = Boolean(
+        targetEvent?.slotsCapacity &&
+        (targetEvent.registeredCount || 0) >= targetEvent.slotsCapacity
+      )
+      const regStatus = isWaitlist ? 'waitlist' : 'registered'
+
+      const passCode = `SNSCT-EVT-${eventId.slice(0, 4).toUpperCase()}-${Math.floor(
+        1000 + Math.random() * 9000
+      )}`
+
+      const { data, error } = await supabase
+        .from('event_registrations')
+        .insert({
+          event_id: eventId,
+          user_id: student.id,
+          pass_code: passCode,
+          status: regStatus,
+        })
+        .select()
+        .single()
+
+      if (error) {
+        console.error('Event registration error:', error)
+        return { success: false, message: error.message }
+      }
+
+      // Optimistically update local events list
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                isRegistered: true,
+                userPassCode: passCode,
+                passCode,
+                registrationStatus: regStatus,
+                registeredCount: (e.registeredCount || 0) + 1,
+              }
+            : e
+        )
+      )
+
+      await logClientAction(supabase, {
+        actionType: 'event.register',
+        category: 'club',
+        description: `Registered for event "${targetEvent?.title || eventId}" with pass code ${passCode}`,
+        metadata: { event_id: eventId, pass_code: passCode, status: regStatus },
+      })
+
+      return { success: true, passCode }
+    } catch (err: any) {
+      console.error('registerForEvent failed:', err)
+      return { success: false, message: err.message || 'Unknown error' }
+    }
+  }
+
+  // Cancel registration for an event
+  const cancelRegistration = async (eventId: string): Promise<boolean> => {
+    try {
+      if (!student.id) return false
+
+      const { error } = await supabase
+        .from('event_registrations')
+        .delete()
+        .eq('event_id', eventId)
+        .eq('user_id', student.id)
+
+      if (error) {
+        console.error('Error cancelling event registration:', error)
+        return false
+      }
+
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === eventId
+            ? {
+                ...e,
+                isRegistered: false,
+                userPassCode: undefined,
+                registrationStatus: undefined,
+                attendedAt: null,
+                registeredCount: Math.max(0, (e.registeredCount || 0) - 1),
+              }
+            : e
+        )
+      )
+
+      await logClientAction(supabase, {
+        actionType: 'event.cancel_registration',
+        category: 'club',
+        description: `Cancelled event registration for event ${eventId}`,
+        metadata: { event_id: eventId },
+      })
+
+      return true
+    } catch (err) {
+      console.error('cancelRegistration failed:', err)
+      return false
+    }
+  }
+
   // Submit a student report (Supabase insert + optimistic update)
   const submitReport = async (report: {
     targetType: string
@@ -797,6 +937,8 @@ export function useCampusData(student: StudentProfile) {
     editEvent,
     deleteEvent,
     clearAllEvents,
+    registerForEvent,
+    cancelRegistration,
     submitReport,
     updateReportStatus,
     deleteReport,

@@ -601,15 +601,22 @@ export function OpportunitiesView() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { id: 'all', label: `All Opportunities (${opportunities.filter((o) => o.status === 'published').length})` },
+            {
+              id: 'all',
+              label: 'All Opportunities',
+              count: opportunities.filter((o) => o.status === 'published').length,
+            },
             ...[
               { id: 'internship', label: 'Internships' },
               { id: 'hackathon', label: 'Hackathons' },
               { id: 'research', label: 'Research' },
               { id: 'fellowship', label: 'Fellowships' },
-            ].filter((tab) =>
-              opportunities.some((o) => o.status === 'published' && o.type === tab.id)
-            ),
+            ]
+              .map((tab) => ({
+                ...tab,
+                count: opportunities.filter((o) => o.status === 'published' && o.type === tab.id).length,
+              }))
+              .filter((tab) => tab.count > 0),
           ].map((tab) => {
             const isAll = tab.id === 'all';
             const isSelected = isAll ? selectedTypes.length === 0 : selectedTypes.includes(tab.id);
@@ -619,13 +626,22 @@ export function OpportunitiesView() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleToggleType(tab.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
                   isSelected
                     ? 'bg-primary text-on-primary font-medium shadow-xs'
                     : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
+                    isSelected
+                      ? 'bg-white/20 text-white'
+                      : 'bg-surface-container-high text-on-surface-variant'
+                  }`}
+                >
+                  {tab.count}
+                </span>
               </button>
             );
           })}
@@ -641,7 +657,16 @@ export function OpportunitiesView() {
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>Pending Review ({pendingCount})</span>
+              <span>Pending Review</span>
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
+                  selectedTypes.includes('pending')
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-200 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200'
+                }`}
+              >
+                {pendingCount}
+              </span>
             </button>
           )}
         </div>

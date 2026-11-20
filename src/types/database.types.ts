@@ -85,6 +85,64 @@ export type Database = {
           },
         ]
       }
+      event_registrations: {
+        Row: {
+          id: string
+          event_id: string
+          user_id: string
+          pass_code: string
+          status: 'registered' | 'waitlist' | 'attended' | 'cancelled'
+          registered_at: string
+          attended_at: string | null
+          checked_in_by: string | null
+          notes: string | null
+        }
+        Insert: {
+          id?: string
+          event_id: string
+          user_id: string
+          pass_code: string
+          status?: 'registered' | 'waitlist' | 'attended' | 'cancelled'
+          registered_at?: string
+          attended_at?: string | null
+          checked_in_by?: string | null
+          notes?: string | null
+        }
+        Update: {
+          id?: string
+          event_id?: string
+          user_id?: string
+          pass_code?: string
+          status?: 'registered' | 'waitlist' | 'attended' | 'cancelled'
+          registered_at?: string
+          attended_at?: string | null
+          checked_in_by?: string | null
+          notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_registrations_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "campus_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_registrations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_registrations_checked_in_by_fkey"
+            columns: ["checked_in_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       campus_opportunities: {
         Row: {
           accepted_by: string | null
@@ -446,7 +504,6 @@ export type Database = {
         Row: {
           created_at: string
           description: string | null
-          faculty_advisor_id: string | null
           id: string
           logo_url: string | null
           name: string
@@ -458,7 +515,6 @@ export type Database = {
         Insert: {
           created_at?: string
           description?: string | null
-          faculty_advisor_id?: string | null
           id?: string
           logo_url?: string | null
           name: string
@@ -470,7 +526,6 @@ export type Database = {
         Update: {
           created_at?: string
           description?: string | null
-          faculty_advisor_id?: string | null
           id?: string
           logo_url?: string | null
           name?: string
@@ -480,13 +535,6 @@ export type Database = {
           vice_president_id?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "clubs_faculty_advisor_id_fkey"
-            columns: ["faculty_advisor_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "clubs_president_id_fkey"
             columns: ["president_id"]

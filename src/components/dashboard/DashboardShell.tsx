@@ -151,6 +151,17 @@ const ClassesManagementView = dynamic(
   }
 );
 
+const ReviewSubmissionsView = dynamic(
+  () => import('../views/ReviewSubmissionsView').then((m) => m.ReviewSubmissionsView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
 export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   feed: '/',
   forms: '/forms',
@@ -161,6 +172,7 @@ export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   teams: '/teams',
   reports: '/reports',
   classes: '/classes',
+  reviews: '/reviews',
   'dev-accounts': '/dev/accounts',
   'dev-clubs': '/dev/clubs',
   'dev-logs': '/dev/logs',
@@ -176,6 +188,7 @@ export const ROUTE_TO_VIEW: Record<string, DashboardView> = {
   '/teams': 'teams',
   '/reports': 'reports',
   '/classes': 'classes',
+  '/reviews': 'reviews',
   '/dev/accounts': 'dev-accounts',
   '/dev/clubs': 'dev-clubs',
   '/dev/logs': 'dev-logs',
@@ -284,6 +297,8 @@ export function DashboardShell({
     editEvent,
     deleteEvent,
     clearAllEvents,
+    registerForEvent,
+    cancelRegistration,
     updateReportStatus,
     deleteReport,
     clearAllReports,
@@ -463,6 +478,8 @@ export function DashboardShell({
       editEvent,
       deleteEvent,
       clearAllEvents,
+      registerForEvent,
+      cancelRegistration,
       updateReportStatus,
       deleteReport,
       clearAllReports,
@@ -489,6 +506,8 @@ export function DashboardShell({
       editEvent,
       deleteEvent,
       clearAllEvents,
+      registerForEvent,
+      cancelRegistration,
       updateReportStatus,
       deleteReport,
       clearAllReports,
@@ -560,6 +579,8 @@ export function DashboardShell({
                     onClearAllEvents={clearAllEvents}
                     onToggleSaveEvent={handleToggleSaveEvent}
                     onViewPass={handleViewPass}
+                    onRegisterEvent={registerForEvent}
+                    onCancelRegistration={cancelRegistration}
                     isLoading={isLoading}
                   />
                 )}
@@ -586,6 +607,12 @@ export function DashboardShell({
                 {currentView === 'classes' && (
                   <div className="max-w-7xl mx-auto px-6 py-8">
                     <ClassesManagementView />
+                  </div>
+                )}
+
+                {currentView === 'reviews' && (
+                  <div className="max-w-7xl mx-auto px-6 py-8">
+                    <ReviewSubmissionsView />
                   </div>
                 )}
 

@@ -74,19 +74,33 @@ export function UpcomingCalendar({ events, onViewPass }: UpcomingCalendarProps) 
               )}
             </div>
 
-            <div className="pt-1 flex items-center justify-between">
-              <span className="font-mono text-label-code-sm text-secondary font-medium">
-                {event.entryType && event.participationType
-                  ? `${event.entryType} • ${event.participationType}`
-                  : event.entryType || event.participationType || ''}
+            <div className="pt-1 flex items-center justify-between gap-2">
+              <span className="font-mono text-label-code-sm text-secondary font-medium truncate">
+                {event.isRegistered
+                  ? event.registrationStatus === 'attended'
+                    ? 'Verified Attended'
+                    : 'Registered'
+                  : event.entryType && event.participationType
+                    ? `${event.entryType} • ${event.participationType}`
+                    : event.entryType || event.participationType || ''}
               </span>
-              <Link
-                href={`/events#event-${event.id}`}
-                className="px-3.5 py-1.5 bg-primary text-on-primary rounded-full font-sans text-label-md hover:bg-primary-container transition-all flex items-center gap-1.5 font-medium shadow-xs active:scale-95 whitespace-nowrap"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>View</span>
-              </Link>
+              {event.isRegistered ? (
+                <button
+                  type="button"
+                  onClick={() => onViewPass && onViewPass(event)}
+                  className="px-3 py-1 bg-primary text-on-primary rounded-full font-sans text-xs hover:bg-primary-container transition-all flex items-center gap-1 font-medium shadow-xs active:scale-95 whitespace-nowrap"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Pass</span>
+                </button>
+              ) : (
+                <Link
+                  href={`/events#event-${event.id}`}
+                  className="px-3 py-1 bg-primary text-on-primary rounded-full font-sans text-xs hover:bg-primary-container transition-all flex items-center gap-1 font-medium shadow-xs active:scale-95 whitespace-nowrap"
+                >
+                  <span>Register</span>
+                </Link>
+              )}
             </div>
           </div>
         ))}
