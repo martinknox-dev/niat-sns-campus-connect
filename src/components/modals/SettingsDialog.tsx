@@ -29,6 +29,7 @@ import {
   Sparkles,
   AlertCircle,
   Database,
+  Calendar,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
@@ -41,6 +42,14 @@ import {
 import type { UserDeviceRow } from '@/types/database.types';
 import { formatRelativeTime } from '@/lib/dateUtils';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
+import { playCampusSound, type CampusSoundType } from '@/lib/soundEffects';
+import {
+  requestBrowserNotificationPermission,
+  getBrowserNotificationPermission,
+  isBrowserNotificationSupported,
+  showBrowserNotification,
+  type NotificationPermissionState,
+} from '@/lib/notificationService';
 
 export type SettingsTab = 'general' | 'notifications' | 'devices';
 
@@ -131,21 +140,51 @@ export function SettingsDialog({
   const [prefAudio, setPrefAudio] = useState(true);
   const [prefNotices, setPrefNotices] = useState(true);
   const [prefForms, setPrefForms] = useState(true);
+  const [prefEvents, setPrefEvents] = useState(true);
   const [prefOpportunities, setPrefOpportunities] = useState(true);
+  const [prefBrowserNotifs, setPrefBrowserNotifs] = useState(true);
+  const [browserPermission, setBrowserPermission] = useState<NotificationPermissionState>('default');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     setPrefAudio(localStorage.getItem('campus_pref_audio') !== 'false');
     setPrefNotices(localStorage.getItem('campus_pref_notices') !== 'false');
     setPrefForms(localStorage.getItem('campus_pref_forms') !== 'false');
+    setPrefEvents(localStorage.getItem('campus_pref_events') !== 'false');
     setPrefOpportunities(localStorage.getItem('campus_pref_opportunities') !== 'false');
+    setPrefBrowserNotifs(localStorage.getItem('campus_pref_browser_notifs') !== 'false');
+    setBrowserPermission(getBrowserNotificationPermission());
   }, [isOpen]);
 
-  const togglePref = (key: string, currentVal: boolean, setter: (v: boolean) => void, label: string) => {
+  const togglePref = (
+    key: string,
+    currentVal: boolean,
+    setter: (v: boolean) => void,
+    label: string,
+    soundSample?: CampusSoundType
+  ) => {
     const next = !currentVal;
     setter(next);
     localStorage.setItem(key, String(next));
+    if (next && soundSample) {
+      playCampusSound(soundSample, key === 'campus_pref_audio');
+    }
     toast.success(`${label} ${next ? 'enabled' : 'disabled'}`);
+  };
+
+  const handleRequestBrowserPermission = async () => {
+    const perm = await requestBrowserNotificationPermission();
+    setBrowserPermission(perm);
+    if (perm === 'granted') {
+      toast.success('Desktop and background notifications enabled!');
+      showBrowserNotification({
+        title: 'NIAT Campus Connect',
+        body: 'Realtime desktop notifications are now active.',
+      });
+      playCampusSound('success', true);
+    } else if (perm === 'denied') {
+      toast.error('Notification permission was blocked in browser settings.');
+    }
   };
 
   // --------------------------------------------------------------------------
@@ -423,23 +462,38 @@ export function SettingsDialog({
 
                     {/* Audio Cues */}
                     <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
                           {prefAudio ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-xs font-semibold text-on-surface block">In-App Audio Cues</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Chime on notices, form submissions, and squad chat messages
+                            Harmonic chimes on circulars, event passes, and form deadlines
                           </span>
                         </div>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={prefAudio}
-                        onChange={() => togglePref('campus_pref_audio', prefAudio, setPrefAudio, 'Audio cues')}
-                        className="w-5 h-5 accent-primary rounded cursor-pointer"
-                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            playCampusSound('notice', true);
+                            toast.success('Auditory chime test successful!');
+                          }}
+                          className="h-7 px-2.5 rounded-lg text-[11px] bg-surface-container-low hover:bg-surface-container text-on-surface gap-1"
+                        >
+                          <Volume2 className="w-3 h-3 text-primary" />
+                          <span>Test</span>
+                        </Button>
+                        <input
+                          type="checkbox"
+                          checked={prefAudio}
+                          onChange={() => togglePref('campus_pref_audio', prefAudio, setPrefAudio, 'Audio cues', 'success')}
+                          className="w-5 h-5 accent-primary rounded cursor-pointer"
+                        />
+                      </div>
                     </div>
 
                     {/* Circulars */}
@@ -451,14 +505,14 @@ export function SettingsDialog({
                         <div>
                           <span className="text-xs font-semibold text-on-surface block">Campus Circular Alerts</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Get alerted when new official council directives and advisories are posted
+                            Alerts when official council directives and advisories are posted
                           </span>
                         </div>
                       </div>
                       <input
                         type="checkbox"
                         checked={prefNotices}
-                        onChange={() => togglePref('campus_pref_notices', prefNotices, setPrefNotices, 'Circular alerts')}
+                        onChange={() => togglePref('campus_pref_notices', prefNotices, setPrefNotices, 'Circular alerts', 'notice')}
                         className="w-5 h-5 accent-primary rounded cursor-pointer"
                       />
                     </div>
@@ -479,7 +533,28 @@ export function SettingsDialog({
                       <input
                         type="checkbox"
                         checked={prefForms}
-                        onChange={() => togglePref('campus_pref_forms', prefForms, setPrefForms, 'Form reminders')}
+                        onChange={() => togglePref('campus_pref_forms', prefForms, setPrefForms, 'Form reminders', 'form')}
+                        className="w-5 h-5 accent-primary rounded cursor-pointer"
+                      />
+                    </div>
+
+                    {/* Campus Events & Digital Passes */}
+                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-600">
+                          <Calendar className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <span className="text-xs font-semibold text-on-surface block">Campus Events &amp; Passes</span>
+                          <span className="text-[11px] text-on-surface-variant block">
+                            Realtime alerts when new club events and digital passes open
+                          </span>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={prefEvents}
+                        onChange={() => togglePref('campus_pref_events', prefEvents, setPrefEvents, 'Event alerts', 'event')}
                         className="w-5 h-5 accent-primary rounded cursor-pointer"
                       />
                     </div>
@@ -493,16 +568,78 @@ export function SettingsDialog({
                         <div>
                           <span className="text-xs font-semibold text-on-surface block">Hackathons &amp; Opportunities</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Notifications for published campus opportunities and squad recruitments
+                            Notifications for campus opportunities and squad recruitments
                           </span>
                         </div>
                       </div>
                       <input
                         type="checkbox"
                         checked={prefOpportunities}
-                        onChange={() => togglePref('campus_pref_opportunities', prefOpportunities, setPrefOpportunities, 'Opportunity alerts')}
+                        onChange={() => togglePref('campus_pref_opportunities', prefOpportunities, setPrefOpportunities, 'Opportunity alerts', 'opportunity')}
                         className="w-5 h-5 accent-primary rounded cursor-pointer"
                       />
+                    </div>
+                  </div>
+
+                  {/* Browser & Desktop Push Alerts */}
+                  <div className="space-y-3 pt-4 border-t border-surface-container">
+                    <span className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
+                      Desktop &amp; Background Notifications
+                    </span>
+                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4 flex-wrap">
+                      <div className="min-w-0 max-w-sm">
+                        <span className="text-xs font-semibold text-on-surface block">Native Browser Alerts</span>
+                        <span className="text-[11px] text-on-surface-variant block mt-0.5">
+                          Receive notifications on your device even when the browser tab is minimized or in the background.
+                        </span>
+                        <div className="mt-1.5 flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-md font-semibold bg-surface-container text-on-surface-variant">
+                            Status: {browserPermission}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {browserPermission === 'granted' ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                showBrowserNotification({
+                                  title: 'NIAT Campus Connect',
+                                  body: 'Desktop notifications are active and working!',
+                                });
+                                playCampusSound('notice', true);
+                                toast.success('Sent test desktop notification');
+                              }}
+                              className="h-8 px-2.5 rounded-xl text-xs"
+                            >
+                              Send Test Alert
+                            </Button>
+                            <input
+                              type="checkbox"
+                              checked={prefBrowserNotifs}
+                              onChange={() => togglePref('campus_pref_browser_notifs', prefBrowserNotifs, setPrefBrowserNotifs, 'Browser alerts')}
+                              className="w-5 h-5 accent-primary rounded cursor-pointer"
+                            />
+                          </>
+                        ) : browserPermission === 'denied' ? (
+                          <span className="text-[11px] text-rose-600 font-medium">
+                            Blocked in browser settings
+                          </span>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={handleRequestBrowserPermission}
+                            className="bg-primary text-on-primary hover:bg-primary/90 h-8 px-3 rounded-xl text-xs font-medium"
+                          >
+                            Enable Desktop Alerts
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

@@ -22,6 +22,9 @@ import {
 } from '@/lib/dateUtils'
 import { getInitials } from '@/lib/utils'
 import { logClientAction } from '@/lib/auditLogger'
+import { playCampusSound } from '@/lib/soundEffects'
+import { showBrowserNotification } from '@/lib/notificationService'
+import { toast } from 'sonner'
 
 interface SessionSpecs {
   author_name?: string
@@ -357,7 +360,7 @@ export function useCampusData(student: StudentProfile) {
     }
   }, [supabase, student.id, student.fullName, student.rollNo, student.section])
 
-  // Realtime subscription & initial load
+  // Realtime subscription & initial load with auditory & visual alerts
   useEffect(() => {
     fetchAllData()
 
@@ -366,27 +369,138 @@ export function useCampusData(student: StudentProfile) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notices' },
-        () => fetchAllData()
+        (payload: any) => {
+          if (payload.eventType === 'INSERT') {
+            const prefNotices = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_notices') !== 'false' : true
+            if (prefNotices) {
+              playCampusSound('notice')
+              toast.info(`New Circular: ${payload.new?.title || 'Notice Published'}`, {
+                description: `Issued by ${payload.new?.issuer_club || 'Campus Council'}`,
+                action: {
+                  label: 'View',
+                  onClick: () => {
+                    if (typeof window !== 'undefined') {
+                      window.location.assign(`/#notice-${payload.new?.id}`)
+                    }
+                  },
+                },
+              })
+              showBrowserNotification({
+                title: 'New Campus Circular',
+                body: `${payload.new?.title || 'Notice Published'} • ${payload.new?.issuer_club || 'Council'}`,
+                url: `/#notice-${payload.new?.id}`,
+              })
+            }
+          }
+          fetchAllData()
+        }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'compliance_forms' },
-        () => fetchAllData()
+        (payload: any) => {
+          if (payload.eventType === 'INSERT') {
+            const prefForms = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_forms') !== 'false' : true
+            if (prefForms) {
+              playCampusSound('form')
+              toast.warning(`Mandatory Form: ${payload.new?.title || 'New Form'}`, {
+                description: `Due by ${payload.new?.deadline || 'Upcoming'}`,
+                action: {
+                  label: 'Open Form',
+                  onClick: () => {
+                    if (typeof window !== 'undefined') {
+                      window.location.assign(`/forms#form-${payload.new?.id}`)
+                    }
+                  },
+                },
+              })
+              showBrowserNotification({
+                title: 'Compliance Form Required',
+                body: `${payload.new?.title || 'New Form'} (Due: ${payload.new?.deadline || 'Upcoming'})`,
+                url: `/forms#form-${payload.new?.id}`,
+              })
+            }
+          }
+          fetchAllData()
+        }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'user_form_submissions' },
-        () => fetchAllData()
+        (payload: any) => {
+          if (payload.eventType === 'INSERT' && payload.new?.user_id === student.id) {
+            playCampusSound('success')
+          }
+          fetchAllData()
+        }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_events' },
-        () => fetchAllData()
+        (payload: any) => {
+          if (payload.eventType === 'INSERT') {
+            const prefEvents = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_events') !== 'false' : true
+            if (prefEvents) {
+              playCampusSound('event')
+              toast.success(`New Event: ${payload.new?.title || 'Event Announced'}`, {
+                description: `${payload.new?.club || 'Campus'} • ${payload.new?.venue || 'Campus'}`,
+                action: {
+                  label: 'Register',
+                  onClick: () => {
+                    if (typeof window !== 'undefined') {
+                      window.location.assign(`/events#event-${payload.new?.id}`)
+                    }
+                  },
+                },
+              })
+              showBrowserNotification({
+                title: 'New Campus Event Announced',
+                body: `${payload.new?.title || 'Event'} • ${payload.new?.venue || 'Campus'}`,
+                url: `/events#event-${payload.new?.id}`,
+              })
+            }
+          }
+          fetchAllData()
+        }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'event_registrations' },
-        () => fetchAllData()
+        (payload: any) => {
+          if (payload.eventType === 'INSERT' && payload.new?.user_id === student.id) {
+            playCampusSound('success')
+          }
+          fetchAllData()
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_opportunities' },
+        (payload: any) => {
+          if (payload.eventType === 'INSERT') {
+            const prefOpp = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_opportunities') !== 'false' : true
+            if (prefOpp) {
+              playCampusSound('opportunity')
+              toast.info(`New Opportunity: ${payload.new?.title || 'Opportunity'}`, {
+                description: `${payload.new?.company || 'Campus Vault'}`,
+                action: {
+                  label: 'Explore',
+                  onClick: () => {
+                    if (typeof window !== 'undefined') {
+                      window.location.assign('/opportunities')
+                    }
+                  },
+                },
+              })
+              showBrowserNotification({
+                title: 'New Campus Opportunity',
+                body: `${payload.new?.title || 'Opportunity'} • ${payload.new?.company || 'Vault'}`,
+                url: '/opportunities',
+              })
+            }
+          }
+          fetchAllData()
+        }
       )
       .on(
         'postgres_changes',
@@ -398,7 +512,7 @@ export function useCampusData(student: StudentProfile) {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [supabase, fetchAllData])
+  }, [supabase, fetchAllData, student.id])
 
   // Complete a form (optimistic update + Supabase insert)
   const completeForm = async (formId: string) => {
