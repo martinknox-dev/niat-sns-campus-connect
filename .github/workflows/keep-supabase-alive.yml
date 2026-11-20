@@ -1,0 +1,66 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    # Runs every 3 days at 05:00 UTC (well within Supabase's 7-day inactivity pause limit)
+    - cron: '0 5 */3 * *'
+  workflow_dispatch: # Allows manual trigger from GitHub Actions dashboard
+
+jobs:
+  ping-supabase:
+    name: Ping Supabase Services
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify Configuration Secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Missing Supabase credentials! Please configure SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_ANON_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY) in repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "Supabase credentials detected."
+
+      - name: Ping PostgREST and Auth APIs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          # Clean URL (strip any trailing slashes)
+          BASE_URL="${SUPABASE_URL%/}"
+          
+          echo "Pinging Supabase services to prevent inactivity pausing..."
+          echo "Target Host: ${BASE_URL}"
+          
+          # 1. Ping PostgREST Root API
+          echo "--- 1. PostgREST REST API Ping ---"
+          REST_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X GET "${BASE_URL}/rest/v1/" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+          echo "PostgREST root response code: ${REST_STATUS}"
+
+          # 2. Ping Auth Health
+          echo "--- 2. Auth Health Check Ping ---"
+          AUTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X GET "${BASE_URL}/auth/v1/health" \
+            -H "apikey: ${SUPABASE_ANON_KEY}")
+          echo "Auth health response code: ${AUTH_STATUS}"
+
+          # 3. Query Database Table via PostgREST to trigger database engine activity
+          echo "--- 3. Database Activity Ping ---"
+          DB_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X GET "${BASE_URL}/rest/v1/clubs?select=id&limit=1" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+          echo "Database query response code: ${DB_STATUS}"
+
+          # Evaluate success: as long as any service responded with an HTTP status (200-499), the instance received traffic
+          if [ "$REST_STATUS" -ge 200 ] && [ "$REST_STATUS" -lt 500 ]; then
+            echo "Successfully pinged Supabase project. Inactivity timer reset."
+          elif [ "$AUTH_STATUS" -ge 200 ] && [ "$AUTH_STATUS" -lt 500 ]; then
+            echo "Successfully reached Supabase Auth. Inactivity timer reset."
+          else
+            echo "::error::Failed to reach Supabase project (REST: ${REST_STATUS}, Auth: ${AUTH_STATUS}). Check URL and project status."
+            exit 1
+          fi
