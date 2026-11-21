@@ -2,9 +2,13 @@
 
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
-import { sendFcmPushToUser, isFirebaseAdminConfigured } from '@/lib/fcmServer';
+import {
+  sendFcmPushToTokens,
+  sendFcmPushToUser,
+  isFirebaseAdminConfigured,
+} from '@/lib/fcmServer';
 
-export async function sendTestPushNotification(): Promise<{
+export async function sendTestPushNotification(clientToken?: string): Promise<{
   success: boolean;
   message: string;
   delivered?: number;
@@ -35,20 +39,63 @@ export async function sendTestPushNotification(): Promise<{
     if (!isFirebaseAdminConfigured()) {
       return {
         success: false,
-        message:
-          'Firebase Admin is not configured yet. Please add FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY to .env.local',
+        message: 'Push notification service credentials are not configured on the server.',
       };
     }
 
-    const result = await sendFcmPushToUser(user.id, {
-      title: 'NIAT Campus Connect',
-      body: 'Test background push notification received successfully! 🎉',
-      url: '/',
-      tag: 'test-push',
-    });
+    // 1. If client provided the token currently in their browser localStorage
+    if (clientToken && clientToken.trim()) {
+      const token = clientToken.trim();
+
+      // Ensure token is attached to this user in database (bypasses any sync delays)
+      await supabase.from('user_fcm_tokens').upsert(
+        {
+          user_id: user.id,
+          token,
+          device_type: 'web',
+          last_used_at: new Date().toISOString(),
+        },
+        { onConflict: 'token' }
+      );
+
+      const result = await sendFcmPushToTokens([token], {
+        title: 'NIAT Campus Connect',
+        body: 'Push notifications are successfully active on this device! 🔔',
+        url: '/',
+        tag: 'test-push',
+      });
+
+      if (!result.success || result.delivered === 0) {
+        return {
+          success: false,
+          message: result.error || 'Failed to deliver push notification to this device.',
+        };
+      }
+
+      return {
+        success: true,
+        message: 'Push notification sent to this device successfully! 🔔',
+        delivered: result.delivered,
+      };
+    }
+
+    // 2. Otherwise dispatch to all tokens registered for the user using authenticated Supabase client
+    const result = await sendFcmPushToUser(
+      user.id,
+      {
+        title: 'NIAT Campus Connect',
+        body: 'Push notifications are successfully active on your account! 🔔',
+        url: '/',
+        tag: 'test-push',
+      },
+      supabase
+    );
 
     if (!result.success) {
-      return { success: false, message: 'Failed to deliver push notification.' };
+      return {
+        success: false,
+        message: result.error || 'Failed to deliver push notification.',
+      };
     }
 
     if (result.delivered === 0) {
@@ -66,6 +113,6 @@ export async function sendTestPushNotification(): Promise<{
     };
   } catch (err: any) {
     console.error('sendTestPushNotification error:', err);
-    return { success: false, message: err.message || 'An unexpected error occurred.' };
+    return { success: false, message: err?.message || 'An unexpected error occurred.' };
   }
 }

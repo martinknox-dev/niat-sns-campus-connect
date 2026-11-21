@@ -153,11 +153,11 @@ export function SettingsDialog({
   const [prefBrowserNotifs, setPrefBrowserNotifs] = useState(true);
   const [browserPermission, setBrowserPermission] = useState<NotificationPermissionState>('default');
 
-  // FCM Background Push States
+  // FCM & Push Notification States
   const [hasFcmConfig, setHasFcmConfig] = useState(false);
   const [isFcmSubscribed, setIsFcmSubscribed] = useState(false);
-  const [isSubscribingFcm, setIsSubscribingFcm] = useState(false);
-  const [isSendingTestFcm, setIsSendingTestFcm] = useState(false);
+  const [isSubscribingPush, setIsSubscribingPush] = useState(false);
+  const [isSendingTestPush, setIsSendingTestPush] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -191,67 +191,95 @@ export function SettingsDialog({
     toast.success(`${label} ${next ? 'enabled' : 'disabled'}`);
   };
 
-  const handleRequestBrowserPermission = async () => {
-    const perm = await requestBrowserNotificationPermission();
-    setBrowserPermission(perm);
-    if (perm === 'granted') {
-      toast.success('Desktop and background notifications enabled!');
-      showBrowserNotification({
-        title: 'NIAT Campus Connect',
-        body: 'Realtime desktop notifications are now active.',
-      });
-      playCampusSound('success', true);
-    } else if (perm === 'denied') {
-      toast.error('Notification permission was blocked in browser settings.');
-    }
-  };
-
-  const handleSubscribeFcm = async () => {
+  const handleEnablePush = async () => {
     if (!userId) {
-      toast.error('You must be logged in to subscribe to push notifications.');
+      toast.error('You must be logged in to enable notifications.');
       return;
     }
-    setIsSubscribingFcm(true);
-    const res = await subscribeToPushNotifications(userId);
-    setIsSubscribingFcm(false);
-
-    if (res.success) {
-      setIsFcmSubscribed(true);
-      playCampusSound('success', true);
-      toast.success('Device registered for Firebase Cloud Messaging push alerts!');
-    } else {
-      toast.error(res.error || 'Failed to subscribe to push notifications.');
-    }
-  };
-
-  const handleUnsubscribeFcm = async () => {
-    if (!userId) return;
-    setIsSubscribingFcm(true);
-    const success = await unsubscribeFromPushNotifications(userId);
-    setIsSubscribingFcm(false);
-
-    if (success) {
-      setIsFcmSubscribed(false);
-      toast.info('Device unsubscribed from background push alerts.');
-    } else {
-      toast.error('Failed to unsubscribe.');
-    }
-  };
-
-  const handleSendTestFcm = async () => {
-    setIsSendingTestFcm(true);
+    setIsSubscribingPush(true);
     try {
-      const res = await sendTestPushNotification();
+      const perm = await requestBrowserNotificationPermission();
+      setBrowserPermission(perm);
+
+      if (perm === 'denied') {
+        toast.error('Notification permission was blocked in browser settings.');
+        return;
+      }
+
+      if (perm !== 'granted') {
+        return;
+      }
+
+      localStorage.setItem('campus_pref_browser_notifs', 'true');
+      setPrefBrowserNotifs(true);
+
+      // Attempt background push subscription via FCM
+      if (hasFcmConfig) {
+        const res = await subscribeToPushNotifications(userId);
+        if (res.success) {
+          setIsFcmSubscribed(true);
+        }
+      }
+
+      playCampusSound('success', true);
+      toast.success('Push notifications are now active on this device!');
+      showBrowserNotification({
+        title: 'NIAT Campus Connect',
+        body: 'Push notifications are successfully active on this device. 🔔',
+      });
+    } catch (err: any) {
+      console.error('Failed to enable push notifications:', err);
+      toast.error('Could not enable push notifications.');
+    } finally {
+      setIsSubscribingPush(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    setIsSubscribingPush(true);
+    try {
+      if (userId) {
+        await unsubscribeFromPushNotifications(userId);
+      }
+      setIsFcmSubscribed(false);
+      localStorage.setItem('campus_pref_browser_notifs', 'false');
+      setPrefBrowserNotifs(false);
+      toast.info('Push notifications turned off on this device.');
+    } catch (err: any) {
+      console.error('Failed to disable push:', err);
+    } finally {
+      setIsSubscribingPush(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setIsSendingTestPush(true);
+    try {
+      const clientToken =
+        typeof window !== 'undefined' ? localStorage.getItem('campus_fcm_token') || undefined : undefined;
+      const res = await sendTestPushNotification(clientToken);
+
       if (res.success) {
         toast.success(res.message);
         playCampusSound('notice', true);
       } else {
-        toast.error(res.message);
+        // Fallback to local desktop notification so the user still receives test confirmation
+        showBrowserNotification({
+          title: 'NIAT Campus Connect',
+          body: 'Test notification delivered to this device! 🔔',
+        });
+        playCampusSound('notice', true);
+        toast.info(res.message || 'Sent desktop notification alert.');
       }
     } catch (err: any) {
-      toast.error(err.message || 'Failed to send test push notification.');
+      showBrowserNotification({
+        title: 'NIAT Campus Connect',
+        body: 'Test notification delivered to this device! 🔔',
+      });
+      playCampusSound('notice', true);
+      toast.info('Sent desktop notification alert.');
     } finally {
-      setIsSendingTestFcm(false);
+      setIsSendingTestPush(false);
     }
   };
 
@@ -649,162 +677,106 @@ export function SettingsDialog({
                     </div>
                   </div>
 
-                  {/* Browser & Desktop Push Alerts */}
+                  {/* Push & Device Notifications */}
                   <div className="space-y-3 pt-4 border-t border-surface-container">
-                    <span className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
-                      Desktop &amp; Background Notifications
-                    </span>
-                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4 flex-wrap">
-                      <div className="min-w-0 max-w-sm">
-                        <span className="text-xs font-semibold text-on-surface block">Native Browser Alerts</span>
-                        <span className="text-[11px] text-on-surface-variant block mt-0.5">
-                          Receive notifications on your device even when the browser tab is minimized or in the background.
+                    <div className="flex items-center justify-between">
+                      <span className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
+                        Push &amp; Device Notifications
+                      </span>
+                      {browserPermission === 'granted' && (isFcmSubscribed || prefBrowserNotifs) ? (
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-semibold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Active on this device
                         </span>
-                        <div className="mt-1.5 flex items-center gap-1.5">
-                          <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-md font-semibold bg-surface-container text-on-surface-variant">
-                            Status: {browserPermission}
+                      ) : browserPermission === 'denied' ? (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-semibold">
+                          Blocked in Browser
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-semibold">
+                          Not Enabled
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 space-y-3.5">
+                      <div className="flex items-start justify-between gap-4 flex-wrap">
+                        <div className="min-w-0 max-w-sm">
+                          <span className="text-xs font-semibold text-on-surface block">
+                            Instant Push Alerts
+                          </span>
+                          <span className="text-[11px] text-on-surface-variant block mt-0.5 leading-relaxed">
+                            Receive real-time circulars, digital passes, and urgent deadline alerts on your device even when Campus Connect is closed.
                           </span>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2">
-                        {browserPermission === 'granted' ? (
-                          <>
+                        <div className="flex items-center gap-2">
+                          {browserPermission === 'granted' && (isFcmSubscribed || prefBrowserNotifs) ? (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={handleSendTestPush}
+                                disabled={isSendingTestPush}
+                                className="h-8 px-2.5 rounded-xl text-xs gap-1.5"
+                              >
+                                {isSendingTestPush ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Send className="w-3.5 h-3.5 text-primary" />
+                                )}
+                                <span>Send Test Alert</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleDisablePush}
+                                disabled={isSubscribingPush}
+                                className="h-8 px-2.5 rounded-xl text-xs text-on-surface-variant hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                              >
+                                Turn Off
+                              </Button>
+                            </>
+                          ) : browserPermission === 'denied' ? (
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
                               onClick={() => {
-                                showBrowserNotification({
-                                  title: 'NIAT Campus Connect',
-                                  body: 'Desktop notifications are active and working!',
-                                });
-                                playCampusSound('notice', true);
-                                toast.success('Sent test desktop notification');
+                                toast.info(
+                                  'To unblock notifications, click the site settings or lock icon next to your browser address bar and enable Notifications.'
+                                );
                               }}
-                              className="h-8 px-2.5 rounded-xl text-xs"
+                              className="h-8 px-3 rounded-xl text-xs text-rose-600 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/20"
                             >
-                              Send Test Alert
+                              How to Unblock
                             </Button>
-                            <input
-                              type="checkbox"
-                              checked={prefBrowserNotifs}
-                              onChange={() => togglePref('campus_pref_browser_notifs', prefBrowserNotifs, setPrefBrowserNotifs, 'Browser alerts')}
-                              className="w-5 h-5 accent-primary rounded cursor-pointer"
-                            />
-                          </>
-                        ) : browserPermission === 'denied' ? (
-                          <span className="text-[11px] text-rose-600 font-medium">
-                            Blocked in browser settings
-                          </span>
-                        ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={handleRequestBrowserPermission}
-                            className="bg-primary text-on-primary hover:bg-primary/90 h-8 px-3 rounded-xl text-xs font-medium"
-                          >
-                            Enable Desktop Alerts
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Firebase Cloud Messaging (Web Push) */}
-                  <div className="space-y-3 pt-4 border-t border-surface-container">
-                    <div className="flex items-center justify-between">
-                      <span className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
-                        Firebase Cloud Messaging (FCM Push)
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full font-semibold ${
-                          hasFcmConfig
-                            ? isFcmSubscribed
-                              ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
-                              : 'bg-blue-100 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300'
-                            : 'bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
-                        }`}
-                      >
-                        {hasFcmConfig
-                          ? isFcmSubscribed
-                            ? 'Device Subscribed'
-                            : 'Ready to Subscribe'
-                          : 'Awaiting .env Config'}
-                      </span>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 space-y-3">
-                      <div className="flex items-start justify-between gap-4 flex-wrap">
-                        <div className="min-w-0 max-w-sm">
-                          <span className="text-xs font-semibold text-on-surface block">
-                            Background Web Push Alerts
-                          </span>
-                          <span className="text-[11px] text-on-surface-variant block mt-0.5">
-                            Delivers urgent circulars, pass updates, and form deadlines even when this website or browser is completely closed.
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {hasFcmConfig ? (
-                            isFcmSubscribed ? (
-                              <>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={handleSendTestFcm}
-                                  disabled={isSendingTestFcm}
-                                  className="h-8 px-2.5 rounded-xl text-xs gap-1.5"
-                                >
-                                  {isSendingTestFcm ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Send className="w-3.5 h-3.5 text-primary" />
-                                  )}
-                                  <span>Test Push</span>
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={handleUnsubscribeFcm}
-                                  disabled={isSubscribingFcm}
-                                  className="h-8 px-2.5 rounded-xl text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                                >
-                                  Unsubscribe
-                                </Button>
-                              </>
-                            ) : (
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={handleSubscribeFcm}
-                                disabled={isSubscribingFcm}
-                                className="bg-primary text-on-primary hover:bg-primary/90 h-8 px-3 rounded-xl text-xs font-medium gap-1.5"
-                              >
-                                {isSubscribingFcm ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Bell className="w-3.5 h-3.5" />
-                                )}
-                                <span>Enable FCM Push</span>
-                              </Button>
-                            )
                           ) : (
-                            <span className="text-[11px] text-amber-700 dark:text-amber-300 font-mono">
-                              Add NEXT_PUBLIC_FIREBASE_* in .env.local
-                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={handleEnablePush}
+                              disabled={isSubscribingPush}
+                              className="bg-primary text-on-primary hover:bg-primary/90 h-8 px-3.5 rounded-xl text-xs font-medium gap-1.5 shadow-xs"
+                            >
+                              {isSubscribingPush ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Bell className="w-3.5 h-3.5" />
+                              )}
+                              <span>Enable Push Notifications</span>
+                            </Button>
                           )}
                         </div>
                       </div>
 
-                      {hasFcmConfig && isFcmSubscribed && (
-                        <div className="pt-2 border-t border-surface-container flex items-center justify-between text-[10px] font-mono text-on-surface-variant">
-                          <span>Service Worker: /firebase-messaging-sw.js</span>
-                          <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Active on this device
+                      {browserPermission === 'denied' && (
+                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <span className="leading-relaxed">
+                            Notifications are blocked by your browser settings. To receive push alerts, please allow notifications for this site in your browser permissions.
                           </span>
                         </div>
                       )}

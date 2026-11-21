@@ -72,7 +72,7 @@ export async function subscribeToPushNotifications(userId: string): Promise<{
   if (!isFcmConfigured()) {
     return {
       success: false,
-      error: 'Firebase is not configured. Please add NEXT_PUBLIC_FIREBASE_* variables to .env.local',
+      error: 'Push notification service is temporarily unavailable.',
     };
   }
 
