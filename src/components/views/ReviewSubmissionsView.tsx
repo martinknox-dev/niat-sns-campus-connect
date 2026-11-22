@@ -19,6 +19,7 @@ import {
   Award,
   Building2,
   User,
+  Users,
   CheckCircle2,
   RefreshCw,
   Loader2,
@@ -43,7 +44,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { formatDateWithTime, formatRelativeTime } from '@/lib/dateUtils';
-import { getInitials } from '@/lib/utils';
+import { getInitials, cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export type ReviewSortOption = 'newest' | 'oldest' | 'title-asc';
@@ -79,6 +80,7 @@ export interface UnifiedReviewItem {
   // Opportunity specific
   issuer?: string | null;
   oppType?: string | null;
+  participationType?: 'Individual' | 'Team' | null;
   reward?: string | null;
   deadline?: string | null;
   tags?: string[] | null;
@@ -116,6 +118,7 @@ export function ReviewSubmissionsView() {
   const [editDemoUrl, setEditDemoUrl] = useState('');
   const [editIssuer, setEditIssuer] = useState('');
   const [editOppType, setEditOppType] = useState('');
+  const [editParticipationType, setEditParticipationType] = useState<'Individual' | 'Team' | ''>('');
   const [editReward, setEditReward] = useState('');
   const [editDeadline, setEditDeadline] = useState('');
   const [editTags, setEditTags] = useState('');
@@ -231,6 +234,7 @@ export function ReviewSubmissionsView() {
           acceptedByName: accepted?.full_name || null,
           issuer: o.issuer,
           oppType: o.type,
+          participationType: (o as any).participation_type || null,
           reward: o.reward,
           deadline: o.deadline,
           tags: o.tags,
@@ -374,6 +378,7 @@ export function ReviewSubmissionsView() {
     setEditDemoUrl(item.demoUrl || '');
     setEditIssuer(item.issuer || '');
     setEditOppType(item.oppType || '');
+    setEditParticipationType((item.participationType as 'Individual' | 'Team') || '');
     setEditReward(item.reward || '');
     setEditDeadline(item.deadline || '');
     setEditTags((item.tags || []).join(', '));
@@ -439,6 +444,7 @@ export function ReviewSubmissionsView() {
           title: editTitle.trim(),
           issuer: editIssuer.trim() || 'Campus Hub',
           type: editOppType.trim() || 'Internship',
+          participation_type: editParticipationType || null,
           reward: editReward.trim() || 'Certificate / Stipend',
           deadline: editDeadline.trim() || 'Rolling',
           description: editDescription.trim(),
@@ -931,6 +937,16 @@ export function ReviewSubmissionsView() {
                         Career Opportunity
                       </span>
                     )}
+                    {item.type === 'opportunity' && item.participationType && (
+                      <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface font-semibold border border-outline-variant/40 flex items-center gap-1">
+                        {item.participationType === 'Team' ? (
+                          <Users className="w-3 h-3 text-primary" />
+                        ) : (
+                          <User className="w-3 h-3 text-secondary" />
+                        )}
+                        <span>{item.participationType}</span>
+                      </span>
+                    )}
                     {item.type === 'notice' && (
                       <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-semibold border border-amber-200 dark:border-amber-800 flex items-center gap-1">
                         <Layers className="w-3 h-3" />
@@ -1252,6 +1268,54 @@ export function ReviewSubmissionsView() {
                         placeholder="e.g. Internship, Hackathon, Research"
                         className="rounded-xl border-outline-variant text-xs"
                       />
+                    </div>
+                  </div>
+
+                  {/* Participation Type (Optional: Individual vs Team) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-on-surface">Participation Type</Label>
+                      <span className="text-[10px] text-on-surface-variant font-mono">Optional</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditParticipationType('')}
+                        className={cn(
+                          'py-2 px-3 rounded-xl border text-xs font-medium transition-all text-center',
+                          !editParticipationType
+                            ? 'bg-primary/10 border-primary text-primary font-semibold shadow-2xs'
+                            : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:border-outline-variant hover:text-on-surface'
+                        )}
+                      >
+                        Unspecified
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditParticipationType(editParticipationType === 'Individual' ? '' : 'Individual')}
+                        className={cn(
+                          'py-2 px-3 rounded-xl border text-xs font-medium transition-all flex items-center justify-center gap-1.5',
+                          editParticipationType === 'Individual'
+                            ? 'bg-primary/10 border-primary text-primary font-semibold shadow-2xs'
+                            : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:border-outline-variant hover:text-on-surface'
+                        )}
+                      >
+                        <User className="w-3.5 h-3.5" />
+                        <span>Individual</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditParticipationType(editParticipationType === 'Team' ? '' : 'Team')}
+                        className={cn(
+                          'py-2 px-3 rounded-xl border text-xs font-medium transition-all flex items-center justify-center gap-1.5',
+                          editParticipationType === 'Team'
+                            ? 'bg-primary/10 border-primary text-primary font-semibold shadow-2xs'
+                            : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:border-outline-variant hover:text-on-surface'
+                        )}
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>Team</span>
+                      </button>
                     </div>
                   </div>
 

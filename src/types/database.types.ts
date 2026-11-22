@@ -155,6 +155,7 @@ export type Database = {
           issuer: string
           liked_by: string[] | null
           likes_count: number
+          participation_type: string | null
           reward: string
           status: string
           tags: string[] | null
@@ -173,6 +174,7 @@ export type Database = {
           issuer: string
           liked_by?: string[] | null
           likes_count?: number
+          participation_type?: string | null
           reward?: string
           status?: string
           tags?: string[] | null
@@ -191,6 +193,7 @@ export type Database = {
           issuer?: string
           liked_by?: string[] | null
           likes_count?: number
+          participation_type?: string | null
           reward?: string
           status?: string
           tags?: string[] | null
