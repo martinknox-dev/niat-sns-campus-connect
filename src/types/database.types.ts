@@ -218,6 +218,59 @@ export type Database = {
           },
         ]
       }
+      learning_resources: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          resource_type: string
+          semester_target: string | null
+          subject_tag: string
+          title: string
+          updated_at: string
+          upvoted_by: string[] | null
+          upvotes_count: number
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          resource_type: string
+          semester_target?: string | null
+          subject_tag: string
+          title: string
+          updated_at?: string
+          upvoted_by?: string[] | null
+          upvotes_count?: number
+          url: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          resource_type?: string
+          semester_target?: string | null
+          subject_tag?: string
+          title?: string
+          updated_at?: string
+          upvoted_by?: string[] | null
+          upvotes_count?: number
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_resources_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campus_reports: {
         Row: {
           created_at: string
@@ -1512,6 +1565,10 @@ export type CampusEventUpdate = TablesUpdate<"campus_events">
 export type CampusOpportunityRow = Tables<"campus_opportunities">
 export type CampusOpportunityInsert = TablesInsert<"campus_opportunities">
 export type CampusOpportunityUpdate = TablesUpdate<"campus_opportunities">
+
+export type LearningResourceRow = Tables<"learning_resources">
+export type LearningResourceInsert = TablesInsert<"learning_resources">
+export type LearningResourceUpdate = TablesUpdate<"learning_resources">
 
 export type CampusShowcaseRow = Tables<"campus_showcases">
 export type CampusShowcaseInsert = TablesInsert<"campus_showcases">
