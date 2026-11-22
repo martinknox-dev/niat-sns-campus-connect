@@ -60,6 +60,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { StudentSelectDropdown } from '@/components/ui/student-select-dropdown'
 import { formatDateWithTime } from '@/lib/dateUtils'
 import { classSchema, classRepSchema, promoteClassSchema } from '@/lib/validations'
 import { toast } from 'sonner'
@@ -1507,21 +1508,21 @@ export function ClassesManagementView() {
                 ) : (
                   <div className="space-y-3">
                     <div>
-                      <Label className="text-xs font-medium text-on-surface">Select Student</Label>
-                      <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-                        <SelectTrigger className="mt-1 rounded-xl text-sm">
-                          <SelectValue placeholder="Choose a student from roster..." />
-                        </SelectTrigger>
-                        <SelectContent className="max-h-60">
-                          <SelectItem value="none">Choose student...</SelectItem>
-                          {enrolledStudents.map((s) => (
-                            <SelectItem key={s.id} value={s.id}>
-                              {s.full_name} {s.roll_no ? `(${s.roll_no})` : ''}
-                              {s.system_role === 'president' ? ' • President' : s.system_role === 'vice_president' ? ' • VP' : ''}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <Label className="text-xs font-medium text-on-surface mb-1 block">Select Student</Label>
+                      <StudentSelectDropdown
+                        value={selectedStudentId === 'none' ? '' : selectedStudentId}
+                        onChange={(id) => setSelectedStudentId(id || 'none')}
+                        classId={selectedClass?.id}
+                        students={enrolledStudents.map((s) => ({
+                          ...s,
+                          current_year: selectedClass?.current_year,
+                          current_semester: selectedClass?.current_semester,
+                          class_section: selectedClass?.section,
+                          batch_label: selectedClass?.batch_label,
+                          department: selectedClass?.department,
+                        }))}
+                        placeholder="Choose a student from roster..."
+                      />
                     </div>
 
                     <div>

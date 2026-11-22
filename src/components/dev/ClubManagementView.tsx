@@ -36,6 +36,7 @@ import { formatDateWithTime } from '@/lib/dateUtils'
 import { getInitials, slugify } from '@/lib/utils'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
+import { StudentSelectDropdown } from '@/components/ui/student-select-dropdown'
 
 export type ClubDevSortOption = 'name-asc' | 'name-desc' | 'newest' | 'oldest';
 
@@ -719,62 +720,34 @@ export function ClubManagementView() {
               </p>
             </div>
 
-            {/* Candidate Search Filter */}
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-on-surface">Search Students for Leadership</Label>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-outline" />
-                <Input
-                  value={candidateSearchQuery}
-                  onChange={(e) => setCandidateSearchQuery(e.target.value)}
-                  placeholder="Filter students by name or roll number..."
-                  className="pl-8 text-xs h-9 rounded-xl bg-surface-container-lowest"
-                />
-              </div>
-            </div>
-
             {/* Club President (Mandatory or Recommended) */}
             <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
-              <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+              <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5 mb-1">
                 <Crown className="w-3.5 h-3.5 text-amber-500" />
                 Club President <span className="text-rose-500">*</span>
               </Label>
-              <select
+              <StudentSelectDropdown
                 value={clubPresidentId}
-                onChange={(e) => setClubPresidentId(e.target.value)}
+                onChange={(id) => setClubPresidentId(id)}
+                placeholder="Select President from students / leaders..."
                 required
-                className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="">Select President from Students / Leaders...</option>
-                {filteredStudentCandidates.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.roll_no || 'No Roll No'})
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             {/* Club Vice President (Optional) */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between mb-1">
                 <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
                   <Award className="w-3.5 h-3.5 text-indigo-500" />
                   Vice President
                 </Label>
                 <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
               </div>
-              <select
+              <StudentSelectDropdown
                 value={clubVicePresidentId}
-                onChange={(e) => setClubVicePresidentId(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="">None / Assign Later</option>
-                {filteredStudentCandidates.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.roll_no || 'No Roll No'})
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setClubVicePresidentId(id)}
+                placeholder="None / Assign Later"
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -881,61 +854,33 @@ export function ClubManagementView() {
               </p>
             </div>
 
-            {/* Candidate Search Filter */}
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold text-on-surface">Search Students for Leadership</Label>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-outline" />
-                <Input
-                  value={editCandidateSearchQuery}
-                  onChange={(e) => setEditCandidateSearchQuery(e.target.value)}
-                  placeholder="Filter students by name or roll number..."
-                  className="pl-8 text-xs h-9 rounded-xl bg-surface-container-lowest"
-                />
-              </div>
-            </div>
-
             {/* Club President */}
             <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
-              <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+              <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5 mb-1">
                 <Crown className="w-3.5 h-3.5 text-amber-500" />
                 Club President
               </Label>
-              <select
+              <StudentSelectDropdown
                 value={editPresidentId}
-                onChange={(e) => setEditPresidentId(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="">None / Unassigned</option>
-                {editFilteredCandidates.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.roll_no || 'No Roll No'})
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setEditPresidentId(id)}
+                placeholder="None / Unassigned"
+              />
             </div>
 
             {/* Club Vice President */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between mb-1">
                 <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
                   <Award className="w-3.5 h-3.5 text-indigo-500" />
                   Vice President
                 </Label>
                 <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
               </div>
-              <select
+              <StudentSelectDropdown
                 value={editVicePresidentId}
-                onChange={(e) => setEditVicePresidentId(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="">None / Unassigned</option>
-                {editFilteredCandidates.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.roll_no || 'No Roll No'})
-                  </option>
-                ))}
-              </select>
+                onChange={(id) => setEditVicePresidentId(id)}
+                placeholder="None / Unassigned"
+              />
             </div>
 
             <div className="space-y-1.5">
