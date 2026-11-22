@@ -16,6 +16,8 @@ import {
   ShieldAlert,
   GraduationCap,
   ClipboardCheck,
+  BookOpen,
+  Camera,
 } from 'lucide-react';
 import { DashboardView } from '@/types';
 import { useAuth } from '@/context/AuthContext';
@@ -75,7 +77,7 @@ export function SidebarNav({
 
   // Idle route prefetching based on user roles
   useEffect(() => {
-    const routesToPreload: string[] = ['/', '/events'];
+    const routesToPreload: string[] = ['/', '/events', '/resources', '/media'];
     if (canAccessReports) routesToPreload.push('/reports');
     if (canAccessClasses) routesToPreload.push('/classes');
     if (canAccessReviews) routesToPreload.push('/reviews');
@@ -96,6 +98,8 @@ export function SidebarNav({
   const [hasSeenClubs, setHasSeenClubs] = useState<boolean>(true);
   const [hasSeenVault, setHasSeenVault] = useState<boolean>(true);
   const [hasSeenTeams, setHasSeenTeams] = useState<boolean>(true);
+  const [hasSeenResources, setHasSeenResources] = useState<boolean>(true);
+  const [hasSeenMedia, setHasSeenMedia] = useState<boolean>(true);
 
   // Initialize and sync seen states
   useEffect(() => {
@@ -145,6 +149,24 @@ export function SidebarNav({
       setHasSeenTeams(true);
     } else {
       setHasSeenTeams(teamsSeen);
+    }
+
+    // Resources
+    const resourcesSeen = localStorage.getItem('campus_seen_resources') === 'true';
+    if (currentView === 'resources') {
+      localStorage.setItem('campus_seen_resources', 'true');
+      setHasSeenResources(true);
+    } else {
+      setHasSeenResources(resourcesSeen);
+    }
+
+    // Media Hub
+    const mediaSeen = localStorage.getItem('campus_seen_media') === 'true';
+    if (currentView === 'media') {
+      localStorage.setItem('campus_seen_media', 'true');
+      setHasSeenMedia(true);
+    } else {
+      setHasSeenMedia(mediaSeen);
     }
 
     // Reports (Authorities only)
@@ -204,6 +226,62 @@ export function SidebarNav({
                 }`}
               >
                 {unseenEventsCount} New
+              </span>
+            )}
+          </button>
+
+          {/* Resources Hub */}
+          <button
+            type="button"
+            onMouseEnter={() => handleWarmup('resources')}
+            onClick={() => onSelectView('resources')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+              currentView === 'resources'
+                ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+              <BookOpen className="w-5 h-5 shrink-0" />
+              <span className="font-sans text-sm truncate font-medium">Resources</span>
+            </div>
+            {!hasSeenResources && (
+              <span
+                className={`font-mono text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                  currentView === 'resources'
+                    ? 'bg-white text-primary'
+                    : 'bg-primary/10 text-primary border border-primary/20'
+                }`}
+              >
+                New
+              </span>
+            )}
+          </button>
+
+          {/* Media Hub (Browse & Seasonal Drop) */}
+          <button
+            type="button"
+            onMouseEnter={() => handleWarmup('media')}
+            onClick={() => onSelectView('media')}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+              currentView === 'media'
+                ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+              <Camera className="w-5 h-5 shrink-0" />
+              <span className="font-sans text-sm truncate font-medium">Media Hub</span>
+            </div>
+            {!hasSeenMedia && (
+              <span
+                className={`font-mono text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0 whitespace-nowrap ${
+                  currentView === 'media'
+                    ? 'bg-white text-primary'
+                    : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
+                }`}
+              >
+                Fest Drop
               </span>
             )}
           </button>

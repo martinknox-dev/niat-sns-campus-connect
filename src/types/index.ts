@@ -10,6 +10,8 @@ export type DashboardView =
   | 'clubs'
   | 'vault'
   | 'teams'
+  | 'resources'
+  | 'media'
   | 'reports'
   | 'classes'
   | 'reviews'

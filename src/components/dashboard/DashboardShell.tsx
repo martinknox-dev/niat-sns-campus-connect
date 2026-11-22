@@ -97,6 +97,28 @@ const TeamFinderView = dynamic(
   }
 );
 
+const ResourcesView = dynamic(
+  () => import('../views/ResourcesView').then((m) => m.ResourcesView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
+const MediaHubView = dynamic(
+  () => import('../views/MediaHubView').then((m) => m.MediaHubView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
 const ReportsManagementView = dynamic(
   () => import('../views/ReportsManagementView').then((m) => m.ReportsManagementView),
   {
@@ -171,6 +193,8 @@ export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   clubs: '/clubs',
   vault: '/vault',
   teams: '/teams',
+  resources: '/resources',
+  media: '/media',
   reports: '/reports',
   classes: '/classes',
   reviews: '/reviews',
@@ -187,6 +211,8 @@ export const ROUTE_TO_VIEW: Record<string, DashboardView> = {
   '/clubs': 'clubs',
   '/vault': 'vault',
   '/teams': 'teams',
+  '/resources': 'resources',
+  '/media': 'media',
   '/reports': 'reports',
   '/classes': 'classes',
   '/reviews': 'reviews',
@@ -599,6 +625,10 @@ export function DashboardShell({
                 {currentView === 'vault' && <ShowcaseVaultView />}
 
                 {currentView === 'teams' && <TeamFinderView />}
+
+                {currentView === 'resources' && <ResourcesView />}
+
+                {currentView === 'media' && <MediaHubView />}
 
                 {currentView === 'reports' && (
                   <ReportsManagementView
