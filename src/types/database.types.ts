@@ -1332,6 +1332,7 @@ export type Database = {
         Returns: Json
       }
       toggle_showcase_star: { Args: { p_showcase_id: string }; Returns: Json }
+      toggle_resource_upvote: { Args: { p_resource_id: string }; Returns: Json }
     }
     Enums: {
       club_role: "member" | "core_lead" | "vice_president" | "president"
