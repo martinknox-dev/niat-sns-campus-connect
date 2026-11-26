@@ -25,6 +25,7 @@ import { createClient } from '@/lib/supabase/client'
 import { logClientAction } from '@/lib/auditLogger'
 import { noticeSchema } from '@/lib/validations'
 import { toast } from 'sonner'
+import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
 import { PlusCircle, Loader2, Send, CheckCircle2 } from 'lucide-react'
 import type { Notice, TargetAudience, StudentProfile } from '@/types'
 import { getInitials } from '@/lib/utils'
@@ -71,6 +72,7 @@ export function CreateNoticeDialog({
   // Protocols & links
   const [venueCheckIn, setVenueCheckIn] = useState('')
   const [registerUrl, setRegisterUrl] = useState('')
+  const [posterUrl, setPosterUrl] = useState('')
 
   useEffect(() => {
     if (!isOpen) return
@@ -139,6 +141,7 @@ export function CreateNoticeDialog({
       author_role: isFaculty ? 'Faculty Advisor' : isDeveloper ? 'Lead Architect' : 'Club Lead',
       author_avatar_url: user?.avatar_url || student.avatarUrl,
       category: validData.category,
+      image_poster_url: posterUrl.trim() || undefined,
       protocols: validData.venue_checkin ? { venueCheckIn: validData.venue_checkin } : undefined,
       action_links: validData.register_url ? { registerUrl: validData.register_url } : undefined,
     }
@@ -209,6 +212,7 @@ export function CreateNoticeDialog({
         category,
         clubId: selectedClubId,
         status: data.status,
+        imagePosterUrl: sessionSpecs.image_poster_url,
         protocols: sessionSpecs.protocols,
         actionLinks: sessionSpecs.action_links,
       }
@@ -229,6 +233,7 @@ export function CreateNoticeDialog({
       setContent('')
       setVenueCheckIn('')
       setRegisterUrl('')
+      setPosterUrl('')
       setIsPinned(false)
       onClose()
     } catch (err: any) {
@@ -374,6 +379,19 @@ export function CreateNoticeDialog({
               onChange={(e) => setRegisterUrl(e.target.value)}
               placeholder="https://forms.gle/..."
               className="rounded-xl border-outline-variant/60"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <SupabaseFileDropzone
+              bucket="notice-posters"
+              folder={selectedClubId || 'general'}
+              value={posterUrl}
+              onChange={setPosterUrl}
+              acceptMode="image"
+              previewShape="banner"
+              label="Event Poster / Flyer Image (Optional)"
+              hint="JPG, PNG, or WebP flyer attached to circular • Max 10 MB"
             />
           </div>
 

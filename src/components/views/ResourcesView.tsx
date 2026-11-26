@@ -41,6 +41,7 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { formatRelativeTime } from '@/lib/dateUtils';
+import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -733,25 +734,38 @@ export function ResourcesView() {
               />
             </div>
 
-            {/* URL */}
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">
-                Resource URL / Link <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                value={formUrl}
-                onChange={(e) => setFormUrl(e.target.value)}
-                placeholder={
-                  formType === 'youtube'
-                    ? 'https://www.youtube.com/watch?v=...'
-                    : formType === 'pdf'
-                      ? 'https://.../notes.pdf'
+            {/* URL or PDF Dropbox */}
+            {formType === 'pdf' ? (
+              <div className="space-y-1">
+                <SupabaseFileDropzone
+                  bucket="learning-resources"
+                  folder={user?.id || 'shared-pdfs'}
+                  value={formUrl}
+                  onChange={setFormUrl}
+                  acceptMode="pdf"
+                  previewShape="document"
+                  label="Upload PDF Document *"
+                  hint="PDF documents up to 25 MB (or toggle to paste external URL)"
+                />
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">
+                  Resource URL / Link <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  value={formUrl}
+                  onChange={(e) => setFormUrl(e.target.value)}
+                  placeholder={
+                    formType === 'youtube'
+                      ? 'https://www.youtube.com/watch?v=...'
                       : 'https://...'
-                }
-                required
-                className="rounded-xl text-xs"
-              />
-            </div>
+                  }
+                  required
+                  className="rounded-xl text-xs"
+                />
+              </div>
+            )}
 
             {/* Subject Topic Tag */}
             <div className="grid grid-cols-2 gap-3">

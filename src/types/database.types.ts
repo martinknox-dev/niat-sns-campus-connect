@@ -143,6 +143,59 @@ export type Database = {
           }
         ]
       }
+      campus_media: {
+        Row: {
+          album_category: string
+          aspect_ratio: string | null
+          created_at: string
+          event_title: string
+          file_url: string
+          id: string
+          media_type: string
+          storage_path: string | null
+          tags: string[] | null
+          title: string
+          uploaded_by: string | null
+          views_count: number | null
+        }
+        Insert: {
+          album_category: string
+          aspect_ratio?: string | null
+          created_at?: string
+          event_title: string
+          file_url: string
+          id?: string
+          media_type: string
+          storage_path?: string | null
+          tags?: string[] | null
+          title: string
+          uploaded_by?: string | null
+          views_count?: number | null
+        }
+        Update: {
+          album_category?: string
+          aspect_ratio?: string | null
+          created_at?: string
+          event_title?: string
+          file_url?: string
+          id?: string
+          media_type?: string
+          storage_path?: string | null
+          tags?: string[] | null
+          title?: string
+          uploaded_by?: string | null
+          views_count?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_media_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campus_opportunities: {
         Row: {
           accepted_by: string | null
@@ -1647,6 +1700,10 @@ export type UserFcmTokenUpdate = TablesUpdate<"user_fcm_tokens">
 export type RolePermissionRow = Tables<"role_permissions">
 export type RolePermissionInsert = TablesInsert<"role_permissions">
 export type RolePermissionUpdate = TablesUpdate<"role_permissions">
+
+export type CampusMediaRow = Tables<"campus_media">
+export type CampusMediaInsert = TablesInsert<"campus_media">
+export type CampusMediaUpdate = TablesUpdate<"campus_media">
 
 export type UserSection = Enums<"user_section">
 export type SystemRole = Enums<"system_role">

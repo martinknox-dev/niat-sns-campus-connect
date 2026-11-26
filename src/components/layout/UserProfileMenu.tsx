@@ -16,6 +16,7 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { SettingsDialog, SettingsTab } from '@/components/modals/SettingsDialog';
+import { EditProfileDialog } from '@/components/modals/EditProfileDialog';
 import { fetchUserDevices } from '@/lib/deviceTracker';
 
 interface UserProfileMenuProps {
@@ -26,6 +27,7 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
   const router = useRouter();
   const { user: authProfile, authUser, signOut } = useAuth();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [activeDevicesCount, setActiveDevicesCount] = useState<number>(student.activeDevicesCount ?? 1);
 
@@ -135,7 +137,10 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
             </div>
           </div>
 
-          <DropdownMenuItem className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap">
+          <DropdownMenuItem
+            onClick={() => setIsEditProfileOpen(true)}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
+          >
             <User className="w-4 h-4 text-secondary shrink-0" />
             <span className="font-medium">Edit Profile</span>
           </DropdownMenuItem>
@@ -180,6 +185,12 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
         onClose={() => setIsSettingsOpen(false)}
         initialTab={settingsTab}
         onDevicesCountChange={(count) => setActiveDevicesCount(count)}
+      />
+
+      {/* Self-Service Profile & Interactive Avatar Studio */}
+      <EditProfileDialog
+        isOpen={isEditProfileOpen}
+        onClose={() => setIsEditProfileOpen(false)}
       />
     </>
   );

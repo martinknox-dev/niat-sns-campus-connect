@@ -37,6 +37,7 @@ import { getInitials, slugify } from '@/lib/utils'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
 import { StudentSelectDropdown } from '@/components/ui/student-select-dropdown'
+import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
 
 export type ClubDevSortOption = 'name-asc' | 'name-desc' | 'newest' | 'oldest';
 
@@ -765,17 +766,15 @@ export function ClubManagementView() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-on-surface">Logo URL</Label>
-                <span className="text-[11px] text-on-surface-variant font-mono">
-                  Fallback letter avatar if empty
-                </span>
-              </div>
-              <Input
+              <SupabaseFileDropzone
+                bucket="club-logos"
+                folder="logos"
                 value={clubLogoUrl}
-                onChange={(e) => setClubLogoUrl(e.target.value)}
-                placeholder="https://.../logo.png"
-                className="rounded-xl border-outline-variant text-xs"
+                onChange={setClubLogoUrl}
+                acceptMode="image"
+                previewShape="square"
+                label="Club Logo (Optional)"
+                hint="PNG, JPG, WebP, or SVG • Fallback letter avatar if empty"
               />
             </div>
 
@@ -894,12 +893,15 @@ export function ClubManagementView() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Logo URL</Label>
-              <Input
+              <SupabaseFileDropzone
+                bucket="club-logos"
+                folder="logos"
                 value={editLogoUrl}
-                onChange={(e) => setEditLogoUrl(e.target.value)}
-                placeholder="https://.../logo.png"
-                className="rounded-xl border-outline-variant text-xs"
+                onChange={setEditLogoUrl}
+                acceptMode="image"
+                previewShape="square"
+                label="Club Logo (Optional)"
+                hint="PNG, JPG, WebP, or SVG • Fallback letter avatar if empty"
               />
             </div>
 

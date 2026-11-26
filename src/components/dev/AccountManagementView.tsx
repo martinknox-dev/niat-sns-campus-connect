@@ -32,6 +32,8 @@ import { cn } from '@/lib/utils'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
+import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
+import { AvatarCropDialog } from '@/components/modals/AvatarCropDialog'
 
 export type AccountSortOption = 'name-asc' | 'name-desc' | 'roll-asc' | 'newest' | 'oldest'
 
@@ -141,6 +143,10 @@ export function AccountManagementView() {
   const [editNewPassword, setEditNewPassword] = useState('')
   const [editClubId, setEditClubId] = useState<string>('')
   const [editAvatarUrl, setEditAvatarUrl] = useState('')
+  const [cropState, setCropState] = useState<{
+    file: File
+    onDone: (cropped: File) => Promise<void>
+  } | null>(null)
 
   const fetchAccounts = useCallback(async () => {
     try {
@@ -907,20 +913,20 @@ export function AccountManagementView() {
               </Select>
             </div>
 
-            {/* Profile Image URL */}
+            {/* Profile Image Dropbox */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-primary" />
-                  <span>Profile Image URL</span>
-                </Label>
-                <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
-              </div>
-              <Input
+              <SupabaseFileDropzone
+                bucket="avatars"
+                folder="admin-assigned"
                 value={formAvatarUrl}
-                onChange={(e) => setFormAvatarUrl(e.target.value)}
-                placeholder="https://... (leave blank for letter avatar fallback)"
-                className="rounded-xl border-outline-variant text-xs"
+                onChange={setFormAvatarUrl}
+                acceptMode="image"
+                previewShape="circle"
+                label="Profile Picture (Optional)"
+                hint="JPG, PNG, WebP, or GIF • Opens crop framing studio"
+                onFilePickedOverride={(file, completeUpload) =>
+                  setCropState({ file, onDone: completeUpload })
+                }
               />
             </div>
 
@@ -1075,20 +1081,20 @@ export function AccountManagementView() {
               </Select>
             </div>
 
-            {/* Profile Image URL */}
+            {/* Profile Image Dropbox */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-primary" />
-                  <span>Profile Image URL</span>
-                </Label>
-                <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
-              </div>
-              <Input
+              <SupabaseFileDropzone
+                bucket="avatars"
+                folder={selectedAccount?.id || 'admin-assigned'}
                 value={editAvatarUrl}
-                onChange={(e) => setEditAvatarUrl(e.target.value)}
-                placeholder="https://... (leave blank for letter avatar fallback)"
-                className="rounded-xl border-outline-variant text-xs"
+                onChange={setEditAvatarUrl}
+                acceptMode="image"
+                previewShape="circle"
+                label="Profile Picture (Optional)"
+                hint="JPG, PNG, WebP, or GIF • Opens crop framing studio"
+                onFilePickedOverride={(file, completeUpload) =>
+                  setCropState({ file, onDone: completeUpload })
+                }
               />
             </div>
 
@@ -1188,6 +1194,18 @@ export function AccountManagementView() {
         filters={filterMatrix}
         onFiltersChange={setFilterMatrix}
         clubsList={clubsList}
+      />
+
+      {/* AVATAR CROP STUDIO */}
+      <AvatarCropDialog
+        isOpen={Boolean(cropState)}
+        imageFile={cropState?.file || null}
+        onClose={() => setCropState(null)}
+        onCropComplete={async (croppedFile) => {
+          const handler = cropState?.onDone
+          setCropState(null)
+          if (handler) await handler(croppedFile)
+        }}
       />
     </div>
   )

@@ -39,6 +39,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
+import { createClient } from '@/lib/supabase/client';
+import { logClientAction } from '@/lib/auditLogger';
+import { uploadFileToBucket, validateFileForBucket } from '@/lib/storage';
 import {
   MediaItem,
   MediaCategory,
@@ -54,8 +57,13 @@ import { toast } from 'sonner';
 
 export type MediaHubTab = 'browse' | 'upload';
 
+function isDirectVideoStreamUrl(url: string): boolean {
+  return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url);
+}
+
 export function MediaHubView() {
   const { user, isDeveloper, hasPermission } = useAuth();
+  const [supabase] = useState(() => createClient());
   const canManageSeason = isDeveloper || hasPermission('action.media.season_toggle');
 
   const [activeTab, setActiveTab] = useState<MediaHubTab>('browse');
@@ -81,15 +89,80 @@ export function MediaHubView() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  // Load items on mount and tab switch
-  const refreshMedia = useCallback(() => {
-    setMediaItems(getMockMediaItems());
+  // Load live Supabase campus_media + fallback mock highlights
+  const refreshMedia = useCallback(async () => {
     setSeasonConfig(getSeasonConfig());
-  }, []);
+    const fallbackItems = getMockMediaItems();
+
+    try {
+      const { data, error } = await supabase
+        .from('campus_media')
+        .select(`
+          id,
+          title,
+          event_title,
+          album_category,
+          media_type,
+          file_url,
+          storage_path,
+          aspect_ratio,
+          tags,
+          views_count,
+          created_at,
+          uploader:profiles!uploaded_by (
+            full_name,
+            roll_no,
+            avatar_url
+          )
+        `)
+        .order('created_at', { ascending: false });
+
+      if (!error && data && data.length > 0) {
+        const liveItems: MediaItem[] = data.map((row: any) => ({
+          id: row.id,
+          driveFileId: row.storage_path || undefined,
+          title: row.title,
+          eventTitle: row.event_title,
+          albumCategory: row.album_category,
+          mediaType: row.media_type,
+          thumbnailUrl: row.file_url,
+          fullResUrl: row.file_url,
+          aspectRatio: row.aspect_ratio || 'landscape',
+          uploadedBy: {
+            name: row.uploader?.full_name || 'Campus Contributor',
+            rollNo: row.uploader?.roll_no || undefined,
+            avatarUrl: row.uploader?.avatar_url || undefined,
+          },
+          uploadedAt: row.created_at,
+          tags: Array.isArray(row.tags) ? row.tags : [],
+          viewsCount: row.views_count || 1,
+        }));
+        setMediaItems([...liveItems, ...fallbackItems]);
+        return;
+      }
+    } catch {
+      // Safe fallback to curated gallery if campus_media table isn't migrated yet
+    }
+
+    setMediaItems(fallbackItems);
+  }, [supabase]);
 
   useEffect(() => {
     refreshMedia();
-  }, [refreshMedia]);
+
+    const channel = supabase
+      .channel('realtime:campus_media')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_media' },
+        () => refreshMedia()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [refreshMedia, supabase]);
 
   // Filtered Media Items
   const filteredMedia = useMemo(() => {
@@ -153,12 +226,18 @@ export function MediaHubView() {
 
   const processFiles = (files: FileList | File[]) => {
     const list = Array.from(files);
-    const valid = list.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
+    const valid: File[] = [];
 
-    if (valid.length === 0) {
-      toast.error('Please select valid image or video files.');
-      return;
+    for (const f of list) {
+      const err = validateFileForBucket(f, 'campus-media');
+      if (err) {
+        toast.error(err);
+      } else {
+        valid.push(f);
+      }
     }
+
+    if (valid.length === 0) return;
 
     const newEntries = valid.map((file) => ({
       file,
@@ -191,7 +270,7 @@ export function MediaHubView() {
     toast.success(`Media drop season is now ${newStatus ? 'OPEN' : 'CLOSED'}.`);
   };
 
-  // Submit Uploaded Media
+  // Submit Uploaded Media to Supabase Storage + campus_media table
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedFiles.length === 0) {
@@ -199,53 +278,94 @@ export function MediaHubView() {
       return;
     }
 
+    if (!user?.id) {
+      toast.error('Please sign in to upload event media.');
+      return;
+    }
+
     setIsUploading(true);
-    setUploadProgress(15);
+    setUploadProgress(5);
 
-    // Simulate progressive upload
-    const interval = setInterval(() => {
-      setUploadProgress((prev) => {
-        if (prev >= 90) {
-          clearInterval(interval);
-          return 90;
-        }
-        return prev + 25;
-      });
-    }, 200);
+    const categoryValue = uploadCategory === 'All' ? 'Culturals' : uploadCategory;
+    const folderSlug = categoryValue.toLowerCase().replace(/\s+/g, '-');
+    const uploadedRows: Array<{
+      title: string;
+      event_title: string;
+      album_category: string;
+      media_type: string;
+      file_url: string;
+      storage_path: string;
+      tags: string[];
+      uploaded_by: string;
+    }> = [];
 
-    setTimeout(() => {
-      clearInterval(interval);
+    try {
+      for (let idx = 0; idx < selectedFiles.length; idx++) {
+        const entry = selectedFiles[idx];
+        const { publicUrl, path } = await uploadFileToBucket({
+          supabase,
+          bucket: 'campus-media',
+          file: entry.file,
+          folder: `${folderSlug}/${user.id}`,
+        });
+
+        uploadedRows.push({
+          title: uploadCaption.trim() || `${uploadEventTitle} Moment #${idx + 1}`,
+          event_title: uploadEventTitle.trim() || 'Campus Event',
+          album_category: categoryValue,
+          media_type: entry.mediaType,
+          file_url: publicUrl,
+          storage_path: path,
+          tags: [categoryValue, 'CampusEvent', 'SupabaseUpload'],
+          uploaded_by: user.id,
+        });
+
+        setUploadProgress(Math.round(((idx + 1) / selectedFiles.length) * 85));
+      }
+
+      const { error: dbError } = await supabase.from('campus_media').insert(uploadedRows);
+      if (dbError) {
+        // Fallback local gallery persistence if SQL migration hasn't been executed yet
+        console.warn('campus_media table insert skipped (using local storage fallback):', dbError.message);
+        saveMockUploadedMedia(
+          uploadedRows.map((row) => ({
+            title: row.title,
+            eventTitle: row.event_title,
+            albumCategory: row.album_category as any,
+            mediaType: row.media_type as 'image' | 'video',
+            thumbnailUrl: row.file_url,
+            fullResUrl: row.file_url,
+            aspectRatio: 'landscape' as const,
+            uploadedBy: {
+              name: user?.full_name || 'Student Contributor',
+              rollNo: user?.roll_no || undefined,
+              avatarUrl: user?.avatar_url || undefined,
+            },
+            tags: row.tags,
+          }))
+        );
+      }
+
       setUploadProgress(100);
+      await logClientAction(supabase, {
+        actionType: 'media.upload',
+        category: 'post',
+        description: `Uploaded ${uploadedRows.length} media file(s) to "${uploadEventTitle}"`,
+      });
 
-      // Save into mock repository
-      const formattedItems = selectedFiles.map((item, idx) => ({
-        title: uploadCaption.trim() || `${uploadEventTitle} Moment #${idx + 1}`,
-        eventTitle: uploadEventTitle,
-        albumCategory: (uploadCategory === 'All' ? 'Culturals' : uploadCategory) as any,
-        mediaType: item.mediaType,
-        thumbnailUrl: item.previewUrl,
-        fullResUrl: item.previewUrl,
-        aspectRatio: 'landscape' as const,
-        uploadedBy: {
-          name: user?.full_name || 'Student Contributor',
-          rollNo: user?.roll_no || undefined,
-          avatarUrl: user?.avatar_url || undefined,
-        },
-        tags: [uploadCategory, 'CampusEvent', 'LiveDrop'],
-      }));
-
-      saveMockUploadedMedia(formattedItems);
-
-      setIsUploading(false);
       setSelectedFiles([]);
       setUploadCaption('');
-      refreshMedia();
-
+      await refreshMedia();
       toast.success(
-        `Successfully dropped ${formattedItems.length} media moment(s) into ${uploadEventTitle}!`
+        `Successfully uploaded ${uploadedRows.length} media file(s) to ${uploadEventTitle}!`
       );
       setActiveTab('browse');
-    }, 1200);
+    } catch (err: any) {
+      console.error('Media upload failed:', err);
+      toast.error(err.message || 'Failed to upload event media.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const copyShareLink = (item: MediaItem) => {
@@ -270,7 +390,7 @@ export function MediaHubView() {
               </h2>
               <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-500/20 flex items-center gap-1">
                 <HardDrive className="w-3 h-3" />
-                <span>Drive Ready (Mock)</span>
+                <span>Supabase Storage</span>
               </span>
             </div>
             <p className="text-sm text-on-surface-variant font-sans">
@@ -431,11 +551,21 @@ export function MediaHubView() {
                     onClick={() => setLightboxIndex(index)}
                     className="group relative rounded-2xl overflow-hidden bg-surface-container border border-outline-variant/60 shadow-2xs hover:shadow-md transition-all cursor-pointer aspect-4/3"
                   >
-                    <img
-                      src={item.thumbnailUrl}
-                      alt={item.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
+                    {isVideo && isDirectVideoStreamUrl(item.thumbnailUrl) ? (
+                      <video
+                        src={item.thumbnailUrl}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={item.thumbnailUrl}
+                        alt={item.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    )}
 
                     {/* Gradient overlay */}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-80 group-hover:opacity-90 transition-opacity" />
@@ -455,11 +585,11 @@ export function MediaHubView() {
                       )}
                     </div>
 
-                    {/* Drive Tag */}
+                    {/* Storage Source Tag */}
                     <div className="absolute top-2.5 right-2.5">
                       <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-black/50 backdrop-blur-md text-emerald-400 font-semibold border border-emerald-500/30 flex items-center gap-1">
                         <HardDrive className="w-2.5 h-2.5" />
-                        <span>Drive</span>
+                        <span>{item.driveFileId?.startsWith('gdrive-') ? 'Drive' : 'Cloud'}</span>
                       </span>
                     </div>
 
@@ -756,18 +886,28 @@ export function MediaHubView() {
               {/* Lightbox Media Container */}
               <div className="relative flex-1 flex items-center justify-center min-h-[400px] max-h-[70vh] bg-black p-2">
                 {activeLightboxItem.mediaType === 'video' ? (
-                  <div className="relative w-full h-full flex items-center justify-center">
-                    <img
+                  isDirectVideoStreamUrl(activeLightboxItem.fullResUrl) ? (
+                    <video
                       src={activeLightboxItem.fullResUrl}
-                      alt={activeLightboxItem.title}
-                      className="max-h-[65vh] max-w-full object-contain rounded-lg"
+                      controls
+                      autoPlay
+                      playsInline
+                      className="max-h-[65vh] max-w-full rounded-lg"
                     />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                      <div className="w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-xl">
-                        <Play className="w-8 h-8 ml-1 fill-current" />
+                  ) : (
+                    <div className="relative w-full h-full flex items-center justify-center">
+                      <img
+                        src={activeLightboxItem.fullResUrl}
+                        alt={activeLightboxItem.title}
+                        className="max-h-[65vh] max-w-full object-contain rounded-lg"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                        <div className="w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-xl">
+                          <Play className="w-8 h-8 ml-1 fill-current" />
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )
                 ) : (
                   <img
                     src={activeLightboxItem.fullResUrl}
