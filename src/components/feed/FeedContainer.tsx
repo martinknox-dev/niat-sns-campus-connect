@@ -68,7 +68,7 @@ export function FeedContainer({
   eventPasses,
   isLoading = false,
 }: FeedContainerProps) {
-  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, memberships } = useAuth();
+  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, memberships, hasPermission } = useAuth();
   const [notices, setNotices] = useState<Notice[]>(initialNotices);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -103,10 +103,10 @@ export function FeedContainer({
 
   const canPostNotice =
     isDeveloper ||
-    isFaculty ||
+    hasPermission('action.notices.publish') ||
     (memberships &&
       memberships.some((m) =>
-        ['president', 'vice_president', 'core_team'].includes(m.role)
+        ['president', 'vice_president', 'core_team', 'core_lead'].includes(m.role)
       ));
 
   const handleNoticeCreated = (newNotice: Notice) => {

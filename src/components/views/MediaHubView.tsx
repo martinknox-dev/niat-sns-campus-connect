@@ -55,9 +55,8 @@ import { toast } from 'sonner';
 export type MediaHubTab = 'browse' | 'upload';
 
 export function MediaHubView() {
-  const { user, isDeveloper } = useAuth();
-  const isFaculty = user?.system_role === 'faculty';
-  const canManageSeason = isDeveloper || isFaculty;
+  const { user, isDeveloper, hasPermission } = useAuth();
+  const canManageSeason = isDeveloper || hasPermission('action.media.season_toggle');
 
   const [activeTab, setActiveTab] = useState<MediaHubTab>('browse');
 

@@ -79,7 +79,8 @@ export function ReportsManagementView({
   onClearAllReports,
   isLoading = false,
 }: ReportsManagementViewProps) {
-  const { isDeveloper } = useAuth();
+  const { isDeveloper, hasPermission } = useAuth();
+  const canManageReportsAction = isDeveloper || hasPermission('action.reports.manage');
   const [supabase] = useState(() => createClient());
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<ReportSortOption>('newest');
@@ -762,77 +763,82 @@ export function ReportsManagementView({
                 )}
 
                 {/* Action Bar for Authorities */}
+                {(canManageReportsAction || isDeveloper) && (
                 <div className="pt-3 border-t border-surface-container flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
-                    {/* If Pending: Mark Investigating or Resolve */}
-                    {report.status === 'pending' && (
+                    {canManageReportsAction && (
                       <>
-                        <button
-                          type="button"
-                          disabled={isActionLoading}
-                          onClick={() => handleSetStatus(report, 'investigating')}
-                          className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950 hover:bg-sky-100 dark:hover:bg-sky-900 text-sky-800 dark:text-sky-200 border border-sky-300 dark:border-sky-800 font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-xs"
-                        >
-                          {isActionLoading && <Loader2 className="w-3 h-3 animate-spin" />}
-                          <span>Start Investigation</span>
-                        </button>
+                        {/* If Pending: Mark Investigating or Resolve */}
+                        {report.status === 'pending' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isActionLoading}
+                              onClick={() => handleSetStatus(report, 'investigating')}
+                              className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950 hover:bg-sky-100 dark:hover:bg-sky-900 text-sky-800 dark:text-sky-200 border border-sky-300 dark:border-sky-800 font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-xs"
+                            >
+                              {isActionLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                              <span>Start Investigation</span>
+                            </button>
 
-                        <button
-                          type="button"
-                          disabled={isActionLoading}
-                          onClick={() => handleOpenResolve(report)}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-xs"
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>Resolve Issue</span>
-                        </button>
+                            <button
+                              type="button"
+                              disabled={isActionLoading}
+                              onClick={() => handleOpenResolve(report)}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-xs"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Resolve Issue</span>
+                            </button>
 
-                        <button
-                          type="button"
-                          disabled={isActionLoading}
-                          onClick={() => handleSetStatus(report, 'dismissed')}
-                          className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-sans text-xs font-medium transition-all"
-                        >
-                          <span>Dismiss</span>
-                        </button>
+                            <button
+                              type="button"
+                              disabled={isActionLoading}
+                              onClick={() => handleSetStatus(report, 'dismissed')}
+                              className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-sans text-xs font-medium transition-all"
+                            >
+                              <span>Dismiss</span>
+                            </button>
+                          </>
+                        )}
+
+                        {/* If Investigating: Resolve or Dismiss */}
+                        {report.status === 'investigating' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isActionLoading}
+                              onClick={() => handleOpenResolve(report)}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-xs"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Resolve Issue</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isActionLoading}
+                              onClick={() => handleSetStatus(report, 'dismissed')}
+                              className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-sans text-xs font-medium transition-all"
+                            >
+                              <span>Dismiss</span>
+                            </button>
+                          </>
+                        )}
+
+                        {/* If Resolved or Dismissed: Can Reopen */}
+                        {(report.status === 'resolved' || report.status === 'dismissed') && (
+                          <button
+                            type="button"
+                            disabled={isActionLoading}
+                            onClick={() => handleSetStatus(report, 'pending')}
+                            className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-primary font-sans text-xs font-medium flex items-center gap-1.5 transition-all"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Reopen Report</span>
+                          </button>
+                        )}
                       </>
-                    )}
-
-                    {/* If Investigating: Resolve or Dismiss */}
-                    {report.status === 'investigating' && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={isActionLoading}
-                          onClick={() => handleOpenResolve(report)}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-xs"
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>Resolve Issue</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={isActionLoading}
-                          onClick={() => handleSetStatus(report, 'dismissed')}
-                          className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-sans text-xs font-medium transition-all"
-                        >
-                          <span>Dismiss</span>
-                        </button>
-                      </>
-                    )}
-
-                    {/* If Resolved or Dismissed: Can Reopen */}
-                    {(report.status === 'resolved' || report.status === 'dismissed') && (
-                      <button
-                        type="button"
-                        disabled={isActionLoading}
-                        onClick={() => handleSetStatus(report, 'pending')}
-                        className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-primary font-sans text-xs font-medium flex items-center gap-1.5 transition-all"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>Reopen Report</span>
-                      </button>
                     )}
                   </div>
 
@@ -848,6 +854,7 @@ export function ReportsManagementView({
                     </button>
                   )}
                 </div>
+                )}
               </div>
             );
           })}

@@ -95,9 +95,9 @@ const SUGGESTED_TECH = [
 let showcaseMemoryCache: ShowcaseProject[] | null = null;
 
 export function ShowcaseVaultView() {
-  const { user, isDeveloper, canAccessReports } = useAuth();
+  const { user, isDeveloper, canAccessReports, hasPermission } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
-  const canManage = isDeveloper || isFaculty;
+  const canManage = isDeveloper || hasPermission('action.vault.manage');
   const isStudent = !user || user.system_role === 'student';
   const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());

@@ -78,11 +78,12 @@ export function FormsComplianceView({
   onUndoComplete,
   isLoading = false,
 }: FormsComplianceViewProps) {
-  const { user, canAccessReports } = useAuth();
+  const { user, canAccessReports, hasPermission } = useAuth();
   const isDeveloper = user?.system_role === 'developer';
   const isFaculty = user?.system_role === 'faculty';
   const isStudent = !user || user.system_role === 'student';
-  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
+  const canManageForms = isDeveloper || hasPermission('action.forms.manage');
+  const canReport = !canAccessReports && !isDeveloper && !isFaculty && !canManageForms;
   const [supabase] = useState(() => createClient());
 
   const [localForms, setLocalForms] = useState<ComplianceForm[]>(forms);
@@ -573,9 +574,9 @@ export function FormsComplianceView({
     }
   };
 
-  // Globally pinned forms toggle (Restricted to Authorities only; shows at top for everyone)
+  // Globally pinned forms toggle (Restricted to roles with action.forms.manage; shows at top for everyone)
   const handleTogglePinForm = async (formId: string) => {
-    if (isStudent) return;
+    if (!canManageForms) return;
     const form = localForms.find((f) => f.id === formId);
     if (!form) return;
     const newPinned = !form.isPinned;
@@ -741,7 +742,7 @@ export function FormsComplianceView({
             </button>
           )}
 
-          {!isStudent && (
+          {canManageForms && (
             <button
               type="button"
               onClick={handleOpenCreate}
@@ -982,8 +983,8 @@ export function FormsComplianceView({
                             </span>
                           )}
 
-                          {/* Pin Toggle Button (Restricted to authorities only) */}
-                          {!isStudent ? (
+                          {/* Pin Toggle Button */}
+                          {canManageForms ? (
                             <button
                               type="button"
                               onClick={() => handleTogglePinForm(form.id)}
@@ -1007,7 +1008,7 @@ export function FormsComplianceView({
                             )
                           )}
 
-                          {/* Student: Report Icon Button (Hidden for Developer, Faculty, and Authorities with Report Access) */}
+                          {/* Student: Report Icon Button / Authority: Edit & Delete Icon Buttons */}
                           {canReport ? (
                             <button
                               type="button"
@@ -1017,7 +1018,7 @@ export function FormsComplianceView({
                             >
                               <Flag className="w-3.5 h-3.5" />
                             </button>
-                          ) : (
+                          ) : canManageForms ? (
                             /* Authorities: Edit & Delete Icon Buttons */
                             <>
                               <button
@@ -1037,7 +1038,7 @@ export function FormsComplianceView({
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </>
-                          )}
+                          ) : null}
                         </div>
                       </div>
 

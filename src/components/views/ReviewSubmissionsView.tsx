@@ -93,7 +93,8 @@ export interface UnifiedReviewItem {
 
 export function ReviewSubmissionsView() {
   const [supabase] = useState(() => createClient());
-  const { user, isDeveloper } = useAuth();
+  const { user, isDeveloper, hasPermission } = useAuth();
+  const canModerateReviews = isDeveloper || hasPermission('action.reviews.moderate');
 
   const [items, setItems] = useState<UnifiedReviewItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -1084,6 +1085,7 @@ export function ReviewSubmissionsView() {
                 )}
 
                 {/* Actions Bar */}
+                {canModerateReviews && (
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-surface-container">
                   {/* Reject / Delete Button */}
                   <Button
@@ -1127,6 +1129,7 @@ export function ReviewSubmissionsView() {
                     </Button>
                   )}
                 </div>
+                )}
               </div>
             );
           })}

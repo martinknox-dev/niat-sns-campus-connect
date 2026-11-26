@@ -86,8 +86,9 @@ export function extractYouTubeVideoId(url: string): string | null {
 }
 
 export function ResourcesView() {
-  const { user, isDeveloper } = useAuth();
+  const { user, isDeveloper, hasPermission } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
+  const canModerateResources = isDeveloper || hasPermission('action.resources.moderate');
   const [supabase] = useState(() => createClient());
 
   const [resources, setResources] = useState<ResourceItem[]>([]);
@@ -460,7 +461,7 @@ export function ResourcesView() {
             const youtubeId = item.resource_type === 'youtube' ? extractYouTubeVideoId(item.url) : null;
             const hasUpvoted = user?.id && item.upvoted_by?.includes(user.id);
             const canDelete =
-              isDeveloper || isFaculty || (user?.id && item.created_by === user.id);
+              canModerateResources || (user?.id && item.created_by === user.id);
 
             return (
               <div

@@ -48,7 +48,8 @@ export function CreateNoticeDialog({
   onClose,
   onNoticeCreated,
 }: CreateNoticeDialogProps) {
-  const { user, isDeveloper, isFaculty, canManageClub } = useAuth()
+  const { user, isDeveloper, isFaculty, canManageClub, hasPermission } = useAuth()
+  const canPublishDirectly = isDeveloper || hasPermission('action.notices.publish')
   const [supabase] = useState(() => createClient())
 
   const [clubs, setClubs] = useState<ClubOption[]>([])
@@ -65,7 +66,7 @@ export function CreateNoticeDialog({
     'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
   >('announcements')
   const [isPinned, setIsPinned] = useState(false)
-  const [directPublish, setDirectPublish] = useState(isDeveloper || isFaculty)
+  const [directPublish, setDirectPublish] = useState(canPublishDirectly)
 
   // Protocols & links
   const [venueCheckIn, setVenueCheckIn] = useState('')
@@ -83,7 +84,7 @@ export function CreateNoticeDialog({
           .order('name', { ascending: true })
 
         if (!error && data) {
-          if (isDeveloper || isFaculty) {
+          if (isDeveloper || isFaculty || canPublishDirectly) {
             setClubs(data)
             if (data.length > 0 && !selectedClubId) {
               setSelectedClubId(data[0].id)
@@ -104,7 +105,7 @@ export function CreateNoticeDialog({
     }
 
     loadAdminClubs()
-  }, [isOpen, isDeveloper, isFaculty, canManageClub, selectedClubId, supabase])
+  }, [isOpen, isDeveloper, isFaculty, canPublishDirectly, canManageClub, selectedClubId, supabase])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -129,7 +130,7 @@ export function CreateNoticeDialog({
 
     const validData = parseResult.data
     const chosenClub = clubs.find((c) => c.id === selectedClubId)
-    const initialStatus = (directPublish && (isDeveloper || isFaculty))
+    const initialStatus = (directPublish && canPublishDirectly)
       ? 'published'
       : 'pending_faculty_review'
 
@@ -377,7 +378,7 @@ export function CreateNoticeDialog({
           </div>
 
           {/* Publishing Mode Checkbox */}
-          {(isDeveloper || isFaculty) && (
+          {canPublishDirectly && (
             <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/40">
               <input
                 type="checkbox"

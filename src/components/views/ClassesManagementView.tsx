@@ -83,11 +83,11 @@ interface EnrolledStudentOption {
 
 export function ClassesManagementView() {
   const [supabase] = useState(() => createClient())
-  const { user: currentProfile, authUser, isDeveloper, isFaculty, isPresident, isVicePresident } = useAuth()
+  const { user: currentProfile, authUser, isDeveloper, isFaculty, isPresident, isVicePresident, hasPermission } = useAuth()
 
   // Permissions matrix
-  const canManageClassEntity = isDeveloper || isFaculty
-  const canAssignCR = isDeveloper || isFaculty || isPresident || isVicePresident
+  const canManageClassEntity = isDeveloper || hasPermission('action.classes.manage')
+  const canAssignCR = isDeveloper || isFaculty || isPresident || isVicePresident || hasPermission('action.classes.manage')
 
   // State
   const [classesList, setClassesList] = useState<ClassOverview[]>([])

@@ -94,9 +94,9 @@ const POPULAR_OPPORTUNITY_TAGS = [
 let opportunitiesMemoryCache: OpportunityItem[] | null = null;
 
 export function OpportunitiesView() {
-  const { user, isDeveloper, canAccessReports } = useAuth();
+  const { user, isDeveloper, canAccessReports, hasPermission } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
-  const canManage = isDeveloper || isFaculty;
+  const canManage = isDeveloper || hasPermission('action.opportunities.manage');
   const isStudent = !user || user.system_role === 'student';
   const canReport = !canAccessReports && !isDeveloper && !isFaculty;
   const [supabase] = useState(() => createClient());

@@ -113,7 +113,7 @@ export function EventsPageView({
   onCancelRegistration,
   isLoading = false,
 }: EventsPageViewProps) {
-  const { user, isDeveloper, isFaculty, isPresident, isVicePresident, memberships, canAccessReports } = useAuth();
+  const { user, isDeveloper, isFaculty, isPresident, isVicePresident, memberships, canAccessReports, hasPermission } = useAuth();
   const [supabase] = useState(() => createClient());
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategories, setFilterCategories] = useState<string[]>([]);
@@ -134,12 +134,13 @@ export function EventsPageView({
   const matchedLeaderClub = userLedMembership
     ? availableClubs.find((c) => c.id === userLedMembership.club_id)
     : undefined;
+  const canManageEventsPermission = hasPermission('action.events.manage');
   const isClubLocked = !isDeveloper && !isFaculty && (isPresident || isVicePresident);
   const lockedClubName =
     matchedLeaderClub?.name || (userLedMembership as any)?.club?.name || '';
-  const canCreateEvent = isDeveloper || isFaculty || isPresident || isVicePresident;
+  const canCreateEvent = isDeveloper || canManageEventsPermission;
   const canReport = !canAccessReports && !isDeveloper && !isFaculty;
-  const canManageAttendance = isDeveloper || isFaculty || isPresident || isVicePresident || canAccessReports;
+  const canManageAttendance = isDeveloper || canManageEventsPermission || canAccessReports;
 
   // Create event modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -1024,8 +1025,10 @@ export function EventsPageView({
           {filteredEvents.map((event) => {
             const canManageThisEvent =
               isDeveloper ||
-              isFaculty ||
+              (isFaculty && canManageEventsPermission) ||
+              (!isClubLocked && canManageEventsPermission) ||
               (isClubLocked &&
+                canManageEventsPermission &&
                 event.club.toLowerCase() === lockedClubName.toLowerCase());
 
             const isEnded = isEventEnded(event);
