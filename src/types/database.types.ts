@@ -836,6 +836,41 @@ export type Database = {
           },
         ]
       }
+      role_permissions: {
+        Row: {
+          description: string | null
+          label: string
+          permissions: Json
+          role_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          description?: string | null
+          label: string
+          permissions?: Json
+          role_key: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          description?: string | null
+          label?: string
+          permissions?: Json
+          role_key?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_permissions_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       system_audit_logs: {
         Row: {
           action_type: string
@@ -1333,6 +1368,10 @@ export type Database = {
       }
       toggle_showcase_star: { Args: { p_showcase_id: string }; Returns: Json }
       toggle_resource_upvote: { Args: { p_resource_id: string }; Returns: Json }
+      update_role_permissions: {
+        Args: { p_permissions: Json; p_role_key: string }
+        Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
+      }
     }
     Enums: {
       club_role: "member" | "core_lead" | "vice_president" | "president"
@@ -1604,6 +1643,10 @@ export type UserDeviceUpdate = TablesUpdate<"user_devices">
 export type UserFcmTokenRow = Tables<"user_fcm_tokens">
 export type UserFcmTokenInsert = TablesInsert<"user_fcm_tokens">
 export type UserFcmTokenUpdate = TablesUpdate<"user_fcm_tokens">
+
+export type RolePermissionRow = Tables<"role_permissions">
+export type RolePermissionInsert = TablesInsert<"role_permissions">
+export type RolePermissionUpdate = TablesUpdate<"role_permissions">
 
 export type UserSection = Enums<"user_section">
 export type SystemRole = Enums<"system_role">
