@@ -15,6 +15,7 @@ export type DashboardView =
   | 'reports'
   | 'classes'
   | 'reviews'
+  | 'access-control'
   | 'dev-accounts'
   | 'dev-clubs'
   | 'dev-logs';

@@ -1,6 +1,22 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import type { Database } from '@/types/database.types'
+import {
+  ROUTE_PERMISSION_MAP,
+  normalizePermissionsMatrix,
+  resolveEffectiveRoles,
+  hasEffectivePermission,
+  type PagePermissionKey,
+} from '@/lib/permissions'
+
+function findConfigurableRoutePermission(pathname: string): PagePermissionKey | null {
+  for (const [prefix, permKey] of Object.entries(ROUTE_PERMISSION_MAP)) {
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+      return permKey
+    }
+  }
+  return null
+}
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -35,12 +51,11 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl
   const isDevRoute = pathname.startsWith('/dev')
-  const isReportsRoute = pathname.startsWith('/reports')
-  const isClassesRoute = pathname.startsWith('/classes')
-  const isReviewsRoute = pathname.startsWith('/reviews')
+  const isAccessControlRoute = pathname.startsWith('/access-control')
+  const routePermKey = findConfigurableRoutePermission(pathname)
 
   // Fast path for non-restricted routes (bypasses blocking server-side Supabase network call)
-  if (!isDevRoute && !isReportsRoute && !isClassesRoute && !isReviewsRoute) {
+  if (!isDevRoute && !isAccessControlRoute && !routePermKey) {
     return supabaseResponse
   }
 
@@ -54,25 +69,29 @@ export async function middleware(request: NextRequest) {
     return redirectRes
   }
 
-  // 1. Unauthenticated Guard
+  // 1. Resolve Authenticated User (required for /dev and /access-control)
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user) {
+  if (!user && (isDevRoute || isAccessControlRoute)) {
     return createRedirect('/?error=unauthorized&msg=Please+sign+in+to+access+this+page.')
   }
 
-  // Fetch user's profile to verify system_role
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('system_role')
-    .eq('id', user.id)
-    .maybeSingle()
+  // 2. Fetch Role Permissions Matrix (and user's roles if authenticated) concurrently
+  const [permissionsRes, profileRes, membershipsRes] = await Promise.all([
+    supabase.from('role_permissions').select('role_key, permissions'),
+    user
+      ? supabase.from('profiles').select('system_role').eq('id', user.id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    user
+      ? supabase.from('club_memberships').select('role').eq('user_id', user.id)
+      : Promise.resolve({ data: [], error: null }),
+  ])
 
-  const systemRole = profile?.system_role
+  const systemRole = profileRes.data?.system_role ?? null
 
-  // 2. Developer-Only Guard (/dev/*)
+  // 3. Developer-Only Guard (/dev/*) — Strictly Developer System Role
   if (isDevRoute) {
     if (systemRole !== 'developer') {
       return createRedirect(
@@ -82,92 +101,39 @@ export async function middleware(request: NextRequest) {
     return supabaseResponse
   }
 
-  // 3. Authorized Staff Guard (/reports)
-  if (isReportsRoute) {
-    const isStaffRole =
-      systemRole === 'developer' ||
-      systemRole === 'faculty' ||
-      systemRole === 'president' ||
-      systemRole === 'vice_president'
-
-    if (isStaffRole) {
-      return supabaseResponse
-    }
-
-    // Check if user has a club leadership membership
-    const { data: clubMembership } = await supabase
-      .from('club_memberships')
-      .select('role')
-      .eq('user_id', user.id)
-      .in('role', ['president', 'vice_president', 'core_lead'])
-      .limit(1)
-      .maybeSingle()
-
-    if (!clubMembership) {
+  // 4. Role Access Control Matrix Guard (/access-control) — Developer & Faculty Only
+  if (isAccessControlRoute) {
+    if (systemRole !== 'developer' && systemRole !== 'faculty') {
       return createRedirect(
-        '/?error=unauthorized&msg=Access+denied.+Reports+management+is+restricted+to+campus+authorities.'
+        '/?error=unauthorized&msg=Access+denied.+Role+Access+Control+is+restricted+to+Faculty+and+Developers.'
       )
     }
-
     return supabaseResponse
   }
 
-  // 4. Class Management Guard (/classes)
-  if (isClassesRoute) {
-    const isClassesStaff =
-      systemRole === 'developer' ||
-      systemRole === 'faculty' ||
-      systemRole === 'president' ||
-      systemRole === 'vice_president'
-
-    if (isClassesStaff) {
-      return supabaseResponse
+  // 5. Dynamic Role Permission Enforcement for Configurable Routes
+  if (routePermKey) {
+    // Always protect sensitive authority pages from anonymous visitors
+    if (
+      !user &&
+      (routePermKey === 'page.reports' ||
+        routePermKey === 'page.classes' ||
+        routePermKey === 'page.reviews')
+    ) {
+      return createRedirect('/?error=unauthorized&msg=Please+sign+in+to+access+this+page.')
     }
 
-    const { data: clubLead } = await supabase
-      .from('club_memberships')
-      .select('role')
-      .eq('user_id', user.id)
-      .in('role', ['president', 'vice_president'])
-      .limit(1)
-      .maybeSingle()
+    const matrix = normalizePermissionsMatrix(
+      !permissionsRes.error ? (permissionsRes.data as any) : null
+    )
+    const clubRoles = (membershipsRes.data || []).map((m: { role: string }) => m.role)
+    const effectiveRoles = resolveEffectiveRoles(systemRole, clubRoles)
 
-    if (!clubLead) {
+    if (!hasEffectivePermission(effectiveRoles, matrix, routePermKey)) {
       return createRedirect(
-        '/?error=unauthorized&msg=Access+denied.+Class+Management+is+restricted+to+faculty,+leadership,+and+developers.'
+        '/?error=unauthorized&msg=Access+denied.+Your+role+does+not+currently+have+permission+to+view+this+page.'
       )
     }
-
-    return supabaseResponse
-  }
-
-  // 5. Review Submissions Guard (/reviews)
-  if (isReviewsRoute) {
-    const isReviewsStaff =
-      systemRole === 'developer' ||
-      systemRole === 'faculty' ||
-      systemRole === 'president' ||
-      systemRole === 'vice_president'
-
-    if (isReviewsStaff) {
-      return supabaseResponse
-    }
-
-    const { data: leadMembership } = await supabase
-      .from('club_memberships')
-      .select('role')
-      .eq('user_id', user.id)
-      .in('role', ['president', 'vice_president', 'core_lead'])
-      .limit(1)
-      .maybeSingle()
-
-    if (!leadMembership) {
-      return createRedirect(
-        '/?error=unauthorized&msg=Access+denied.+Review+management+is+restricted+to+campus+authorities.'
-      )
-    }
-
-    return supabaseResponse
   }
 
   return supabaseResponse

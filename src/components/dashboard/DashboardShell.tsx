@@ -185,6 +185,17 @@ const ReviewSubmissionsView = dynamic(
   }
 );
 
+const AccessControlView = dynamic(
+  () => import('../views/AccessControlView').then((m) => m.AccessControlView),
+  {
+    loading: () => (
+      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+        <EventsGridSkeleton count={4} />
+      </div>
+    ),
+  }
+);
+
 export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   feed: '/',
   forms: '/forms',
@@ -198,6 +209,7 @@ export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   reports: '/reports',
   classes: '/classes',
   reviews: '/reviews',
+  'access-control': '/access-control',
   'dev-accounts': '/dev/accounts',
   'dev-clubs': '/dev/clubs',
   'dev-logs': '/dev/logs',
@@ -216,6 +228,7 @@ export const ROUTE_TO_VIEW: Record<string, DashboardView> = {
   '/reports': 'reports',
   '/classes': 'classes',
   '/reviews': 'reviews',
+  '/access-control': 'access-control',
   '/dev/accounts': 'dev-accounts',
   '/dev/clubs': 'dev-clubs',
   '/dev/logs': 'dev-logs',
@@ -652,6 +665,8 @@ export function DashboardShell({
                     <ReviewSubmissionsView />
                   </div>
                 )}
+
+                {currentView === 'access-control' && <AccessControlView />}
 
                 {currentView === 'dev-accounts' && (
                   <div className="max-w-7xl mx-auto px-6 py-8">

@@ -4,6 +4,17 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile, ClubMembership } from '@/types/database.types'
+import type { DashboardView } from '@/types'
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  VIEW_PERMISSION_MAP,
+  type ConfigurableRoleKey,
+  type PermissionKey,
+  type RolePermissionsMatrix,
+  resolveEffectiveRoles,
+  normalizePermissionsMatrix,
+  hasEffectivePermission,
+} from '@/lib/permissions'
 
 export type UserProfile = Profile & {
   email?: string
@@ -21,6 +32,11 @@ export interface AuthContextType {
   isStudent: boolean
   canAccessReports: boolean
   canManageClub: (clubId: string) => boolean
+  rolePermissionsMatrix: RolePermissionsMatrix
+  effectiveRoles: ConfigurableRoleKey[]
+  hasPermission: (key: PermissionKey) => boolean
+  canAccessView: (view: DashboardView) => boolean
+  refreshRolePermissions: () => Promise<void>
   isLoading: boolean
   signOut: () => Promise<void>
   refreshProfile: () => Promise<void>
@@ -44,7 +60,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [user, setUser] = useState<UserProfile | null>(null)
   const [memberships, setMemberships] = useState<ClubMembership[]>([])
+  const [rolePermissionsMatrix, setRolePermissionsMatrix] = useState<RolePermissionsMatrix>(
+    () => DEFAULT_ROLE_PERMISSIONS
+  )
   const [isLoading, setIsLoading] = useState<boolean>(true)
+
+  const refreshRolePermissions = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('role_permissions')
+        .select('role_key, permissions')
+      if (!error && data) {
+        setRolePermissionsMatrix(normalizePermissionsMatrix(data))
+      }
+    } catch {
+      // Fallback safely to defaults if migration hasn't run yet or offline
+    }
+  }, [supabase])
 
   const fetchUserData = useCallback(async (sessionUser: User | null) => {
     if (!sessionUser) {
@@ -182,7 +214,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (isMounted) setIsLoading(false)
     })
 
-    // 2. Listen to auth state changes
+    // 2. Fetch dynamic role permissions matrix + subscribe to real-time updates
+    refreshRolePermissions()
+
+    const permissionsChannel = supabase
+      .channel('realtime:role_permissions')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'role_permissions' },
+        () => refreshRolePermissions()
+      )
+      .subscribe()
+
+    // 3. Listen to auth state changes
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -195,8 +239,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isMounted = false
       clearTimeout(safetyTimer)
       subscription.unsubscribe()
+      supabase.removeChannel(permissionsChannel)
     }
-  }, [supabase, fetchUserData])
+  }, [supabase, fetchUserData, refreshRolePermissions])
 
   const isFaculty = user?.system_role === 'faculty'
   const isDeveloper = user?.system_role === 'developer'
@@ -236,13 +281,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user, memberships]
   )
 
+  const effectiveRoles = useMemo(() => {
+    const clubRoles = memberships.map((m) => m.role)
+    return resolveEffectiveRoles(user?.system_role, clubRoles)
+  }, [user?.system_role, memberships])
+
+  const hasPermission = useCallback(
+    (key: PermissionKey): boolean => {
+      return hasEffectivePermission(effectiveRoles, rolePermissionsMatrix, key)
+    },
+    [effectiveRoles, rolePermissionsMatrix]
+  )
+
+  const canAccessView = useCallback(
+    (view: DashboardView): boolean => {
+      if (view === 'dev-accounts' || view === 'dev-clubs' || view === 'dev-logs') {
+        return user?.system_role === 'developer'
+      }
+      if (view === 'access-control') {
+        return user?.system_role === 'developer' || user?.system_role === 'faculty'
+      }
+      const permKey = VIEW_PERMISSION_MAP[view]
+      if (!permKey) return true
+      return hasEffectivePermission(effectiveRoles, rolePermissionsMatrix, permKey)
+    },
+    [user?.system_role, effectiveRoles, rolePermissionsMatrix]
+  )
+
   const canAccessReports = useMemo(() => {
     if (!user) return false
-    if (user.system_role === 'developer' || user.system_role === 'faculty') return true
-    if (user.system_role === 'president' || user.system_role === 'vice_president') return true
-    if (memberships.some((m) => m.role === 'president' || m.role === 'vice_president' || m.role === 'core_lead')) return true
-    return false
-  }, [user, memberships])
+    return hasPermission('page.reports')
+  }, [user, hasPermission])
 
   const isStudent = useMemo(() => {
     if (!user) return true
@@ -262,6 +331,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isStudent,
       canAccessReports,
       canManageClub,
+      rolePermissionsMatrix,
+      effectiveRoles,
+      hasPermission,
+      canAccessView,
+      refreshRolePermissions,
       isLoading,
       signOut,
       refreshProfile,
@@ -278,6 +352,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isStudent,
       canAccessReports,
       canManageClub,
+      rolePermissionsMatrix,
+      effectiveRoles,
+      hasPermission,
+      canAccessView,
+      refreshRolePermissions,
       isLoading,
       signOut,
       refreshProfile,
