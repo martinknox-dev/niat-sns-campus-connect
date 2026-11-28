@@ -40,6 +40,30 @@ export interface MediaSeasonConfig {
   maxFilesPerDrop: number;
 }
 
+export interface MediaUploadEvent {
+  id: string;
+  title: string;
+  description: string;
+  bannerUrl: string | null;
+  albumCategory: Exclude<MediaCategory, 'All'>;
+  isOpen: boolean;
+  closesAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function isMediaUploadEventOpen(event: Pick<MediaUploadEvent, 'isOpen' | 'closesAt'>): boolean {
+  if (!event.isOpen) return false;
+  if (event.closesAt) {
+    const closeMs = new Date(event.closesAt).getTime();
+    if (!Number.isNaN(closeMs) && Date.now() >= closeMs) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export const DEFAULT_SEASON_CONFIG: MediaSeasonConfig = {
   isOpen: true,
   activeEventName: 'Annual Cultural & Tech Gala 2026',

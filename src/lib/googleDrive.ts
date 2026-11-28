@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database.types';
+import {
+  evaluateUserMediaAccess,
+  isMediaClubIdentity,
+  MediaAccessRule,
+  normalizeMediaAccessConfig,
+} from '@/lib/mediaAccess';
 
 export type DriveBucketName = 'campus-media' | 'learning-resources';
 export const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -12,9 +18,14 @@ interface CachedToken {
 
 let cachedToken: CachedToken | null = null;
 const folderCache = new Map<string, string>();
+const folderUsageCache = new Map<
+  string,
+  { folderBytes: number; fileCount: number; expiresAtMs: number }
+>();
 
 export function clearDriveFolderCache() {
   folderCache.clear();
+  folderUsageCache.clear();
 }
 
 function getOAuthRefreshConfig() {
@@ -62,38 +73,120 @@ export function isDriveConfigured(): boolean {
  * Checks whether the signed-in user is a campus authority allowed to manage/delete/move/rename Drive media.
  * Students are strictly blocked from destructive or organizational Drive operations.
  */
+export async function getUserMediaAccessServer(
+  supabase: SupabaseClient<Database>,
+  userId: string
+): Promise<MediaAccessRule> {
+  const [
+    seasonRes,
+    profileRes,
+    clubsRes,
+    membershipsRes,
+    classRepRes,
+    customRolesRes,
+  ] = await Promise.all([
+    supabase
+      .from('media_season_config')
+      .select('access_config')
+      .eq('id', true)
+      .maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('system_role')
+      .eq('id', userId)
+      .maybeSingle(),
+    supabase
+      .from('clubs')
+      .select('id, name, slug, president_id, vice_president_id'),
+    supabase
+      .from('club_memberships')
+      .select('club_id, role')
+      .eq('user_id', userId),
+    supabase
+      .from('class_representatives')
+      .select('id')
+      .eq('student_id', userId)
+      .limit(1),
+    supabase
+      .from('user_custom_roles')
+      .select('role_key')
+      .eq('user_id', userId),
+  ]);
+
+  const clubs = clubsRes.data || [];
+  const memberships = membershipsRes.data || [];
+  const mediaClub = clubs.find((c) => isMediaClubIdentity(c));
+
+  const isMediaClubPresident = Boolean(
+    mediaClub &&
+      (mediaClub.president_id === userId ||
+        memberships.some(
+          (m) => m.club_id === mediaClub.id && m.role === 'president'
+        ))
+  );
+
+  const isMediaClubVP = Boolean(
+    mediaClub &&
+      (mediaClub.vice_president_id === userId ||
+        memberships.some(
+          (m) => m.club_id === mediaClub.id && m.role === 'vice_president'
+        ))
+  );
+
+  const isMediaClubMember = Boolean(
+    mediaClub &&
+      memberships.some(
+        (m) =>
+          m.club_id === mediaClub.id &&
+          m.role !== 'president' &&
+          m.role !== 'vice_president'
+      )
+  );
+
+  const systemRole = profileRes.data?.system_role ?? null;
+
+  const isAnyPresident =
+    systemRole === 'president' ||
+    clubs.some(
+      (c) => c.id !== mediaClub?.id && c.president_id === userId
+    ) ||
+    memberships.some(
+      (m) => m.club_id !== mediaClub?.id && m.role === 'president'
+    );
+
+  const isAnyVicePresident =
+    !isMediaClubVP &&
+    (systemRole === 'vice_president' ||
+      clubs.some(
+        (c) => c.id !== mediaClub?.id && c.vice_president_id === userId
+      ) ||
+      memberships.some(
+        (m) => m.club_id !== mediaClub?.id && m.role === 'vice_president'
+      ));
+
+  const isClassRep = (classRepRes.data?.length ?? 0) > 0;
+  const customRoles = (customRolesRes.data || []).map((r) => r.role_key);
+
+  const config = normalizeMediaAccessConfig(seasonRes.data?.access_config);
+
+  return evaluateUserMediaAccess(config, {
+    isMediaClubPresident,
+    systemRole,
+    isMediaClubVP,
+    isMediaClubMember,
+    isAnyPresident,
+    isAnyVicePresident,
+    isClassRep,
+    customRoles,
+  });
+}
+
 export async function isCampusMediaAuthority(
   supabase: SupabaseClient<Database>,
   userId: string
 ): Promise<boolean> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('system_role')
-    .eq('id', userId)
-    .maybeSingle();
-
-  const role = profile?.system_role;
-  if (!role || role === 'student') {
-    return false;
-  }
-
-  if (
-    role === 'developer' ||
-    role === 'faculty' ||
-    role === 'president' ||
-    role === 'vice_president'
-  ) {
-    return true;
-  }
-
-  const { data: permRow } = await supabase
-    .from('role_permissions')
-    .select('permissions')
-    .eq('role_key', role)
-    .maybeSingle();
-
-  const perms = (permRow?.permissions || {}) as Record<string, boolean>;
-  return Boolean(perms['action.media.season_toggle']);
+  const access = await getUserMediaAccessServer(supabase, userId);
+  return access.manage;
 }
 
 function base64UrlEncode(input: string | Buffer): string {
@@ -280,6 +373,11 @@ async function resolveUploadFolderId(
   return bucketFolderId;
 }
 
+export async function ensureCampusMediaEventFolder(eventTitle: string): Promise<string> {
+  const accessToken = await getDriveAccessToken();
+  return resolveUploadFolderId('campus-media', accessToken, eventTitle);
+}
+
 export function getDriveUrls(fileId: string) {
   return {
     viewUrl: `https://drive.google.com/file/d/${fileId}/view`,
@@ -328,9 +426,10 @@ export interface DriveBreadcrumb {
  */
 async function resolveRootLineage(
   targetId: string,
-  accessToken: string
+  accessToken: string,
+  customRootId?: string
 ): Promise<DriveBreadcrumb[] | null> {
-  const rootId = getDriveRootFolderId();
+  const rootId = customRootId || getDriveRootFolderId();
   const chain: DriveBreadcrumb[] = [];
   let cursor: string | undefined = targetId;
 
@@ -454,6 +553,8 @@ export async function finalizeDriveUpload(params: { fileId: string }) {
     );
   }
 
+  clearDriveFolderCache();
+
   return {
     fileId: metadata.id,
     name: metadata.name,
@@ -500,7 +601,83 @@ export interface DriveStorageQuota {
   usageBytes: number;
   usageInDriveBytes: number;
   usageInTrashBytes: number;
+  folderBytes: number;
+  folderFileCount: number;
   accountEmail: string | null;
+}
+
+async function computeDriveFolderUsage(
+  rootId: string,
+  accessToken: string
+): Promise<{ folderBytes: number; folderFileCount: number }> {
+  const cached = folderUsageCache.get(rootId);
+  if (cached && Date.now() < cached.expiresAtMs) {
+    return { folderBytes: cached.folderBytes, folderFileCount: cached.fileCount };
+  }
+
+  let folderBytes = 0;
+  let folderFileCount = 0;
+  const visited = new Set<string>([rootId]);
+  const queue: string[] = [rootId];
+
+  // Safety guard to avoid unbounded traversal on huge trees
+  let batchCount = 0;
+  while (queue.length > 0 && batchCount < 30) {
+    batchCount += 1;
+    const batch = queue.splice(0, 12);
+    const parentExpr = batch
+      .map((id) => `'${escapeDriveQueryValue(id)}' in parents`)
+      .join(' or ');
+
+    let pageToken: string | undefined;
+    do {
+      const listUrl = new URL('https://www.googleapis.com/drive/v3/files');
+      listUrl.searchParams.set('q', `(${parentExpr}) and trashed = false`);
+      listUrl.searchParams.set('fields', 'nextPageToken,files(id,mimeType,size)');
+      listUrl.searchParams.set('pageSize', '1000');
+      listUrl.searchParams.set('supportsAllDrives', 'true');
+      listUrl.searchParams.set('includeItemsFromAllDrives', 'true');
+      if (pageToken) {
+        listUrl.searchParams.set('pageToken', pageToken);
+      }
+
+      const res = await fetch(listUrl.toString(), {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      });
+
+      if (!res.ok) {
+        break;
+      }
+
+      const data = (await res.json()) as {
+        nextPageToken?: string;
+        files?: Array<{ id: string; mimeType: string; size?: string }>;
+      };
+
+      for (const item of data.files || []) {
+        if (item.mimeType === DRIVE_FOLDER_MIME) {
+          if (!visited.has(item.id)) {
+            visited.add(item.id);
+            queue.push(item.id);
+          }
+        } else {
+          folderBytes += Number(item.size || 0);
+          folderFileCount += 1;
+        }
+      }
+
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+  }
+
+  folderUsageCache.set(rootId, {
+    folderBytes,
+    fileCount: folderFileCount,
+    expiresAtMs: Date.now() + 60 * 1000,
+  });
+
+  return { folderBytes, folderFileCount };
 }
 
 export async function getDriveStorageQuota(): Promise<DriveStorageQuota> {
@@ -519,6 +696,8 @@ export async function getDriveStorageQuota(): Promise<DriveStorageQuota> {
       usageBytes: 0,
       usageInDriveBytes: 0,
       usageInTrashBytes: 0,
+      folderBytes: 0,
+      folderFileCount: 0,
       accountEmail: null,
     };
   }
@@ -538,6 +717,8 @@ export async function getDriveStorageQuota(): Promise<DriveStorageQuota> {
     usageBytes: Number(data.storageQuota?.usage || 0),
     usageInDriveBytes: Number(data.storageQuota?.usageInDrive || 0),
     usageInTrashBytes: Number(data.storageQuota?.usageInDriveTrash || 0),
+    folderBytes: 0,
+    folderFileCount: 0,
     accountEmail: data.user?.emailAddress || null,
   };
 }
@@ -553,14 +734,24 @@ export interface DriveExplorerItem {
   parents: string[];
 }
 
-export async function listDriveFolderContents(requestedFolderId?: string | null) {
+export async function listDriveFolderContents(
+  requestedFolderId?: string | null,
+  scopeBucket?: DriveBucketName
+) {
   const accessToken = await getDriveAccessToken();
-  const rootFolderId = getDriveRootFolderId();
+  const baseRootId = getDriveRootFolderId();
+  const rootFolderId = scopeBucket
+    ? await findOrCreateSubfolder(baseRootId, scopeBucket, accessToken)
+    : baseRootId;
   const targetFolderId = requestedFolderId?.trim() || rootFolderId;
 
-  const breadcrumbs = await resolveRootLineage(targetFolderId, accessToken);
+  const breadcrumbs = await resolveRootLineage(
+    targetFolderId,
+    accessToken,
+    rootFolderId
+  );
   if (!breadcrumbs) {
-    throw new Error('Requested folder is outside the Campus Connect Drive directory.');
+    throw new Error('Requested folder is outside the Campus Media Drive directory.');
   }
 
   const listUrl = new URL('https://www.googleapis.com/drive/v3/files');
@@ -577,13 +768,20 @@ export async function listDriveFolderContents(requestedFolderId?: string | null)
   listUrl.searchParams.set('supportsAllDrives', 'true');
   listUrl.searchParams.set('includeItemsFromAllDrives', 'true');
 
-  const [listRes, quota] = await Promise.all([
+  const [listRes, quota, folderUsage] = await Promise.all([
     fetch(listUrl.toString(), {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
     }),
     getDriveStorageQuota(),
+    computeDriveFolderUsage(rootFolderId, accessToken),
   ]);
+
+  const scopedQuota: DriveStorageQuota = {
+    ...quota,
+    folderBytes: folderUsage.folderBytes,
+    folderFileCount: folderUsage.folderFileCount,
+  };
 
   if (!listRes.ok) {
     const detail = await listRes.text();
@@ -623,19 +821,23 @@ export async function listDriveFolderContents(requestedFolderId?: string | null)
     breadcrumbs,
     folders: items.filter((i) => i.isFolder),
     files: items.filter((i) => !i.isFolder),
-    quota,
+    quota: scopedQuota,
   };
 }
 
 export async function createDriveFolder(params: {
   name: string;
   parentId?: string;
+  scopeBucket?: DriveBucketName;
 }): Promise<DriveExplorerItem> {
   const accessToken = await getDriveAccessToken();
-  const rootFolderId = getDriveRootFolderId();
+  const baseRootId = getDriveRootFolderId();
+  const rootFolderId = params.scopeBucket
+    ? await findOrCreateSubfolder(baseRootId, params.scopeBucket, accessToken)
+    : baseRootId;
   const parentId = params.parentId?.trim() || rootFolderId;
 
-  const lineage = await resolveRootLineage(parentId, accessToken);
+  const lineage = await resolveRootLineage(parentId, accessToken, rootFolderId);
   if (!lineage) {
     throw new Error('Target parent folder is outside Campus Connect Drive.');
   }

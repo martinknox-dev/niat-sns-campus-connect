@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { driveCreateFolderSchema } from '@/lib/validations';
 import {
   createDriveFolder,
+  getUserMediaAccessServer,
   isCampusMediaAuthority,
   isDriveConfigured,
   listDriveFolderContents,
@@ -27,8 +28,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
+    const access = await getUserMediaAccessServer(supabase, user.id);
+    if (!access.drive && !access.manage) {
+      return NextResponse.json(
+        { error: 'You do not have permission to browse Campus Drive folders.' },
+        { status: 403 }
+      );
+    }
+
     const folderId = request.nextUrl.searchParams.get('folderId');
-    const result = await listDriveFolderContents(folderId);
+    const result = await listDriveFolderContents(folderId, 'campus-media');
     return NextResponse.json(result);
   } catch (err: any) {
     console.error('Drive explorer GET error:', err);
@@ -75,7 +84,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const folder = await createDriveFolder(parsed.data);
+    const folder = await createDriveFolder({
+      ...parsed.data,
+      scopeBucket: 'campus-media',
+    });
     return NextResponse.json({ folder }, { status: 201 });
   } catch (err: any) {
     console.error('Drive explorer POST error:', err);

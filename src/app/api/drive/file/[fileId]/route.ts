@@ -6,6 +6,7 @@ import {
   fetchDriveFileStream,
   getDriveFileMetadata,
   getDriveRootFolderId,
+  getUserMediaAccessServer,
   isCampusMediaAuthority,
   isDriveConfigured,
 } from '@/lib/googleDrive';
@@ -46,6 +47,16 @@ export async function GET(
     const metadata = await getDriveFileMetadata(fileId);
     if (!metadata) {
       return NextResponse.json({ error: 'File not found.' }, { status: 404 });
+    }
+
+    if (metadata.appProperties?.bucket === 'campus-media') {
+      const access = await getUserMediaAccessServer(supabase, user.id);
+      if (!access.gallery && !access.drive && !access.upload && !access.manage) {
+        return NextResponse.json(
+          { error: 'You do not have permission to view Campus Media files.' },
+          { status: 403 }
+        );
+      }
     }
 
     const upstream = await fetchDriveFileStream(fileId);

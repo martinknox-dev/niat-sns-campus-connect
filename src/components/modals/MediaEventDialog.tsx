@@ -1,0 +1,364 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone';
+import { useAuth } from '@/context/AuthContext';
+import { createClient } from '@/lib/supabase/client';
+import { logClientAction } from '@/lib/auditLogger';
+import { mediaEventSchema } from '@/lib/validations';
+import { formatDateWithTime } from '@/lib/dateUtils';
+import type { MediaCategory, MediaUploadEvent } from '@/lib/mockMediaData';
+import { toast } from 'sonner';
+import { CalendarClock, Loader2, Save, Sparkles, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface MediaEventDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  event?: MediaUploadEvent | null;
+  onSaved: (saved: MediaUploadEvent) => void;
+}
+
+type AlbumCategory = Exclude<MediaCategory, 'All'>;
+
+function toLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+export function MediaEventDialog({
+  open,
+  onOpenChange,
+  event,
+  onSaved,
+}: MediaEventDialogProps) {
+  const { user } = useAuth();
+  const [supabase] = useState(() => createClient());
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [bannerUrl, setBannerUrl] = useState('');
+  const [albumCategory, setAlbumCategory] = useState<AlbumCategory>('Culturals');
+  const [isOpenStatus, setIsOpenStatus] = useState(true);
+  const [closesAtLocal, setClosesAtLocal] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const isEditing = Boolean(event?.id);
+
+  useEffect(() => {
+    if (!open) return;
+    if (event) {
+      setTitle(event.title);
+      setDescription(event.description || '');
+      setBannerUrl(event.bannerUrl || '');
+      setAlbumCategory(event.albumCategory || 'Culturals');
+      setIsOpenStatus(event.isOpen);
+      setClosesAtLocal(toLocalDateTimeInput(event.closesAt));
+    } else {
+      setTitle('');
+      setDescription('');
+      setBannerUrl('');
+      setAlbumCategory('Culturals');
+      setIsOpenStatus(true);
+      setClosesAtLocal('');
+    }
+  }, [event, open]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    let closesAtIso: string | null = null;
+    if (closesAtLocal.trim()) {
+      const parsedDate = new Date(closesAtLocal);
+      if (Number.isNaN(parsedDate.getTime())) {
+        toast.error('Please pick a valid close date and time.');
+        return;
+      }
+      closesAtIso = parsedDate.toISOString();
+    }
+
+    const parsed = mediaEventSchema.safeParse({
+      title,
+      description,
+      banner_url: bannerUrl.trim() || null,
+      album_category: albumCategory,
+      is_open: isOpenStatus,
+      closes_at: closesAtIso,
+    });
+
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0]?.message || 'Invalid event details.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const payload = {
+        title: parsed.data.title,
+        description: parsed.data.description,
+        banner_url: parsed.data.banner_url ?? null,
+        album_category: parsed.data.album_category,
+        is_open: parsed.data.is_open,
+        closes_at: parsed.data.closes_at ?? null,
+        updated_at: new Date().toISOString(),
+      };
+
+      const result = isEditing && event
+        ? await supabase
+            .from('media_events')
+            .update(payload)
+            .eq('id', event.id)
+            .select('*')
+            .single()
+        : await supabase
+            .from('media_events')
+            .insert({
+              ...payload,
+              created_by: user?.id || null,
+            })
+            .select('*')
+            .single();
+
+      if (result.error) {
+        throw result.error;
+      }
+
+      const row = result.data;
+      const saved: MediaUploadEvent = {
+        id: row.id,
+        title: row.title,
+        description: row.description || '',
+        bannerUrl: row.banner_url || null,
+        albumCategory: (row.album_category as AlbumCategory) || 'Culturals',
+        isOpen: row.is_open,
+        closesAt: row.closes_at || null,
+        createdBy: row.created_by || null,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+
+      if (!isEditing) {
+        try {
+          const folderRes = await fetch('/api/drive/event-folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ eventTitle: saved.title }),
+          });
+          if (!folderRes.ok) {
+            const detail = await folderRes.json().catch(() => null);
+            toast.warning(
+              detail?.error ||
+                'Event saved, but Drive folder will be created on first upload.'
+            );
+          }
+        } catch {
+          toast.warning(
+            'Event saved, but Drive folder will be created on first upload.'
+          );
+        }
+      }
+
+      await logClientAction(supabase, {
+        actionType: isEditing ? 'media.event_update' : 'media.event_create',
+        category: 'system',
+        description: `${isEditing ? 'Updated' : 'Created'} Media Hub upload event "${saved.title}"`,
+        metadata: {
+          event_id: saved.id,
+          is_open: saved.isOpen,
+          closes_at: saved.closesAt,
+        },
+      });
+
+      onSaved(saved);
+      toast.success(isEditing ? 'Upload event updated.' : 'Upload event added.');
+      onOpenChange(false);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to save upload event.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const formattedClosePreview = closesAtLocal
+    ? (() => {
+        const d = new Date(closesAtLocal);
+        return Number.isNaN(d.getTime()) ? null : formatDateWithTime(d);
+      })()
+    : null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg bg-surface-container-lowest border-outline-variant/80 max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-lg font-bold text-on-surface">
+            <Sparkles className="w-4 h-4 text-primary" />
+            <span>{isEditing ? 'Edit Upload Event' : 'Add Upload Event'}</span>
+          </DialogTitle>
+          <DialogDescription className="text-xs text-on-surface-variant">
+            Configure an event dropbox for students to submit photos and videos. Closing time is optional.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+          <SupabaseFileDropzone
+            bucket="notice-posters"
+            folder="media-events"
+            value={bannerUrl}
+            onChange={setBannerUrl}
+            acceptMode="image"
+            previewShape="banner"
+            label="Event Banner (Optional)"
+            hint="JPG, PNG, or WebP cover image shown on the event card • Max 10 MB"
+          />
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-on-surface">
+              Event Name <span className="text-rose-500">*</span>
+            </Label>
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Symphony Eve Culturals 2026"
+              required
+              className="rounded-lg text-xs"
+            />
+            <p className="text-[11px] text-on-surface-variant">
+              Used as the Drive event folder name when students upload files.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-on-surface">
+              Event Description
+            </Label>
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Describe what moments or photos students should upload..."
+              rows={3}
+              className="rounded-lg text-xs resize-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Album Category</Label>
+              <select
+                value={albumCategory}
+                onChange={(e) => setAlbumCategory(e.target.value as AlbumCategory)}
+                className="w-full h-9 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
+              >
+                <option value="Culturals">Culturals</option>
+                <option value="Hackathons">Hackathons</option>
+                <option value="Symposiums">Symposiums</option>
+                <option value="Sports">Sports</option>
+                <option value="Campus Life">Campus Life</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Submission Status</Label>
+              <div className="inline-flex w-full p-1 rounded-lg bg-surface-container/60 border border-outline-variant/60 h-9">
+                <button
+                  type="button"
+                  onClick={() => setIsOpenStatus(true)}
+                  className={cn(
+                    'flex-1 rounded-md text-xs font-medium transition-colors',
+                    isOpenStatus
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  )}
+                >
+                  Open
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsOpenStatus(false)}
+                  className={cn(
+                    'flex-1 rounded-md text-xs font-medium transition-colors',
+                    !isOpenStatus
+                      ? 'bg-on-surface text-surface shadow-2xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  )}
+                >
+                  Closed
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                <CalendarClock className="w-3.5 h-3.5 text-on-surface-variant" />
+                <span>Close Time (Optional)</span>
+              </Label>
+              {closesAtLocal && (
+                <button
+                  type="button"
+                  onClick={() => setClosesAtLocal('')}
+                  className="text-[11px] text-on-surface-variant hover:text-on-surface flex items-center gap-0.5"
+                >
+                  <X className="w-3 h-3" />
+                  Clear
+                </button>
+              )}
+            </div>
+            <Input
+              type="datetime-local"
+              value={closesAtLocal}
+              onChange={(e) => setClosesAtLocal(e.target.value)}
+              className="rounded-lg text-xs"
+            />
+            {formattedClosePreview ? (
+              <p className="text-[11px] text-primary font-medium">
+                Automatically closes on {formattedClosePreview}
+              </p>
+            ) : (
+              <p className="text-[11px] text-on-surface-variant">
+                Leave blank to keep open until manually closed.
+              </p>
+            )}
+          </div>
+
+          <DialogFooter className="pt-2 gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={isSaving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={isSaving} className="gap-1.5">
+              {isSaving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>{isEditing ? 'Save Changes' : 'Create Event'}</span>
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

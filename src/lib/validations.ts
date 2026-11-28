@@ -395,4 +395,32 @@ export const mediaSeasonUpdateSchema = z.object({
   closing_date: z.string().trim().optional().nullable(),
 })
 
+export const mediaEventSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(3, 'Event name must be at least 3 characters.')
+    .max(150, 'Event name cannot exceed 150 characters.'),
+  description: z
+    .string()
+    .trim()
+    .max(600, 'Description cannot exceed 600 characters.')
+    .default(''),
+  banner_url: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^https?:\/\//i.test(val), {
+      message: 'Banner URL must start with http:// or https://',
+    }),
+  album_category: z
+    .enum(['Culturals', 'Hackathons', 'Symposiums', 'Sports', 'Campus Life'])
+    .default('Culturals'),
+  is_open: z.boolean().default(true),
+  closes_at: z.string().trim().optional().nullable(),
+})
+
+export type MediaEventInput = z.infer<typeof mediaEventSchema>
+
 

@@ -19,12 +19,17 @@ import {
   ExternalLink,
   Trash2,
   Pencil,
-  Save,
+  Plus,
+  ArrowLeft,
+  Images,
+  CalendarClock,
   Loader2,
   Flag,
   Search,
   Layers,
   Download,
+  Settings,
+  Lock,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,13 +38,22 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
+import { MediaHubAccessDialog } from '@/components/modals/MediaHubAccessDialog';
+import { MediaEventDialog } from '@/components/modals/MediaEventDialog';
 import { PostViewBadge } from '@/components/modals/PostViewersDialog';
 import { DriveExplorerView } from '@/components/media/DriveExplorerView';
+import {
+  DEFAULT_MEDIA_ACCESS_CONFIG,
+  evaluateUserMediaAccess,
+  isMediaClubIdentity,
+  MediaAccessConfig,
+  normalizeMediaAccessConfig,
+} from '@/lib/mediaAccess';
 import { usePostViews } from '@/hooks/usePostViews';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
-import { mediaSeasonUpdateSchema } from '@/lib/validations';
+import { computeUrgencyText, formatDateWithTime } from '@/lib/dateUtils';
 import {
   uploadFileToDrive,
   deleteDriveFileStrict,
@@ -55,8 +69,8 @@ import {
   MediaItem,
   MediaCategory,
   MediaType,
-  MediaSeasonConfig,
-  DEFAULT_SEASON_CONFIG,
+  MediaUploadEvent,
+  isMediaUploadEventOpen,
   INITIAL_MOCK_MEDIA,
 } from '@/lib/mockMediaData';
 import { cn } from '@/lib/utils';
@@ -73,18 +87,135 @@ function isUuid(id: string): boolean {
 }
 
 export function MediaHubView() {
-  const { user, isDeveloper, isStudent, hasPermission } = useAuth();
+  const {
+    user,
+    memberships,
+    isDeveloper,
+    isFaculty,
+    isClassRep,
+    customRoles,
+    roleCatalog,
+    isPresident,
+    isVicePresident,
+  } = useAuth();
   const [supabase] = useState(() => createClient());
-  const role = user?.system_role;
-  const canManageMedia =
-    !isStudent &&
-    (isDeveloper ||
-      role === 'faculty' ||
-      role === 'president' ||
-      role === 'vice_president' ||
-      hasPermission('action.media.season_toggle'));
+  const [mediaAccessConfig, setMediaAccessConfig] = useState<MediaAccessConfig>(
+    DEFAULT_MEDIA_ACCESS_CONFIG
+  );
+  const [mediaClubMeta, setMediaClubMeta] = useState<{
+    id: string;
+    president_id: string | null;
+    vice_president_id: string | null;
+  } | null>(null);
+  const [isAccessDialogOpen, setIsAccessDialogOpen] = useState(false);
+
+  const isMediaClubPresident = useMemo(() => {
+    if (!user?.id || !mediaClubMeta) return false;
+    return (
+      mediaClubMeta.president_id === user.id ||
+      memberships.some(
+        (m) => m.club_id === mediaClubMeta.id && m.role === 'president'
+      )
+    );
+  }, [user?.id, mediaClubMeta, memberships]);
+
+  const isMediaClubVP = useMemo(() => {
+    if (!user?.id || !mediaClubMeta) return false;
+    return (
+      mediaClubMeta.vice_president_id === user.id ||
+      memberships.some(
+        (m) => m.club_id === mediaClubMeta.id && m.role === 'vice_president'
+      )
+    );
+  }, [user?.id, mediaClubMeta, memberships]);
+
+  const isMediaClubMember = useMemo(() => {
+    if (!mediaClubMeta) return false;
+    return memberships.some(
+      (m) =>
+        m.club_id === mediaClubMeta.id &&
+        m.role !== 'president' &&
+        m.role !== 'vice_president'
+    );
+  }, [mediaClubMeta, memberships]);
+
+  const isAnyPresident = useMemo(() => {
+    if (isPresident || user?.system_role === 'president') return true;
+    return memberships.some(
+      (m) =>
+        (!mediaClubMeta || m.club_id !== mediaClubMeta.id) &&
+        m.role === 'president'
+    );
+  }, [isPresident, user?.system_role, memberships, mediaClubMeta]);
+
+  const isAnyVicePresident = useMemo(() => {
+    if (isMediaClubVP) return false;
+    if (isVicePresident || user?.system_role === 'vice_president') return true;
+    return memberships.some(
+      (m) =>
+        (!mediaClubMeta || m.club_id !== mediaClubMeta.id) &&
+        m.role === 'vice_president'
+    );
+  }, [isMediaClubVP, isVicePresident, user?.system_role, memberships, mediaClubMeta]);
+
+  const effectiveMediaAccess = useMemo(
+    () =>
+      evaluateUserMediaAccess(mediaAccessConfig, {
+        isMediaClubPresident,
+        systemRole: user?.system_role,
+        isMediaClubVP,
+        isMediaClubMember,
+        isAnyPresident,
+        isAnyVicePresident,
+        isClassRep,
+        customRoles,
+      }),
+    [
+      mediaAccessConfig,
+      isMediaClubPresident,
+      user?.system_role,
+      isMediaClubVP,
+      isMediaClubMember,
+      isAnyPresident,
+      isAnyVicePresident,
+      isClassRep,
+      customRoles,
+    ]
+  );
+
+  const canViewGallery = effectiveMediaAccess.gallery;
+  const canViewDrive = effectiveMediaAccess.drive;
+  const canUploadMedia = effectiveMediaAccess.upload;
+  const canManageMedia = effectiveMediaAccess.manage;
+  const canControlMediaAccess = isMediaClubPresident || isDeveloper || isFaculty;
+
+  const customRolesForDialog = useMemo(
+    () =>
+      roleCatalog
+        .filter((r) => !r.isSystem)
+        .map((r) => ({
+          roleKey: r.key,
+          label: r.label,
+          description: r.description,
+        })),
+    [roleCatalog]
+  );
 
   const [activeTab, setActiveTab] = useState<MediaHubTab>('browse');
+
+  const permittedTabs = useMemo<MediaHubTab[]>(() => {
+    const tabs: MediaHubTab[] = [];
+    if (canViewGallery) tabs.push('browse');
+    if (canViewDrive) tabs.push('drive');
+    if (canUploadMedia) tabs.push('upload');
+    return tabs;
+  }, [canViewGallery, canViewDrive, canUploadMedia]);
+
+  useEffect(() => {
+    if (permittedTabs.length > 0 && !permittedTabs.includes(activeTab)) {
+      setActiveTab(permittedTabs[0]);
+    }
+  }, [permittedTabs, activeTab]);
 
   // Browse state
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
@@ -106,46 +237,85 @@ export function MediaHubView() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [reportingItem, setReportingItem] = useState<MediaItem | null>(null);
 
-  // Seasonal Config state (persisted in Supabase media_season_config)
-  const [seasonConfig, setSeasonConfig] = useState<MediaSeasonConfig>(DEFAULT_SEASON_CONFIG);
-  const [isEditingSeason, setIsEditingSeason] = useState(false);
-  const [seasonDraftTitle, setSeasonDraftTitle] = useState(DEFAULT_SEASON_CONFIG.activeEventName);
-  const [seasonDraftTagline, setSeasonDraftTagline] = useState(DEFAULT_SEASON_CONFIG.seasonTagline);
-  const [isSavingSeason, setIsSavingSeason] = useState(false);
+  // Multi-event Upload Hub state (persisted in Supabase media_events)
+  const [mediaEvents, setMediaEvents] = useState<MediaUploadEvent[]>([]);
+  const [isLoadingEvents, setIsLoadingEvents] = useState(true);
+  const [uploadEventFilterTab, setUploadEventFilterTab] = useState<'open' | 'closed'>('open');
+  const [uploadEventSearch, setUploadEventSearch] = useState('');
+  const [selectedUploadEventId, setSelectedUploadEventId] = useState<string | null>(null);
+  const [isEventDialogOpen, setIsEventDialogOpen] = useState(false);
+  const [editingMediaEvent, setEditingMediaEvent] = useState<MediaUploadEvent | null>(null);
+  const [deletingMediaEvent, setDeletingMediaEvent] = useState<MediaUploadEvent | null>(null);
+  const [isDeletingMediaEvent, setIsDeletingMediaEvent] = useState(false);
+  const [togglingEventId, setTogglingEventId] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   // Upload staging state
   const [dragActive, setDragActive] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<
     Array<{ file: File; previewUrl: string; mediaType: 'image' | 'video' }>
   >([]);
-  const [uploadEventTitle, setUploadEventTitle] = useState(DEFAULT_SEASON_CONFIG.activeEventName);
-  const [uploadCategory, setUploadCategory] = useState<MediaCategory>('Culturals');
   const [uploadCaption, setUploadCaption] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
-  const refreshSeasonConfig = useCallback(async () => {
+  const refreshMediaEvents = useCallback(async () => {
     try {
       const { data, error } = await supabase
-        .from('media_season_config')
+        .from('media_events')
         .select('*')
-        .eq('id', true)
-        .maybeSingle();
+        .order('created_at', { ascending: false });
 
       if (!error && data) {
-        const next: MediaSeasonConfig = {
-          isOpen: data.is_open,
-          activeEventName: data.active_event_name,
-          seasonTagline: data.season_tagline,
-          closingDate: data.closing_date ?? undefined,
-          maxFilesPerDrop: data.max_files_per_drop,
-        };
-        setSeasonConfig(next);
-        setSeasonDraftTitle(next.activeEventName);
-        setSeasonDraftTagline(next.seasonTagline);
-        setUploadEventTitle((prev) =>
-          prev === DEFAULT_SEASON_CONFIG.activeEventName ? next.activeEventName : prev
+        setMediaEvents(
+          data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            description: row.description || '',
+            bannerUrl: row.banner_url || null,
+            albumCategory:
+              (row.album_category as Exclude<MediaCategory, 'All'>) || 'Culturals',
+            isOpen: row.is_open,
+            closesAt: row.closes_at || null,
+            createdBy: row.created_by || null,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+          }))
         );
+      }
+    } catch {
+      // Keep existing events if query fails
+    } finally {
+      setIsLoadingEvents(false);
+    }
+  }, [supabase]);
+
+  const refreshSeasonConfig = useCallback(async () => {
+    try {
+      const [seasonRes, clubsRes] = await Promise.all([
+        supabase
+          .from('media_season_config')
+          .select('*')
+          .eq('id', true)
+          .maybeSingle(),
+        supabase
+          .from('clubs')
+          .select('id, name, slug, president_id, vice_president_id'),
+      ]);
+
+      if (!clubsRes.error && clubsRes.data) {
+        const mediaClub = clubsRes.data.find((c) => isMediaClubIdentity(c));
+        if (mediaClub) {
+          setMediaClubMeta({
+            id: mediaClub.id,
+            president_id: mediaClub.president_id,
+            vice_president_id: mediaClub.vice_president_id,
+          });
+        }
+      }
+
+      if (!seasonRes.error && seasonRes.data) {
+        setMediaAccessConfig(normalizeMediaAccessConfig(seasonRes.data.access_config));
       }
     } catch {
       // Keep default season config if unavailable
@@ -231,6 +401,7 @@ export function MediaHubView() {
 
   useEffect(() => {
     refreshSeasonConfig();
+    refreshMediaEvents();
     refreshMedia();
 
     const mediaChannel = supabase
@@ -251,18 +422,88 @@ export function MediaHubView() {
       )
       .subscribe();
 
+    const eventsChannel = supabase
+      .channel('realtime:media_events')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'media_events' },
+        () => refreshMediaEvents()
+      )
+      .subscribe();
+
+    const timer = window.setInterval(() => setNowTick(Date.now()), 30000);
+
     return () => {
       supabase.removeChannel(mediaChannel);
       supabase.removeChannel(seasonChannel);
+      supabase.removeChannel(eventsChannel);
+      window.clearInterval(timer);
     };
-  }, [refreshMedia, refreshSeasonConfig, supabase]);
+  }, [refreshMedia, refreshMediaEvents, refreshSeasonConfig, supabase]);
 
   const eventFolders = useMemo(() => {
-    const names = Array.from(
-      new Set(mediaItems.map((m) => m.eventTitle).filter(Boolean))
-    ).sort((a, b) => a.localeCompare(b));
-    return ['All', ...names];
+    const names = new Set(
+      mediaItems.map((m) => m.eventTitle).filter(Boolean)
+    );
+    if (selectedEventFolder !== 'All') {
+      names.add(selectedEventFolder);
+    }
+    return ['All', ...Array.from(names).sort((a, b) => a.localeCompare(b))];
+  }, [mediaItems, selectedEventFolder]);
+
+  const mediaCountByEventTitle = useMemo(() => {
+    const map = new Map<string, number>();
+    mediaItems.forEach((m) => {
+      const key = (m.eventTitle || '').trim().toLowerCase();
+      if (key) {
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+    });
+    return map;
   }, [mediaItems]);
+
+  const openMediaEvents = useMemo(
+    () =>
+      mediaEvents.filter((evt) => {
+        if (!evt.isOpen) return false;
+        if (evt.closesAt) {
+          const closeMs = new Date(evt.closesAt).getTime();
+          if (!Number.isNaN(closeMs) && nowTick >= closeMs) return false;
+        }
+        return true;
+      }),
+    [mediaEvents, nowTick]
+  );
+
+  const closedMediaEvents = useMemo(
+    () =>
+      mediaEvents.filter((evt) => {
+        if (!evt.isOpen) return true;
+        if (evt.closesAt) {
+          const closeMs = new Date(evt.closesAt).getTime();
+          if (!Number.isNaN(closeMs) && nowTick >= closeMs) return true;
+        }
+        return false;
+      }),
+    [mediaEvents, nowTick]
+  );
+
+  const visibleUploadEvents = useMemo(() => {
+    const list = uploadEventFilterTab === 'open' ? openMediaEvents : closedMediaEvents;
+    const q = uploadEventSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (evt) =>
+        evt.title.toLowerCase().includes(q) ||
+        evt.description.toLowerCase().includes(q) ||
+        evt.albumCategory.toLowerCase().includes(q)
+    );
+  }, [uploadEventFilterTab, openMediaEvents, closedMediaEvents, uploadEventSearch]);
+
+  const selectedUploadEvent = useMemo(
+    () => mediaEvents.find((evt) => evt.id === selectedUploadEventId) || null,
+    [mediaEvents, selectedUploadEventId]
+  );
 
   // Filtered Media Items
   const filteredMedia = useMemo(() => {
@@ -378,26 +619,15 @@ export function MediaHubView() {
 
   const processFiles = (files: FileList | File[]) => {
     const list = Array.from(files);
-    const remainingSlots = Math.max(0, seasonConfig.maxFilesPerDrop - selectedFiles.length);
-    if (remainingSlots === 0) {
-      toast.error(`Maximum ${seasonConfig.maxFilesPerDrop} files allowed per drop.`);
-      return;
-    }
-
     const valid: File[] = [];
-    for (const f of list.slice(0, remainingSlots)) {
+
+    for (const f of list) {
       const err = validateFileForBucket(f, 'campus-media');
       if (err) {
         toast.error(err);
       } else {
         valid.push(f);
       }
-    }
-
-    if (list.length > remainingSlots) {
-      toast.warning(
-        `Only added ${remainingSlots} file(s) due to the ${seasonConfig.maxFilesPerDrop}-file drop limit.`
-      );
     }
 
     if (valid.length === 0) return;
@@ -428,86 +658,113 @@ export function MediaHubView() {
     });
   };
 
-  // Persist Season Open/Closed & Event Metadata to Supabase
-  const saveSeasonConfig = async (next: {
-    is_open: boolean;
-    active_event_name: string;
-    season_tagline: string;
-  }) => {
-    const parsed = mediaSeasonUpdateSchema.safeParse({
-      ...next,
-      closing_date: seasonConfig.closingDate ?? null,
-    });
-
-    if (!parsed.success) {
-      toast.error(parsed.error.issues[0]?.message || 'Invalid season settings.');
-      return;
+  const handleSelectUploadEvent = (evt: MediaUploadEvent) => {
+    if (selectedUploadEventId !== evt.id) {
+      selectedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+      setSelectedFiles([]);
+      setUploadCaption('');
     }
+    setSelectedUploadEventId(evt.id);
+  };
 
-    setIsSavingSeason(true);
+  const handleBrowseEventGallery = (eventTitle: string) => {
+    if (!canViewGallery) return;
+    setSelectedEventFolder(eventTitle);
+    setSelectedCategory('All');
+    setSearchTerm('');
+    setActiveTab('browse');
+  };
+
+  const handleToggleUploadEventStatus = async (evt: MediaUploadEvent) => {
+    if (!canManageMedia) return;
+    setTogglingEventId(evt.id);
+    const nextOpen = !isMediaUploadEventOpen(evt);
     try {
       const { data, error } = await supabase
-        .from('media_season_config')
+        .from('media_events')
         .update({
-          is_open: parsed.data.is_open,
-          active_event_name: parsed.data.active_event_name,
-          season_tagline: parsed.data.season_tagline,
-          updated_by: user?.id || null,
+          is_open: nextOpen,
+          closes_at: nextOpen && evt.closesAt && new Date(evt.closesAt).getTime() <= Date.now()
+            ? null
+            : evt.closesAt,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', true)
+        .eq('id', evt.id)
         .select('*')
         .single();
 
       if (error) throw error;
 
-      setSeasonConfig({
-        isOpen: data.is_open,
-        activeEventName: data.active_event_name,
-        seasonTagline: data.season_tagline,
-        closingDate: data.closing_date ?? undefined,
-        maxFilesPerDrop: data.max_files_per_drop,
-      });
-      setIsEditingSeason(false);
+      setMediaEvents((prev) =>
+        prev.map((item) =>
+          item.id === evt.id
+            ? {
+                ...item,
+                isOpen: data.is_open,
+                closesAt: data.closes_at || null,
+                updatedAt: data.updated_at,
+              }
+            : item
+        )
+      );
 
       await logClientAction(supabase, {
-        actionType: 'media.season_update',
+        actionType: 'media.event_update',
         category: 'system',
-        description: `Media drop season set to ${data.is_open ? 'OPEN' : 'CLOSED'} for "${data.active_event_name}"`,
+        description: `Set upload event "${evt.title}" to ${nextOpen ? 'OPEN' : 'CLOSED'}`,
       });
 
-      toast.success(
-        `Media drop is now ${data.is_open ? 'open' : 'closed'}.`
-      );
+      toast.success(`"${evt.title}" is now ${nextOpen ? 'open' : 'closed'}.`);
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to update media season settings.');
+      toast.error(err?.message || 'Unable to update event status.');
     } finally {
-      setIsSavingSeason(false);
+      setTogglingEventId(null);
     }
   };
 
-  const handleToggleSeasonStatus = () => {
-    saveSeasonConfig({
-      is_open: !seasonConfig.isOpen,
-      active_event_name: seasonConfig.activeEventName,
-      season_tagline: seasonConfig.seasonTagline,
-    });
-  };
+  const handleConfirmDeleteMediaEvent = async () => {
+    if (!deletingMediaEvent || !canManageMedia) return;
+    setIsDeletingMediaEvent(true);
+    const target = deletingMediaEvent;
+    try {
+      // Strictly remove only from media_events; keep all uploaded Drive media & campus_media records intact.
+      const { error } = await supabase
+        .from('media_events')
+        .delete()
+        .eq('id', target.id);
 
-  const handleSaveSeasonDetails = (e: React.FormEvent) => {
-    e.preventDefault();
-    saveSeasonConfig({
-      is_open: seasonConfig.isOpen,
-      active_event_name: seasonDraftTitle,
-      season_tagline: seasonDraftTagline,
-    });
+      if (error) throw error;
+
+      setMediaEvents((prev) => prev.filter((item) => item.id !== target.id));
+      if (selectedUploadEventId === target.id) {
+        setSelectedUploadEventId(null);
+      }
+
+      await logClientAction(supabase, {
+        actionType: 'media.event_delete',
+        category: 'system',
+        description: `Removed upload event "${target.title}" (Drive & Gallery media preserved)`,
+        metadata: { event_id: target.id, event_title: target.title },
+      });
+
+      toast.success(`Removed event "${target.title}". Uploaded media remains in Drive.`);
+      setDeletingMediaEvent(null);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to delete upload event.');
+    } finally {
+      setIsDeletingMediaEvent(false);
+    }
   };
 
   // Submit Uploaded Media to Google Drive Event Folder + campus_media table
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!seasonConfig.isOpen) {
-      toast.error('Media upload window is currently closed.');
+    if (!selectedUploadEvent) {
+      toast.error('Please select an open event first.');
+      return;
+    }
+    if (!isMediaUploadEventOpen(selectedUploadEvent)) {
+      toast.error(`Submissions for "${selectedUploadEvent.title}" are closed.`);
       return;
     }
     if (selectedFiles.length === 0) {
@@ -519,11 +776,11 @@ export function MediaHubView() {
       return;
     }
 
-    const folderEventName = uploadEventTitle.trim() || 'Campus Event';
+    const folderEventName = selectedUploadEvent.title.trim() || 'Campus Event';
     setIsUploading(true);
     setUploadProgress(2);
 
-    const categoryValue = uploadCategory === 'All' ? 'Culturals' : uploadCategory;
+    const categoryValue = selectedUploadEvent.albumCategory || 'Culturals';
     const uploadedDriveIds: string[] = [];
     const uploadedRows: Array<{
       title: string;
@@ -591,7 +848,12 @@ export function MediaHubView() {
       setUploadCaption('');
       await refreshMedia();
       toast.success(`Uploaded ${uploadedRows.length} file(s) to "${folderEventName}".`);
-      setActiveTab('browse');
+      if (canViewGallery) {
+        setSelectedEventFolder(folderEventName);
+        setSelectedCategory('All');
+        setSearchTerm('');
+        setActiveTab('browse');
+      }
     } catch (err: any) {
       console.error('Media upload failed:', err);
       toast.error(err.message || 'Failed to upload event media.');
@@ -771,53 +1033,87 @@ export function MediaHubView() {
           </p>
         </div>
 
-        <div className="inline-flex items-center p-1 rounded-lg bg-surface-container/60 border border-outline-variant/60 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab('browse')}
-            className={cn(
-              'px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5',
-              activeTab === 'browse'
-                ? 'bg-surface-container-lowest text-on-surface shadow-2xs'
-                : 'text-on-surface-variant hover:text-on-surface'
-            )}
-          >
-            <Grid className="w-3.5 h-3.5" />
-            <span>Gallery</span>
-          </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {canControlMediaAccess && (
+            <button
+              type="button"
+              onClick={() => setIsAccessDialogOpen(true)}
+              title="Media Hub Access Settings"
+              aria-label="Media Hub Access Settings"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container/60 border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('drive')}
-            className={cn(
-              'px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5',
-              activeTab === 'drive'
-                ? 'bg-surface-container-lowest text-on-surface shadow-2xs'
-                : 'text-on-surface-variant hover:text-on-surface'
-            )}
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            <span>Drive Folders</span>
-          </button>
+          {permittedTabs.length > 0 && (
+            <div className="inline-flex items-center p-1 rounded-lg bg-surface-container/60 border border-outline-variant/60">
+              {canViewGallery && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('browse')}
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5',
+                    activeTab === 'browse'
+                      ? 'bg-surface-container-lowest text-on-surface shadow-2xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  )}
+                >
+                  <Grid className="w-3.5 h-3.5" />
+                  <span>Gallery</span>
+                </button>
+              )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('upload')}
-            className={cn(
-              'px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5',
-              activeTab === 'upload'
-                ? 'bg-surface-container-lowest text-on-surface shadow-2xs'
-                : 'text-on-surface-variant hover:text-on-surface'
-            )}
-          >
-            <UploadCloud className="w-3.5 h-3.5" />
-            <span>Upload</span>
-          </button>
+              {canViewDrive && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('drive')}
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5',
+                    activeTab === 'drive'
+                      ? 'bg-surface-container-lowest text-on-surface shadow-2xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  )}
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Drive Folders</span>
+                </button>
+              )}
+
+              {canUploadMedia && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('upload')}
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5',
+                    activeTab === 'upload'
+                      ? 'bg-surface-container-lowest text-on-surface shadow-2xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  )}
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  <span>Upload</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
+      {permittedTabs.length === 0 && (
+        <div className="bg-surface-container-lowest p-12 rounded-xl border border-dashed border-outline-variant text-center space-y-2.5">
+          <Lock className="w-9 h-9 text-outline mx-auto" />
+          <h3 className="font-semibold text-sm text-on-surface">
+            Media Hub Access Restricted
+          </h3>
+          <p className="text-xs text-on-surface-variant max-w-md mx-auto">
+            The Media Club President has restricted Gallery, Drive Folders, and Upload visibility for your current role.
+          </p>
+        </div>
+      )}
+
       {/* TAB 1: GALLERY */}
-      {activeTab === 'browse' && (
+      {activeTab === 'browse' && canViewGallery && (
         <div className="space-y-4">
           {/* Search, Event Folder Select, Grouping & Type Filter */}
           <div className="flex flex-col lg:flex-row gap-2.5">
@@ -952,15 +1248,17 @@ export function MediaHubView() {
                   Nothing matches your current filters yet. Upload event photos or videos to create the first album folder.
                 </p>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setActiveTab('upload')}
-                className="rounded-lg text-xs bg-primary text-on-primary"
-              >
-                <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
-                <span>Upload Media</span>
-              </Button>
+              {canUploadMedia && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setActiveTab('upload')}
+                  className="rounded-lg text-xs bg-primary text-on-primary"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
+                  <span>Upload Media</span>
+                </Button>
+              )}
             </div>
           ) : galleryGrouping === 'by-event' ? (
             <div className="space-y-6">
@@ -976,13 +1274,15 @@ export function MediaHubView() {
                         ({entries.length})
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('drive')}
-                      className="text-xs text-primary hover:underline shrink-0"
-                    >
-                      Manage folder
-                    </button>
+                    {canViewDrive && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('drive')}
+                        className="text-xs text-primary hover:underline shrink-0"
+                      >
+                        Manage folder
+                      </button>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                     {entries.map(({ item, flatIndex }) => renderMediaCard(item, flatIndex))}
@@ -999,309 +1299,575 @@ export function MediaHubView() {
       )}
 
       {/* TAB 2: GOOGLE DRIVE EXPLORER REPLICA */}
-      {activeTab === 'drive' && (
+      {activeTab === 'drive' && canViewDrive && (
         <DriveExplorerView canManageDrive={canManageMedia} onDataChanged={refreshMedia} />
       )}
 
       {/* TAB 3: UPLOAD */}
-      {activeTab === 'upload' && (
-        <div className="space-y-5 max-w-3xl mx-auto">
-          {/* Season Status Bar */}
-          <div className="p-5 rounded-xl bg-surface-container-lowest border border-outline-variant/60 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span
+      {activeTab === 'upload' && canUploadMedia && (
+        <div className="space-y-5">
+          {!selectedUploadEvent ? (
+            <>
+              {/* Forms & Compliance-style Open / Closed Tabs + Manager Add Event */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline-variant/50 pb-3">
+                <div className="flex items-center gap-2 overflow-x-auto py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setUploadEventFilterTab('open')}
                     className={cn(
-                      'text-[11px] font-medium px-2 py-0.5 rounded border',
-                      seasonConfig.isOpen
-                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
-                        : 'bg-surface-container text-on-surface-variant border-outline-variant/60'
+                      'px-4 py-2 rounded-full text-xs font-medium transition-colors whitespace-nowrap flex items-center gap-2',
+                      uploadEventFilterTab === 'open'
+                        ? 'bg-primary text-on-primary shadow-2xs'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
                     )}
                   >
-                    {seasonConfig.isOpen ? 'Uploads Open' : 'Uploads Closed'}
-                  </span>
-                  <span className="text-xs text-on-surface-variant">
-                    {seasonConfig.activeEventName}
-                  </span>
+                    <span>Open Events</span>
+                    <span
+                      className={cn(
+                        'text-[11px] px-2 py-0.5 rounded-full font-mono font-medium',
+                        uploadEventFilterTab === 'open'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-surface-container text-on-surface-variant'
+                      )}
+                    >
+                      {openMediaEvents.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setUploadEventFilterTab('closed')}
+                    className={cn(
+                      'px-4 py-2 rounded-full text-xs font-medium transition-colors whitespace-nowrap flex items-center gap-2',
+                      uploadEventFilterTab === 'closed'
+                        ? 'bg-primary text-on-primary shadow-2xs'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                    )}
+                  >
+                    <span>Closed Events</span>
+                    <span
+                      className={cn(
+                        'text-[11px] px-2 py-0.5 rounded-full font-mono font-medium',
+                        uploadEventFilterTab === 'closed'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-surface-container text-on-surface-variant'
+                      )}
+                    >
+                      {closedMediaEvents.length}
+                    </span>
+                  </button>
                 </div>
-                <h2 className="text-base font-semibold text-on-surface">
-                  {seasonConfig.isOpen
-                    ? 'Submit Event Photos & Videos'
-                    : 'Media Uploads Paused'}
-                </h2>
-                <p className="text-xs text-on-surface-variant max-w-lg">
-                  {seasonConfig.isOpen
-                    ? seasonConfig.seasonTagline
-                    : 'Uploads will reopen for upcoming campus events.'}
-                </p>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                  <div className="relative flex-1 sm:w-56">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+                    <Input
+                      value={uploadEventSearch}
+                      onChange={(e) => setUploadEventSearch(e.target.value)}
+                      placeholder="Search events..."
+                      className="h-9 pl-8 rounded-full text-xs bg-surface-container-lowest border-outline-variant/60"
+                    />
+                  </div>
+
+                  {canManageMedia && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setEditingMediaEvent(null);
+                        setIsEventDialogOpen(true);
+                      }}
+                      className="h-9 rounded-xl text-xs font-semibold shrink-0 gap-1.5"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Add Event</span>
+                    </Button>
+                  )}
+                </div>
               </div>
 
-              {canManageMedia && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isSavingSeason}
-                    onClick={() => setIsEditingSeason((prev) => !prev)}
-                    className="rounded-lg text-xs border-outline-variant/70"
-                  >
-                    <Pencil className="w-3.5 h-3.5 mr-1.5" />
-                    <span>Edit event</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={isSavingSeason}
-                    onClick={handleToggleSeasonStatus}
-                    variant={seasonConfig.isOpen ? 'default' : 'outline'}
-                    className="rounded-lg text-xs"
-                  >
-                    {seasonConfig.isOpen ? (
-                      <>
-                        <ToggleRight className="w-4 h-4 mr-1.5" />
-                        <span>Open</span>
-                      </>
-                    ) : (
-                      <>
-                        <ToggleLeft className="w-4 h-4 mr-1.5" />
-                        <span>Closed</span>
-                      </>
+              {/* Event Cards Grid */}
+              {isLoadingEvents ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="rounded-xl bg-surface-container/60 border border-outline-variant/40 h-64 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : visibleUploadEvents.length === 0 ? (
+                <div className="bg-surface-container-lowest p-10 rounded-xl border border-dashed border-outline-variant text-center space-y-3">
+                  <Clock className="w-8 h-8 text-outline mx-auto" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-on-surface">
+                      {uploadEventFilterTab === 'open'
+                        ? 'No open upload events right now'
+                        : 'No closed events yet'}
+                    </h3>
+                    <p className="text-xs text-on-surface-variant max-w-md mx-auto">
+                      {uploadEventFilterTab === 'open'
+                        ? closedMediaEvents.length > 0
+                          ? 'Check Closed Events to browse past albums in Gallery, or wait for an upcoming event.'
+                          : 'Upcoming event dropboxes will appear here when created.'
+                        : 'Events that close or reach their deadline will show here for Gallery browsing.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-center gap-2">
+                    {uploadEventFilterTab === 'open' && closedMediaEvents.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setUploadEventFilterTab('closed')}
+                        className="rounded-lg text-xs"
+                      >
+                        View Closed Events ({closedMediaEvents.length})
+                      </Button>
                     )}
-                  </Button>
+                    {canManageMedia && uploadEventFilterTab === 'open' && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          setEditingMediaEvent(null);
+                          setIsEventDialogOpen(true);
+                        }}
+                        className="rounded-lg text-xs gap-1.5"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Event</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {visibleUploadEvents.map((evt) => {
+                    const isOpenNow = isMediaUploadEventOpen(evt);
+                    const count =
+                      mediaCountByEventTitle.get(evt.title.trim().toLowerCase()) || 0;
+
+                    return (
+                      <article
+                        key={evt.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleSelectUploadEvent(evt)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectUploadEvent(evt);
+                          }
+                        }}
+                        className="group cursor-pointer rounded-xl bg-surface-container-lowest border border-outline-variant/60 hover:border-primary/50 hover:shadow-md transition-all overflow-hidden flex flex-col justify-between"
+                      >
+                        <div>
+                          {/* Event Banner */}
+                          <div className="relative h-36 bg-surface-container/60 border-b border-outline-variant/40 overflow-hidden">
+                            {evt.bannerUrl ? (
+                              <img
+                                src={evt.bannerUrl}
+                                alt={evt.title}
+                                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-surface-container to-surface-container-high text-on-surface-variant/40">
+                                <Camera className="w-8 h-8" />
+                              </div>
+                            )}
+
+                            {/* Status & Category Pills */}
+                            <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                              <span
+                                className={cn(
+                                  'text-[11px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm border',
+                                  isOpenNow
+                                    ? 'bg-emerald-600/90 text-white border-emerald-400/40'
+                                    : 'bg-zinc-900/80 text-zinc-100 border-zinc-700/60'
+                                )}
+                              >
+                                {isOpenNow ? 'Open' : 'Closed'}
+                              </span>
+
+                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/65 text-white backdrop-blur-sm">
+                                {evt.albumCategory}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Card Body */}
+                          <div className="p-4 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="text-sm font-semibold text-on-surface line-clamp-1 group-hover:text-primary transition-colors">
+                                {evt.title}
+                              </h3>
+                              {canManageMedia && (
+                                <div
+                                  className="flex items-center gap-0.5 shrink-0"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    disabled={togglingEventId === evt.id}
+                                    onClick={() => handleToggleUploadEventStatus(evt)}
+                                    className="p-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+                                    title={isOpenNow ? 'Close uploads' : 'Reopen uploads'}
+                                    aria-label={isOpenNow ? 'Close uploads' : 'Reopen uploads'}
+                                  >
+                                    {isOpenNow ? (
+                                      <ToggleRight className="w-4 h-4 text-emerald-600" />
+                                    ) : (
+                                      <ToggleLeft className="w-4 h-4" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMediaEvent(evt);
+                                      setIsEventDialogOpen(true);
+                                    }}
+                                    className="p-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+                                    title="Edit event"
+                                    aria-label="Edit event"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingMediaEvent(evt)}
+                                    className="p-1 rounded-md text-on-surface-variant hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
+                                    title="Delete event"
+                                    aria-label="Delete event"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {evt.description ? (
+                              <p className="text-xs text-on-surface-variant line-clamp-2 min-h-[2rem]">
+                                {evt.description}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-on-surface-variant/70 italic min-h-[2rem]">
+                                {isOpenNow
+                                  ? 'Tap to upload photos & videos for this event.'
+                                  : 'Submissions have closed for this event.'}
+                              </p>
+                            )}
+
+                            {evt.closesAt && (
+                              <div className="flex items-center gap-1.5 text-[11px] text-on-surface-variant pt-0.5">
+                                <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">
+                                  {isOpenNow
+                                    ? `${computeUrgencyText(evt.closesAt)} · ${formatDateWithTime(evt.closesAt)}`
+                                    : `Closed · ${formatDateWithTime(evt.closesAt)}`}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Card Footer */}
+                        <div className="px-4 py-2.5 border-t border-outline-variant/40 bg-surface-container-low/40 flex items-center justify-between gap-2 text-xs">
+                          <span className="text-[11px] text-on-surface-variant font-mono">
+                            {count} {count === 1 ? 'item' : 'items'}
+                          </span>
+
+                          {isOpenNow ? (
+                            <span className="inline-flex items-center gap-1 font-medium text-primary">
+                              <UploadCloud className="w-3.5 h-3.5" />
+                              Upload Media
+                            </span>
+                          ) : canViewGallery ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleBrowseEventGallery(evt.title);
+                              }}
+                              className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                              <Images className="w-3.5 h-3.5" />
+                              Browse Gallery
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-on-surface-variant">
+                              <Lock className="w-3.5 h-3.5" />
+                              Closed
+                            </span>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
-            </div>
-
-            {canManageMedia && isEditingSeason && (
-              <form
-                onSubmit={handleSaveSeasonDetails}
-                className="pt-4 border-t border-outline-variant/50 grid grid-cols-1 gap-3"
-              >
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium">Default Event Folder Name</Label>
-                  <Input
-                    value={seasonDraftTitle}
-                    onChange={(e) => setSeasonDraftTitle(e.target.value)}
-                    className="rounded-lg text-xs"
-                    required
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium">Upload Guidelines / Tagline</Label>
-                  <Textarea
-                    value={seasonDraftTagline}
-                    onChange={(e) => setSeasonDraftTagline(e.target.value)}
-                    rows={2}
-                    className="rounded-lg text-xs resize-none"
-                    required
-                  />
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsEditingSeason(false)}
-                    className="rounded-lg text-xs"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={isSavingSeason}
-                    className="rounded-lg text-xs bg-primary text-on-primary"
-                  >
-                    {isSavingSeason ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5 mr-1.5" />
-                    )}
-                    <span>Save changes</span>
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-
-          {!seasonConfig.isOpen ? (
-            <div className="bg-surface-container-lowest p-8 rounded-xl border border-dashed border-outline-variant text-center space-y-3">
-              <Clock className="w-8 h-8 text-outline mx-auto" />
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-on-surface">
-                  Submissions are currently closed
-                </h3>
-                <p className="text-xs text-on-surface-variant max-w-md mx-auto">
-                  Browse archived albums or Drive folders while uploads are paused.
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setActiveTab('browse')}
-                className="rounded-lg text-xs bg-primary text-on-primary"
-              >
-                Browse Gallery
-              </Button>
-            </div>
+            </>
           ) : (
-            <form onSubmit={handleUploadSubmit} className="space-y-4">
-              <div
-                onDragEnter={handleDrag}
-                onDragLeave={handleDrag}
-                onDragOver={handleDrag}
-                onDrop={handleDrop}
-                className={cn(
-                  'p-8 rounded-xl border-2 border-dashed text-center transition-colors flex flex-col items-center justify-center space-y-2.5 cursor-pointer',
-                  dragActive
-                    ? 'border-primary bg-primary/5'
-                    : 'border-outline-variant/80 bg-surface-container-lowest hover:border-primary/50'
-                )}
-                onClick={() => document.getElementById('media-file-input')?.click()}
-              >
-                <input
-                  id="media-file-input"
-                  type="file"
-                  multiple
-                  accept="image/*,video/*"
-                  onChange={(e) => e.target.files && processFiles(e.target.files)}
-                  className="hidden"
-                />
-                <UploadCloud className="w-8 h-8 text-primary" />
-                <div className="space-y-0.5">
-                  <div className="text-sm font-semibold text-on-surface">
-                    Drop photos or videos here, or click to browse
+            /* Selected Event View (Dropbox when Open, Closed Notice + Browse Gallery when Closed) */
+            <div className="space-y-5 max-w-3xl mx-auto">
+              <div className="flex items-center justify-between gap-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedUploadEventId(null)}
+                  className="gap-1.5 text-xs -ml-2"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Upload Events</span>
+                </Button>
+
+                {canManageMedia && (
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={togglingEventId === selectedUploadEvent.id}
+                      onClick={() => handleToggleUploadEventStatus(selectedUploadEvent)}
+                      className="rounded-lg text-xs h-8 gap-1.5"
+                    >
+                      {isMediaUploadEventOpen(selectedUploadEvent) ? (
+                        <>
+                          <ToggleRight className="w-4 h-4 text-emerald-600" />
+                          <span>Close Event</span>
+                        </>
+                      ) : (
+                        <>
+                          <ToggleLeft className="w-4 h-4" />
+                          <span>Reopen Event</span>
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingMediaEvent(selectedUploadEvent);
+                        setIsEventDialogOpen(true);
+                      }}
+                      className="rounded-lg text-xs h-8 px-2.5"
+                      title="Edit event"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDeletingMediaEvent(selectedUploadEvent)}
+                      className="rounded-lg text-xs h-8 px-2.5 text-rose-600 hover:text-rose-700 hover:bg-rose-500/10"
+                      title="Delete event"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
                   </div>
-                  <p className="text-xs text-on-surface-variant">
-                    Saved directly into the event folder on Google Drive (JPG, PNG, WebP, GIF, MP4, WebM, MOV up to 50 MB)
-                  </p>
+                )}
+              </div>
+
+              {/* Event Banner & Details Header */}
+              <div className="rounded-xl bg-surface-container-lowest border border-outline-variant/60 overflow-hidden">
+                {selectedUploadEvent.bannerUrl && (
+                  <div className="h-44 sm:h-52 w-full bg-surface-container border-b border-outline-variant/50 overflow-hidden">
+                    <img
+                      src={selectedUploadEvent.bannerUrl}
+                      alt={selectedUploadEvent.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="p-5 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={cn(
+                        'text-[11px] font-medium px-2 py-0.5 rounded border',
+                        isMediaUploadEventOpen(selectedUploadEvent)
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+                          : 'bg-surface-container text-on-surface-variant border-outline-variant/60'
+                      )}
+                    >
+                      {isMediaUploadEventOpen(selectedUploadEvent)
+                        ? 'Uploads Open'
+                        : 'Uploads Closed'}
+                    </span>
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-surface-container text-on-surface-variant">
+                      {selectedUploadEvent.albumCategory}
+                    </span>
+                    {selectedUploadEvent.closesAt && (
+                      <span className="text-[11px] text-on-surface-variant flex items-center gap-1">
+                        <CalendarClock className="w-3 h-3" />
+                        {isMediaUploadEventOpen(selectedUploadEvent)
+                          ? `Closes ${formatDateWithTime(selectedUploadEvent.closesAt)}`
+                          : `Closed ${formatDateWithTime(selectedUploadEvent.closesAt)}`}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-lg font-bold text-on-surface">
+                    {selectedUploadEvent.title}
+                  </h2>
+                  {selectedUploadEvent.description && (
+                    <p className="text-xs text-on-surface-variant">
+                      {selectedUploadEvent.description}
+                    </p>
+                  )}
                 </div>
               </div>
 
-              {selectedFiles.length > 0 && (
-                <div className="space-y-2 bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/60">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-on-surface">
-                      Queue ({selectedFiles.length} / {seasonConfig.maxFilesPerDrop})
-                    </span>
-                    <button
+              {!isMediaUploadEventOpen(selectedUploadEvent) ? (
+                <div className="bg-surface-container-lowest p-8 rounded-xl border border-dashed border-outline-variant text-center space-y-3">
+                  <Clock className="w-8 h-8 text-outline mx-auto" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-on-surface">
+                      Submissions for &ldquo;{selectedUploadEvent.title}&rdquo; are closed
+                    </h3>
+                    <p className="text-xs text-on-surface-variant max-w-md mx-auto">
+                      {canViewGallery
+                        ? 'You can still explore uploaded photos and videos from this event in the Gallery.'
+                        : 'Uploads are no longer accepted for this event.'}
+                    </p>
+                  </div>
+                  {canViewGallery && (
+                    <Button
                       type="button"
-                      onClick={() => {
-                        selectedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
-                        setSelectedFiles([]);
-                      }}
-                      className="text-rose-600 hover:underline text-xs"
+                      size="sm"
+                      onClick={() => handleBrowseEventGallery(selectedUploadEvent.title)}
+                      className="rounded-lg text-xs bg-primary text-on-primary gap-1.5"
                     >
-                      Clear all
-                    </button>
+                      <Images className="w-3.5 h-3.5" />
+                      <span>Browse Gallery</span>
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={handleUploadSubmit} className="space-y-4">
+                  <div
+                    onDragEnter={handleDrag}
+                    onDragLeave={handleDrag}
+                    onDragOver={handleDrag}
+                    onDrop={handleDrop}
+                    className={cn(
+                      'p-8 rounded-xl border-2 border-dashed text-center transition-colors flex flex-col items-center justify-center space-y-2.5 cursor-pointer',
+                      dragActive
+                        ? 'border-primary bg-primary/5'
+                        : 'border-outline-variant/80 bg-surface-container-lowest hover:border-primary/50'
+                    )}
+                    onClick={() => document.getElementById('media-file-input')?.click()}
+                  >
+                    <input
+                      id="media-file-input"
+                      type="file"
+                      multiple
+                      accept="image/*,video/*"
+                      onChange={(e) => e.target.files && processFiles(e.target.files)}
+                      className="hidden"
+                    />
+                    <UploadCloud className="w-8 h-8 text-primary" />
+                    <div className="space-y-0.5">
+                      <div className="text-sm font-semibold text-on-surface">
+                        Drop photos or videos here, or click to browse
+                      </div>
+                      <p className="text-xs text-on-surface-variant">
+                        Saved directly into &ldquo;{selectedUploadEvent.title}&rdquo; on Google Drive (JPG, PNG, WebP, GIF, MP4, WebM, MOV up to 50 MB)
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-                    {selectedFiles.map((f, idx) => (
-                      <div
-                        key={idx}
-                        className="relative rounded-lg overflow-hidden aspect-video bg-surface-container border border-outline-variant/40"
-                      >
-                        {f.mediaType === 'image' ? (
-                          <img
-                            src={f.previewUrl}
-                            alt="Preview"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-black flex items-center justify-center text-white">
-                            <Film className="w-5 h-5 text-zinc-400" />
-                          </div>
-                        )}
+                  {selectedFiles.length > 0 && (
+                    <div className="space-y-2 bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/60">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-on-surface">
+                          Queue ({selectedFiles.length} {selectedFiles.length === 1 ? 'file' : 'files'})
+                        </span>
                         <button
                           type="button"
-                          onClick={() => handleRemoveFile(idx)}
-                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/75 text-white hover:bg-rose-600 transition-colors"
-                          title="Remove"
+                          onClick={() => {
+                            selectedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+                            setSelectedFiles([]);
+                          }}
+                          className="text-rose-600 hover:underline text-xs"
                         >
-                          <X className="w-3 h-3" />
+                          Clear all
                         </button>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
-              <div className="bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/60 space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs font-medium">
-                      Event Name <span className="text-on-surface-variant">(Drive folder name)</span>
-                    </Label>
-                    <Input
-                      value={uploadEventTitle}
-                      onChange={(e) => setUploadEventTitle(e.target.value)}
-                      placeholder="e.g. Symphony Eve Culturals 2026"
-                      required
-                      className="rounded-lg text-xs"
-                    />
-                  </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                        {selectedFiles.map((f, idx) => (
+                          <div
+                            key={idx}
+                            className="relative rounded-lg overflow-hidden aspect-video bg-surface-container border border-outline-variant/40"
+                          >
+                            {f.mediaType === 'image' ? (
+                              <img
+                                src={f.previewUrl}
+                                alt="Preview"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-black flex items-center justify-center text-white">
+                                <Film className="w-5 h-5 text-zinc-400" />
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFile(idx)}
+                              className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/75 text-white hover:bg-rose-600 transition-colors"
+                              title="Remove"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-                  <div className="space-y-1">
-                    <Label className="text-xs font-medium">Album Category</Label>
-                    <select
-                      value={uploadCategory}
-                      onChange={(e) => setUploadCategory(e.target.value as MediaCategory)}
-                      className="w-full h-10 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
-                    >
-                      <option value="Culturals">Culturals</option>
-                      <option value="Hackathons">Hackathons</option>
-                      <option value="Symposiums">Symposiums</option>
-                      <option value="Sports">Sports</option>
-                      <option value="Campus Life">Campus Life</option>
-                    </select>
-                  </div>
-                </div>
+                  <div className="bg-surface-container-lowest p-5 rounded-xl border border-outline-variant/60 space-y-3.5">
+                    <div className="space-y-1">
+                      <Label className="text-xs font-medium">Caption (Optional)</Label>
+                      <Textarea
+                        value={uploadCaption}
+                        onChange={(e) => setUploadCaption(e.target.value)}
+                        placeholder="Brief description of the moment..."
+                        rows={2}
+                        className="rounded-lg text-xs resize-none"
+                      />
+                    </div>
 
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium">Caption (Optional)</Label>
-                  <Textarea
-                    value={uploadCaption}
-                    onChange={(e) => setUploadCaption(e.target.value)}
-                    placeholder="Brief description of the moment..."
-                    rows={2}
-                    className="rounded-lg text-xs resize-none"
-                  />
-                </div>
-
-                {isUploading && (
-                  <div className="w-full h-1.5 bg-surface-container rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-primary transition-all duration-200"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                )}
-
-                <div className="pt-1 flex items-center justify-between">
-                  <span className="text-xs text-on-surface-variant">
-                    Uploading as {user?.full_name || 'Campus User'}
-                  </span>
-
-                  <Button
-                    type="submit"
-                    disabled={isUploading || selectedFiles.length === 0}
-                    className="rounded-lg text-xs bg-primary text-on-primary font-medium px-5"
-                  >
-                    {isUploading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
-                        <span>Uploading ({uploadProgress}%)</span>
-                      </>
-                    ) : (
-                      `Upload ${selectedFiles.length} file(s)`
+                    {isUploading && (
+                      <div className="w-full h-1.5 bg-surface-container rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-primary transition-all duration-200"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
                     )}
-                  </Button>
-                </div>
-              </div>
-            </form>
+
+                    <div className="pt-1 flex justify-end">
+                      <Button
+                        type="submit"
+                        disabled={isUploading || selectedFiles.length === 0}
+                        className="rounded-lg text-xs bg-primary text-on-primary font-medium px-5"
+                      >
+                        {isUploading ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                            <span>Uploading ({uploadProgress}%)</span>
+                          </>
+                        ) : (
+                          `Upload ${selectedFiles.length} file(s)`
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1525,6 +2091,51 @@ export function MediaHubView() {
           targetId={reportingItem.id}
           targetTitle={reportingItem.title}
           targetIssuer={reportingItem.eventTitle}
+        />
+      )}
+
+      {/* Authority-only Event Delete Confirmation (keeps Google Drive media intact) */}
+      <ConfirmDeleteDialog
+        isOpen={Boolean(deletingMediaEvent)}
+        onClose={() => !isDeletingMediaEvent && setDeletingMediaEvent(null)}
+        onConfirm={handleConfirmDeleteMediaEvent}
+        isLoading={isDeletingMediaEvent}
+        title="Delete Upload Event?"
+        description={
+          deletingMediaEvent ? (
+            <span>
+              This removes <strong>{deletingMediaEvent.title}</strong> from the Upload page. Existing photos and videos in the Gallery and Google Drive will NOT be deleted.
+            </span>
+          ) : null
+        }
+      />
+
+      {/* Upload Event Create / Edit Dialog */}
+      {canManageMedia && (
+        <MediaEventDialog
+          open={isEventDialogOpen}
+          onOpenChange={setIsEventDialogOpen}
+          event={editingMediaEvent}
+          onSaved={(saved) => {
+            setMediaEvents((prev) => {
+              const exists = prev.some((item) => item.id === saved.id);
+              if (exists) {
+                return prev.map((item) => (item.id === saved.id ? saved : item));
+              }
+              return [saved, ...prev];
+            });
+          }}
+        />
+      )}
+
+      {/* Developer, Faculty & Media Club President Access Control Dialog */}
+      {canControlMediaAccess && (
+        <MediaHubAccessDialog
+          open={isAccessDialogOpen}
+          onOpenChange={setIsAccessDialogOpen}
+          config={mediaAccessConfig}
+          customRoles={customRolesForDialog}
+          onSaved={(nextConfig) => setMediaAccessConfig(nextConfig)}
         />
       )}
     </div>

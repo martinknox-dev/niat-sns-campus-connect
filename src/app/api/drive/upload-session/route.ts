@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { BUCKET_CONFIG } from '@/lib/storage';
 import { driveUploadSessionSchema } from '@/lib/validations';
-import { initiateDriveResumableUpload, isDriveConfigured } from '@/lib/googleDrive';
+import {
+  getUserMediaAccessServer,
+  initiateDriveResumableUpload,
+  isDriveConfigured,
+} from '@/lib/googleDrive';
 
 export async function POST(request: NextRequest) {
   try {
@@ -39,6 +43,16 @@ export async function POST(request: NextRequest) {
     }
 
     const { fileName, mimeType, fileSize, bucket, eventTitle } = parsed.data;
+    if (bucket === 'campus-media') {
+      const access = await getUserMediaAccessServer(supabase, user.id);
+      if (!access.upload && !access.manage) {
+        return NextResponse.json(
+          { error: 'You do not have permission to upload Campus Media.' },
+          { status: 403 }
+        );
+      }
+    }
+
     const config = BUCKET_CONFIG[bucket];
     if (fileSize > config.maxSizeBytes) {
       return NextResponse.json(

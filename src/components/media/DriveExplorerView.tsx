@@ -77,6 +77,8 @@ interface DriveQuota {
   usageBytes: number;
   usageInDriveBytes: number;
   usageInTrashBytes: number;
+  folderBytes: number;
+  folderFileCount: number;
   accountEmail: string | null;
 }
 
@@ -407,10 +409,29 @@ export function DriveExplorerView({
   );
 
   const quota = data?.quota;
+  const folderBytes = quota?.folderBytes ?? 0;
   const quotaPct =
     quota?.limitBytes && quota.limitBytes > 0
-      ? Math.min(100, Math.round((quota.usageBytes / quota.limitBytes) * 100))
+      ? Math.min(100, Math.round((folderBytes / quota.limitBytes) * 100))
       : null;
+
+  const currentFolderStats = useMemo(() => {
+    if (!data) return null;
+    let photos = 0;
+    let videos = 0;
+    for (const file of data.files) {
+      if (file.mimeType.startsWith('image/')) {
+        photos += 1;
+      } else if (file.mimeType.startsWith('video/')) {
+        videos += 1;
+      }
+    }
+    return {
+      photos,
+      videos,
+      total: data.folders.length + data.files.length,
+    };
+  }, [data]);
 
   return (
     <div className="space-y-4">
@@ -420,7 +441,7 @@ export function DriveExplorerView({
           <HardDrive className="w-5 h-5 text-on-surface-variant shrink-0" />
           <div className="min-w-0">
             <div className="text-sm font-semibold text-on-surface truncate">
-              Campus Google Drive Storage
+              Campus Media Drive Storage
             </div>
             <div className="text-xs text-on-surface-variant truncate">
               {quota?.accountEmail
@@ -432,18 +453,14 @@ export function DriveExplorerView({
 
         <div className="w-full sm:w-72 space-y-1.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-on-surface-variant">
-              {quota ? `${formatFileSize(quota.usageInDriveBytes)} in Drive` : 'Checking quota...'}
+            <span className="font-mono font-medium text-on-surface">
+              {quota ? formatFileSize(folderBytes) : 'Calculating...'}
             </span>
             {quota?.limitBytes ? (
-              <span className="font-mono text-[11px] text-on-surface">
-                {formatFileSize(quota.usageBytes)} / {formatFileSize(quota.limitBytes)}
-              </span>
-            ) : (
               <span className="font-mono text-[11px] text-on-surface-variant">
-                {quota ? `${formatFileSize(quota.usageBytes)} total` : ''}
+                {formatFileSize(quota.limitBytes)} limit
               </span>
-            )}
+            ) : null}
           </div>
           {quotaPct !== null && (
             <div className="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
@@ -459,9 +476,9 @@ export function DriveExplorerView({
       {/* Explorer Workspace */}
       <div className="bg-surface-container-lowest border border-outline-variant/60 rounded-xl overflow-hidden">
         {/* Toolbar & Breadcrumbs */}
-        <div className="p-3.5 border-b border-outline-variant/50 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="p-3.5 border-b border-outline-variant/50 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Breadcrumb Path */}
-          <div className="flex items-center gap-1 flex-wrap text-xs">
+          <div className="flex items-center gap-1 flex-wrap text-xs min-w-0 flex-1">
             {(data?.breadcrumbs || []).map((crumb, idx, arr) => {
               const isLast = idx === arr.length - 1;
               return (
@@ -487,8 +504,32 @@ export function DriveExplorerView({
             })}
           </div>
 
+          {/* Current Folder Media & Total Counts */}
+          {currentFolderStats && (
+            <div className="flex items-center gap-3 text-xs text-on-surface-variant shrink-0">
+              <span className="inline-flex items-center gap-1 font-mono">
+                <ImageIcon className="w-3.5 h-3.5 text-sky-500" />
+                <span>{currentFolderStats.photos}</span>
+                <span className="font-sans">
+                  {currentFolderStats.photos === 1 ? 'Photo' : 'Photos'}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono">
+                <Film className="w-3.5 h-3.5 text-violet-500" />
+                <span>{currentFolderStats.videos}</span>
+                <span className="font-sans">
+                  {currentFolderStats.videos === 1 ? 'Video' : 'Videos'}
+                </span>
+              </span>
+              <span className="text-outline-variant">·</span>
+              <span className="font-mono font-medium text-on-surface">
+                {currentFolderStats.total} total
+              </span>
+            </div>
+          )}
+
           {/* Search + Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <div className="relative w-full sm:w-52">
               <Search className="w-3.5 h-3.5 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2" />
               <Input

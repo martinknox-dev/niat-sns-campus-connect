@@ -773,8 +773,56 @@ export type Database = {
           },
         ]
       }
+      media_events: {
+        Row: {
+          album_category: string
+          banner_url: string | null
+          closes_at: string | null
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          is_open: boolean
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          album_category?: string
+          banner_url?: string | null
+          closes_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          is_open?: boolean
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          album_category?: string
+          banner_url?: string | null
+          closes_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          is_open?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "media_events_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       media_season_config: {
         Row: {
+          access_config: Json
           active_event_name: string
           closing_date: string | null
           id: boolean
@@ -785,6 +833,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          access_config?: Json
           active_event_name?: string
           closing_date?: string | null
           id?: boolean
@@ -795,6 +844,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          access_config?: Json
           active_event_name?: string
           closing_date?: string | null
           id?: boolean
@@ -1650,6 +1700,22 @@ export type Database = {
       update_role_permissions: {
         Args: { p_permissions: Json; p_role_key: string }
         Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
+      }
+      is_media_club_president: {
+        Args: { check_user_id?: string }
+        Returns: boolean
+      }
+      is_media_hub_admin: {
+        Args: { check_user_id?: string }
+        Returns: boolean
+      }
+      has_media_hub_feature: {
+        Args: { p_feature: string; check_user_id?: string }
+        Returns: boolean
+      }
+      update_media_hub_access_config: {
+        Args: { p_access_config: Json }
+        Returns: Database["public"]["Tables"]["media_season_config"]["Row"]
       }
     }
     Enums: {
