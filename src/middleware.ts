@@ -79,13 +79,19 @@ export async function middleware(request: NextRequest) {
   }
 
   // 2. Fetch Role Permissions Matrix (and user's roles if authenticated) concurrently
-  const [permissionsRes, profileRes, membershipsRes] = await Promise.all([
+  const [permissionsRes, profileRes, membershipsRes, repRes, customRolesRes] = await Promise.all([
     supabase.from('role_permissions').select('role_key, permissions'),
     user
       ? supabase.from('profiles').select('system_role').eq('id', user.id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     user
       ? supabase.from('club_memberships').select('role').eq('user_id', user.id)
+      : Promise.resolve({ data: [], error: null }),
+    user
+      ? supabase.from('class_representatives').select('id').eq('student_id', user.id).limit(1)
+      : Promise.resolve({ data: [], error: null }),
+    user
+      ? supabase.from('user_custom_roles').select('role_key').eq('user_id', user.id)
       : Promise.resolve({ data: [], error: null }),
   ])
 
@@ -127,7 +133,9 @@ export async function middleware(request: NextRequest) {
       !permissionsRes.error ? (permissionsRes.data as any) : null
     )
     const clubRoles = (membershipsRes.data || []).map((m: { role: string }) => m.role)
-    const effectiveRoles = resolveEffectiveRoles(systemRole, clubRoles)
+    const isClassRep = Boolean(repRes.data && repRes.data.length > 0)
+    const customRoles = (customRolesRes.data || []).map((r: { role_key: string }) => r.role_key)
+    const effectiveRoles = resolveEffectiveRoles(systemRole, clubRoles, isClassRep, customRoles)
 
     if (!hasEffectivePermission(effectiveRoles, matrix, routePermKey)) {
       return createRedirect(

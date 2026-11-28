@@ -1,18 +1,19 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users,
   Search,
-  Building2,
   Crown,
   Award,
-  Loader2,
-  Sparkles,
+  UserPlus,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
+import { useAuth } from '@/context/AuthContext';
 import { ClubsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
+import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog';
 import { getInitials } from '@/lib/utils';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import type { Club } from '@/types/database.types';
@@ -29,50 +30,61 @@ const CLUB_DIRECTORY_SORT_OPTIONS: SortOption<ClubDirectorySortOption>[] = [
 interface ClubWithLeadership extends Club {
   president_name?: string | null;
   vice_president_name?: string | null;
+  member_count?: number;
 }
 
 let clubsMemoryCache: ClubWithLeadership[] | null = null;
 
 export function ClubsDirectoryView() {
   const [supabase] = useState(() => createClient());
+  const { isDeveloper, isFaculty, canManageClub, hasPermission } = useAuth();
   const [clubs, setClubs] = useState<ClubWithLeadership[]>(() => clubsMemoryCache || []);
   const [isLoading, setIsLoading] = useState(() => !clubsMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<ClubDirectorySortOption>('name-asc');
+  const [activeClubForMembers, setActiveClubForMembers] = useState<ClubWithLeadership | null>(null);
+
+  const fetchClubs = useCallback(async () => {
+    if (!clubsMemoryCache) {
+      setIsLoading(true);
+    }
+    try {
+      const { data: clubsData, error } = await supabase
+        .from('clubs')
+        .select('*')
+        .order('name', { ascending: true });
+
+      if (!error && clubsData) {
+        const [{ data: profiles }, { data: membershipRows }] = await Promise.all([
+          supabase.from('profiles').select('id, full_name'),
+          supabase.from('club_memberships').select('club_id'),
+        ]);
+
+        const profileMap = new Map((profiles || []).map((p) => [p.id, p.full_name]));
+        const countMap = new Map<string, number>();
+        (membershipRows || []).forEach((m) => {
+          countMap.set(m.club_id, (countMap.get(m.club_id) || 0) + 1);
+        });
+
+        const enriched = clubsData.map((club) => ({
+          ...club,
+          president_name: club.president_id ? profileMap.get(club.president_id) : null,
+          vice_president_name: club.vice_president_id ? profileMap.get(club.vice_president_id) : null,
+          member_count: countMap.get(club.id) || 0,
+        }));
+        clubsMemoryCache = enriched;
+        setClubs(enriched);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsLoading(false);
+    }
+  }, [supabase]);
 
   useEffect(() => {
-    async function fetchClubs() {
-      if (!clubsMemoryCache) {
-        setIsLoading(true);
-      }
-      try {
-        const { data: clubsData, error } = await supabase
-          .from('clubs')
-          .select('*')
-          .order('name', { ascending: true });
-
-        if (!error && clubsData) {
-          const { data: profiles } = await supabase
-            .from('profiles')
-            .select('id, full_name');
-          const profileMap = new Map((profiles || []).map((p) => [p.id, p.full_name]));
-
-          const enriched = clubsData.map((club) => ({
-            ...club,
-            president_name: club.president_id ? profileMap.get(club.president_id) : null,
-            vice_president_name: club.vice_president_id ? profileMap.get(club.vice_president_id) : null,
-          }));
-          clubsMemoryCache = enriched;
-          setClubs(enriched);
-        }
-      } catch {
-        // ignore
-      } finally {
-        setIsLoading(false);
-      }
-    }
     fetchClubs();
-  }, [supabase]);
+  }, [fetchClubs]);
 
   const filtered = clubs
     .filter((club) => {
@@ -209,18 +221,55 @@ export function ClubsDirectoryView() {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-surface-container flex items-center justify-between">
+              <div className="pt-3 border-t border-surface-container flex items-center justify-between gap-2">
                 <span className="font-mono text-[11px] text-on-surface-variant">
-                  Status: Active
+                  {club.member_count ?? 0} {(club.member_count ?? 0) === 1 ? 'member' : 'members'}
                 </span>
-                <span className="font-sans text-xs text-primary font-medium flex items-center gap-1">
-                  <span>Official Chapter</span>
-                </span>
+                {(isDeveloper ||
+                  isFaculty ||
+                  hasPermission('action.clubs.manage') ||
+                  canManageClub(club.id)) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setActiveClubForMembers(club)}
+                    className="h-7 px-2.5 rounded-lg text-xs font-medium border-outline-variant/60 gap-1.5"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-primary" />
+                    <span>Manage Members</span>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setActiveClubForMembers(club)}
+                    className="h-7 px-2.5 rounded-lg text-xs font-medium text-primary gap-1.5"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>View Roster</span>
+                  </Button>
+                )}
               </div>
             </div>
           ))}
         </div>
       )}
+
+      <ClubMembersDialog
+        club={activeClubForMembers}
+        isOpen={Boolean(activeClubForMembers)}
+        onClose={() => setActiveClubForMembers(null)}
+        canManage={
+          Boolean(activeClubForMembers) &&
+          (isDeveloper ||
+            isFaculty ||
+            hasPermission('action.clubs.manage') ||
+            canManageClub(activeClubForMembers!.id))
+        }
+        onMembershipChanged={fetchClubs}
+      />
     </div>
   );
 }

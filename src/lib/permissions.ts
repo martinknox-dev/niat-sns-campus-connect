@@ -1,12 +1,14 @@
 import type { DashboardView } from '@/types';
 
-export type ConfigurableRoleKey =
+export type BuiltInRoleKey =
   | 'student'
-  | 'core_lead'
+  | 'class_rep'
   | 'vice_president'
   | 'president'
   | 'faculty'
   | 'developer';
+
+export type ConfigurableRoleKey = BuiltInRoleKey | (string & {});
 
 export type PagePermissionKey =
   | 'page.feed'
@@ -37,8 +39,163 @@ export type ActionPermissionKey =
 
 export type PermissionKey = PagePermissionKey | ActionPermissionKey;
 
+export type ModuleAccessLevel = 'none' | 'read' | 'write';
+
+export interface ModuleAccessDefinition {
+  id: string;
+  label: string;
+  group: 'Core Campus' | 'Academics & Media' | 'Campus Tools' | 'Governance';
+  pageKey: PagePermissionKey;
+  actionKey?: ActionPermissionKey;
+  readSummary: string;
+  writeSummary: string;
+}
+
+export const MODULE_ACCESS_CATALOG: ModuleAccessDefinition[] = [
+  {
+    id: 'feed',
+    label: 'Home / Circulars',
+    group: 'Core Campus',
+    pageKey: 'page.feed',
+    actionKey: 'action.notices.publish',
+    readSummary: 'Read feed & submit notices for review',
+    writeSummary: 'Publish circulars directly & manage',
+  },
+  {
+    id: 'events',
+    label: 'Events Hub',
+    group: 'Core Campus',
+    pageKey: 'page.events',
+    actionKey: 'action.events.manage',
+    readSummary: 'Browse events & register passes',
+    writeSummary: 'Create, edit, delete & attendance',
+  },
+  {
+    id: 'resources',
+    label: 'Learning Resources',
+    group: 'Academics & Media',
+    pageKey: 'page.resources',
+    actionKey: 'action.resources.moderate',
+    readSummary: 'Browse, share & preview resources',
+    writeSummary: 'Moderate & delete any resource',
+  },
+  {
+    id: 'media',
+    label: 'Campus Media Hub',
+    group: 'Academics & Media',
+    pageKey: 'page.media',
+    actionKey: 'action.media.season_toggle',
+    readSummary: 'Browse, upload & report media',
+    writeSummary: 'Delete, move/rename Drive & season',
+  },
+  {
+    id: 'forms',
+    label: 'Forms & Compliance',
+    group: 'Campus Tools',
+    pageKey: 'page.forms',
+    actionKey: 'action.forms.manage',
+    readSummary: 'View & complete assigned forms',
+    writeSummary: 'Create, edit, pin & delete forms',
+  },
+  {
+    id: 'opportunities',
+    label: 'Opportunities Hub',
+    group: 'Campus Tools',
+    pageKey: 'page.opportunities',
+    actionKey: 'action.opportunities.manage',
+    readSummary: 'Browse & submit for review',
+    writeSummary: 'Publish directly, edit & delete',
+  },
+  {
+    id: 'clubs',
+    label: 'Clubs Directory',
+    group: 'Campus Tools',
+    pageKey: 'page.clubs',
+    actionKey: 'action.clubs.manage',
+    readSummary: 'View clubs & leadership rosters',
+    writeSummary: 'Create, edit & manage clubs',
+  },
+  {
+    id: 'vault',
+    label: 'Showcase & Vault',
+    group: 'Campus Tools',
+    pageKey: 'page.vault',
+    actionKey: 'action.vault.manage',
+    readSummary: 'Browse & submit projects for review',
+    writeSummary: 'Publish directly, edit & delete',
+  },
+  {
+    id: 'teams',
+    label: 'Team Finder',
+    group: 'Campus Tools',
+    pageKey: 'page.teams',
+    readSummary: 'Browse, post & join squads',
+    writeSummary: 'Full squad access',
+  },
+  {
+    id: 'reports',
+    label: 'Campus Reports',
+    group: 'Governance',
+    pageKey: 'page.reports',
+    actionKey: 'action.reports.manage',
+    readSummary: 'View submitted campus reports',
+    writeSummary: 'Investigate, resolve & dismiss',
+  },
+  {
+    id: 'classes',
+    label: 'Class Management',
+    group: 'Governance',
+    pageKey: 'page.classes',
+    actionKey: 'action.classes.manage',
+    readSummary: 'View class rosters & CRs',
+    writeSummary: 'Create classes, import & assign CRs',
+  },
+  {
+    id: 'reviews',
+    label: 'Review Submissions',
+    group: 'Governance',
+    pageKey: 'page.reviews',
+    actionKey: 'action.reviews.moderate',
+    readSummary: 'View pending submission queue',
+    writeSummary: 'Approve, edit & delete submissions',
+  },
+];
+
+export function getModuleAccessLevel(
+  perms: RolePermissionsMap | undefined,
+  mod: ModuleAccessDefinition
+): ModuleAccessLevel {
+  if (!perms) return 'none';
+  const hasPage = Boolean(perms[mod.pageKey]);
+  const hasAction = mod.actionKey ? Boolean(perms[mod.actionKey]) : false;
+
+  if (!hasPage && !hasAction) return 'none';
+  if (mod.actionKey && hasAction) return 'write';
+  if (!mod.actionKey && hasPage) return 'write';
+  return 'read';
+}
+
+export function applyModuleAccessLevel(
+  perms: RolePermissionsMap,
+  mod: ModuleAccessDefinition,
+  level: ModuleAccessLevel
+): RolePermissionsMap {
+  const next: RolePermissionsMap = { ...perms };
+  if (level === 'none') {
+    next[mod.pageKey] = false;
+    if (mod.actionKey) next[mod.actionKey] = false;
+  } else if (level === 'read') {
+    next[mod.pageKey] = true;
+    if (mod.actionKey) next[mod.actionKey] = false;
+  } else {
+    next[mod.pageKey] = true;
+    if (mod.actionKey) next[mod.actionKey] = true;
+  }
+  return next;
+}
+
 export type RolePermissionsMap = Record<PermissionKey, boolean>;
-export type RolePermissionsMatrix = Record<ConfigurableRoleKey, RolePermissionsMap>;
+export type RolePermissionsMatrix = Record<string, RolePermissionsMap>;
 
 export interface PermissionDefinition {
   key: PermissionKey;
@@ -56,16 +213,22 @@ export interface RoleMetadata {
   badgeColor: string;
 }
 
-export const ROLE_ORDER: ConfigurableRoleKey[] = [
+export interface RoleCatalogEntry extends RoleMetadata {
+  isSystem: boolean;
+}
+
+export const ROLE_ORDER: BuiltInRoleKey[] = [
   'student',
-  'core_lead',
+  'class_rep',
   'vice_president',
   'president',
   'faculty',
   'developer',
 ];
 
-export const ROLE_METADATA: Record<ConfigurableRoleKey, RoleMetadata> = {
+export const BUILT_IN_ROLE_KEYS = new Set<string>(ROLE_ORDER);
+
+export const ROLE_METADATA: Record<BuiltInRoleKey, RoleMetadata> = {
   student: {
     key: 'student',
     label: 'Student',
@@ -73,17 +236,17 @@ export const ROLE_METADATA: Record<ConfigurableRoleKey, RoleMetadata> = {
     description: 'Standard student accounts without club executive positions.',
     badgeColor: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   },
-  core_lead: {
-    key: 'core_lead',
-    label: 'Core Lead',
-    shortLabel: 'Core Lead',
-    description: 'Club committee core leads overseeing club activities.',
+  class_rep: {
+    key: 'class_rep',
+    label: 'Class Rep',
+    shortLabel: 'Class Rep',
+    description: 'Class Representatives with tools scoped strictly to their assigned class(es).',
     badgeColor: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300',
   },
   vice_president: {
     key: 'vice_president',
     label: 'Vice President',
-    shortLabel: 'VP',
+    shortLabel: 'Vice President',
     description: 'Club Vice Presidents and Deputy Student Council leads.',
     badgeColor: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300',
   },
@@ -109,6 +272,11 @@ export const ROLE_METADATA: Record<ConfigurableRoleKey, RoleMetadata> = {
     badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
   },
 };
+
+export const DEFAULT_ROLE_CATALOG: RoleCatalogEntry[] = ROLE_ORDER.map((key) => ({
+  ...ROLE_METADATA[key],
+  isSystem: true,
+}));
 
 export const PERMISSION_CATALOG: PermissionDefinition[] = [
   // Pages & Navigation Access
@@ -329,29 +497,29 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reviews.moderate': false,
     'action.classes.manage': false,
   },
-  core_lead: {
+  class_rep: {
     'page.feed': true,
     'page.events': true,
     'page.resources': true,
     'page.media': true,
     'page.forms': true,
-    'page.opportunities': true,
-    'page.clubs': true,
-    'page.vault': true,
-    'page.teams': true,
-    'page.reports': true,
-    'page.classes': false,
-    'page.reviews': true,
+    'page.opportunities': false,
+    'page.clubs': false,
+    'page.vault': false,
+    'page.teams': false,
+    'page.reports': false,
+    'page.classes': true,
+    'page.reviews': false,
     'action.notices.publish': false,
-    'action.events.manage': true,
+    'action.events.manage': false,
     'action.forms.manage': true,
     'action.opportunities.manage': false,
     'action.clubs.manage': false,
     'action.vault.manage': false,
     'action.resources.moderate': false,
     'action.media.season_toggle': false,
-    'action.reports.manage': true,
-    'action.reviews.moderate': true,
+    'action.reports.manage': false,
+    'action.reviews.moderate': false,
     'action.classes.manage': false,
   },
   vice_president: {
@@ -437,12 +605,22 @@ export const ROUTE_PERMISSION_MAP: Record<string, PagePermissionKey> = {
 };
 
 /**
- * Resolves all active permission roles for a user combining their `system_role`
- * and elevated `club_memberships` roles (`core_lead`, `vice_president`, `president`).
+ * Builds an empty/student-level permission map for newly created custom roles.
+ */
+export function buildDefaultCustomRolePermissions(): RolePermissionsMap {
+  return { ...DEFAULT_ROLE_PERMISSIONS.student };
+}
+
+/**
+ * Resolves all active permission roles for a user combining their `system_role`,
+ * elevated `club_memberships` roles (`vice_president`, `president`),
+ * Class Representative status (`class_rep`), and assigned custom roles.
  */
 export function resolveEffectiveRoles(
   systemRole?: string | null,
-  clubRoles: string[] = []
+  clubRoles: string[] = [],
+  isClassRep = false,
+  customRoles: string[] = []
 ): ConfigurableRoleKey[] {
   const roles = new Set<ConfigurableRoleKey>();
 
@@ -459,12 +637,18 @@ export function resolveEffectiveRoles(
   }
 
   for (const clubRole of clubRoles) {
-    if (
-      clubRole === 'core_lead' ||
-      clubRole === 'vice_president' ||
-      clubRole === 'president'
-    ) {
+    if (clubRole === 'vice_president' || clubRole === 'president') {
       roles.add(clubRole);
+    }
+  }
+
+  if (isClassRep) {
+    roles.add('class_rep');
+  }
+
+  for (const customRole of customRoles) {
+    if (customRole && customRole !== 'developer' && customRole !== 'core_lead') {
+      roles.add(customRole);
     }
   }
 
@@ -472,14 +656,60 @@ export function resolveEffectiveRoles(
 }
 
 /**
- * Merges database `role_permissions` rows over `DEFAULT_ROLE_PERMISSIONS` safely.
+ * Normalizes built-in and custom role rows from `role_permissions` into an ordered catalog.
+ */
+export function normalizeRoleCatalog(
+  rows?: Array<{
+    role_key: string;
+    label?: string | null;
+    description?: string | null;
+    is_system?: boolean | null;
+  }> | null
+): RoleCatalogEntry[] {
+  const rowMap = new Map<string, { role_key: string; label?: string | null; description?: string | null; is_system?: boolean | null }>();
+  for (const row of rows || []) {
+    if (row.role_key === 'core_lead') continue;
+    rowMap.set(row.role_key, row);
+  }
+
+  const catalog: RoleCatalogEntry[] = ROLE_ORDER.map((key) => {
+    const meta = ROLE_METADATA[key];
+    const row = rowMap.get(key);
+    return {
+      ...meta,
+      label: row?.label || meta.label,
+      description: row?.description || meta.description,
+      isSystem: true,
+    };
+  });
+
+  const customEntries: RoleCatalogEntry[] = [];
+  for (const row of rows || []) {
+    if (BUILT_IN_ROLE_KEYS.has(row.role_key) || row.role_key === 'core_lead') continue;
+    const label = (row.label || row.role_key).trim();
+    customEntries.push({
+      key: row.role_key,
+      label,
+      shortLabel: label.length > 14 ? `${label.slice(0, 12)}…` : label,
+      description: row.description || 'Custom role defined in Role Access Control.',
+      badgeColor: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300',
+      isSystem: Boolean(row.is_system),
+    });
+  }
+
+  customEntries.sort((a, b) => a.label.localeCompare(b.label));
+  return [...catalog, ...customEntries];
+}
+
+/**
+ * Merges database `role_permissions` rows over `DEFAULT_ROLE_PERMISSIONS` safely (including custom roles).
  */
 export function normalizePermissionsMatrix(
   rows?: Array<{ role_key: string; permissions: unknown }> | null
 ): RolePermissionsMatrix {
   const matrix: RolePermissionsMatrix = {
     student: { ...DEFAULT_ROLE_PERMISSIONS.student },
-    core_lead: { ...DEFAULT_ROLE_PERMISSIONS.core_lead },
+    class_rep: { ...DEFAULT_ROLE_PERMISSIONS.class_rep },
     vice_president: { ...DEFAULT_ROLE_PERMISSIONS.vice_president },
     president: { ...DEFAULT_ROLE_PERMISSIONS.president },
     faculty: { ...DEFAULT_ROLE_PERMISSIONS.faculty },
@@ -489,10 +719,13 @@ export function normalizePermissionsMatrix(
   if (!rows) return matrix;
 
   for (const row of rows) {
-    const key = row.role_key as ConfigurableRoleKey;
-    // Developer always maintains permanent full permissions
-    if (key === 'developer') continue;
-    if (key in matrix && row.permissions && typeof row.permissions === 'object') {
+    const key = row.role_key;
+    // Developer always maintains permanent full permissions; legacy core_lead is ignored
+    if (!key || key === 'developer' || key === 'core_lead') continue;
+    if (!(key in matrix)) {
+      matrix[key] = buildDefaultCustomRolePermissions();
+    }
+    if (row.permissions && typeof row.permissions === 'object') {
       const rawPerms = row.permissions as Record<string, unknown>;
       for (const def of PERMISSION_CATALOG) {
         if (typeof rawPerms[def.key] === 'boolean') {
@@ -521,11 +754,25 @@ export function hasEffectivePermission(
 }
 
 /**
+ * Evaluates whether a permission is granted independently of the `class_rep` role
+ * (used to restrict `class_rep`-only authorities strictly to their own class(es)).
+ */
+export function hasNonRepEffectivePermission(
+  effectiveRoles: ConfigurableRoleKey[],
+  matrix: RolePermissionsMatrix,
+  permission: PermissionKey
+): boolean {
+  if (effectiveRoles.includes('developer')) {
+    return true;
+  }
+
+  return effectiveRoles
+    .filter((role) => role !== 'class_rep')
+    .some((role) => Boolean(matrix[role]?.[permission]));
+}
+
+/**
  * Determines whether a caller with `callerSystemRole` is authorized to modify `targetRole`.
- * Enforces the hierarchy:
- * - Developer cannot be edited by anyone.
- * - Faculty can be edited by Developer only (not by Faculty).
- * - Student, Core Lead, Vice President, President can be edited by Developer or Faculty.
  */
 export function canEditRolePermissions(
   callerSystemRole: string | null | undefined,
@@ -537,4 +784,25 @@ export function canEditRolePermissions(
     return targetRole !== 'faculty';
   }
   return false;
+}
+
+/**
+ * Whether the caller can create custom roles in Access Control.
+ */
+export function canCreateOrDeleteRoles(
+  callerSystemRole: string | null | undefined
+): boolean {
+  return callerSystemRole === 'developer' || callerSystemRole === 'faculty';
+}
+
+/**
+ * Whether a role row can be deleted by the caller.
+ */
+export function canDeleteCustomRole(
+  callerSystemRole: string | null | undefined,
+  roleKey: string,
+  isSystem = false
+): boolean {
+  if (isSystem || BUILT_IN_ROLE_KEYS.has(roleKey)) return false;
+  return canCreateOrDeleteRoles(callerSystemRole);
 }

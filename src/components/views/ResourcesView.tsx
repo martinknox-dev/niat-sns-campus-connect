@@ -40,8 +40,15 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
+import { usePostViews } from '@/hooks/usePostViews';
 import { formatRelativeTime } from '@/lib/dateUtils';
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone';
+import {
+  deleteDriveFileByUrlOrId,
+  extractDriveFileId,
+  getDrivePreviewUrl,
+} from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -93,14 +100,20 @@ export function ResourcesView() {
   const [supabase] = useState(() => createClient());
 
   const [resources, setResources] = useState<ResourceItem[]>([]);
+  const resourceIds = useMemo(() => resources.map((r) => r.id), [resources]);
+  const { statsById: resourceViewStats, recordView: recordResourceView } = usePostViews(
+    'resource',
+    resourceIds
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<ResourceTypeFilter>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('All');
   const [sortOption, setSortOption] = useState<'newest' | 'upvotes' | 'title'>('newest');
 
-  // Video Player Modal State
+  // Video & Drive PDF Preview Modal State
   const [activeVideo, setActiveVideo] = useState<{ id: string; title: string; youtubeId: string } | null>(null);
+  const [activeDrivePreview, setActiveDrivePreview] = useState<{ title: string; previewUrl: string } | null>(null);
 
   // Share Resource Dialog State
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -269,6 +282,7 @@ export function ResourcesView() {
     setDeleteLoading(true);
 
     try {
+      await deleteDriveFileByUrlOrId(deletingItem.url);
       const { error } = await supabase
         .from('learning_resources')
         .delete()
@@ -465,16 +479,24 @@ export function ResourcesView() {
               canModerateResources || (user?.id && item.created_by === user.id);
 
             return (
-              <div
+              <PostVisibilityTracker
                 key={item.id}
-                className="bg-surface-container-lowest rounded-2xl border border-outline-variant/70 shadow-xs flex flex-col justify-between overflow-hidden hover:border-primary/40 transition-all group"
+                postId={item.id}
+                recordView={recordResourceView}
+                className="h-full"
               >
-                {/* Media Preview or Banner */}
-                {item.resource_type === 'youtube' && youtubeId ? (
-                  <div
-                    onClick={() => setActiveVideo({ id: item.id, title: item.title, youtubeId })}
-                    className="relative aspect-video bg-black cursor-pointer overflow-hidden group/thumb"
-                  >
+                <div
+                  className="h-full bg-surface-container-lowest rounded-2xl border border-outline-variant/70 shadow-xs flex flex-col justify-between overflow-hidden hover:border-primary/40 transition-all group"
+                >
+                  {/* Media Preview or Banner */}
+                  {item.resource_type === 'youtube' && youtubeId ? (
+                    <div
+                      onClick={() => {
+                        recordResourceView(item.id);
+                        setActiveVideo({ id: item.id, title: item.title, youtubeId });
+                      }}
+                      className="relative aspect-video bg-black cursor-pointer overflow-hidden group/thumb"
+                    >
                     <img
                       src={`https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`}
                       alt={item.title}
@@ -516,15 +538,37 @@ export function ResourcesView() {
                       </div>
                     </div>
 
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-colors"
-                      title="Open external link"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
+                    <div className="flex items-center gap-1">
+                      {(item.resource_type === 'pdf' || item.resource_type === 'drive') &&
+                        extractDriveFileId(item.url) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              recordResourceView(item.id);
+                              const driveId = extractDriveFileId(item.url);
+                              if (driveId) {
+                                setActiveDrivePreview({
+                                  title: item.title,
+                                  previewUrl: getDrivePreviewUrl(driveId),
+                                });
+                              }
+                            }}
+                            className="px-2 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-[11px] font-semibold transition-colors"
+                            title="Preview in viewer"
+                          >
+                            Preview
+                          </button>
+                        )}
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-colors"
+                        title="Open external link"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    </div>
                   </div>
                 )}
 
@@ -564,6 +608,12 @@ export function ResourcesView() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    <PostViewBadge
+                      targetType="resource"
+                      targetId={item.id}
+                      targetTitle={item.title}
+                      stat={resourceViewStats[item.id]}
+                    />
                     {/* Upvote Button */}
                     <button
                       type="button"
@@ -584,7 +634,10 @@ export function ResourcesView() {
                     {item.resource_type === 'youtube' && youtubeId ? (
                       <button
                         type="button"
-                        onClick={() => setActiveVideo({ id: item.id, title: item.title, youtubeId })}
+                        onClick={() => {
+                          recordResourceView(item.id);
+                          setActiveVideo({ id: item.id, title: item.title, youtubeId });
+                        }}
                         className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold flex items-center gap-1"
                       >
                         <Play className="w-3 h-3 fill-current" />
@@ -595,6 +648,7 @@ export function ResourcesView() {
                         href={item.url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => recordResourceView(item.id)}
                         className="px-2.5 py-1 rounded-lg bg-primary text-on-primary hover:bg-primary-container text-xs font-semibold flex items-center gap-1 transition-all shadow-2xs"
                       >
                         {item.resource_type === 'pdf' ? (
@@ -622,12 +676,13 @@ export function ResourcesView() {
                         className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                         title="Delete resource"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
+              </div>
+              </PostVisibilityTracker>
             );
           })}
         </div>
@@ -661,6 +716,51 @@ export function ResourcesView() {
                 className="rounded-xl text-xs"
               >
                 Close Player
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 4b. Inline Google Drive PDF / Document Preview Modal */}
+      {activeDrivePreview && (
+        <Dialog
+          open={Boolean(activeDrivePreview)}
+          onOpenChange={(open) => !open && setActiveDrivePreview(null)}
+        >
+          <DialogContent className="max-w-4xl rounded-2xl bg-surface-container-lowest p-4 border border-outline-variant/60 shadow-2xl">
+            <DialogHeader className="pb-2">
+              <DialogTitle className="text-base font-bold font-sans text-on-surface flex items-center gap-2">
+                <FileText className="w-5 h-5 text-blue-600 shrink-0" />
+                <span className="truncate">{activeDrivePreview.title}</span>
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="relative w-full h-[72vh] rounded-xl overflow-hidden bg-black/5 border border-outline-variant/40">
+              <iframe
+                src={activeDrivePreview.previewUrl}
+                title={activeDrivePreview.title}
+                allow="autoplay"
+                className="w-full h-full border-0"
+              />
+            </div>
+
+            <DialogFooter className="pt-2 flex justify-between items-center gap-2">
+              <a
+                href={activeDrivePreview.previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open in Google Drive</span>
+              </a>
+              <Button
+                variant="outline"
+                onClick={() => setActiveDrivePreview(null)}
+                className="rounded-xl text-xs"
+              >
+                Close Viewer
               </Button>
             </DialogFooter>
           </DialogContent>

@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Loader2,
   CheckCircle2,
+  Camera,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
@@ -80,6 +81,12 @@ export function ReportIssueDialog({
           icon: <Calendar className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />,
           label: 'Campus Event',
           bgColor: 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+        };
+      case 'media':
+        return {
+          icon: <Camera className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />,
+          label: 'Campus Media',
+          bgColor: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
         };
       default:
         return {

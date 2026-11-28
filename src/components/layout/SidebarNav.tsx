@@ -42,7 +42,8 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
-  const { isDeveloper, isFaculty, canAccessView } = useAuth();
+  const { isDeveloper, isFaculty, isClassRep, hasNonRepPermission, canAccessView } = useAuth();
+  const isScopedClassRep = isClassRep && !isDeveloper && !isFaculty && !hasNonRepPermission('action.classes.manage');
   const canAccessReportsView = canAccessView('reports');
   const canAccessClasses = canAccessView('classes');
   const canAccessReviews = canAccessView('reviews');
@@ -378,7 +379,9 @@ export function SidebarNav({
             >
               <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
                 <GraduationCap className="w-5 h-5 shrink-0" />
-                <span className="font-sans text-sm truncate font-medium">Class Management</span>
+                <span className="font-sans text-sm truncate font-medium">
+                  {isScopedClassRep ? 'My Class' : 'Class Management'}
+                </span>
               </div>
             </button>
           )}

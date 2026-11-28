@@ -27,9 +27,9 @@ export function CampusAppShell({
 }: CampusAppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, authUser, isLoading, isDeveloper, canAccessReports, isFaculty, isPresident, isVicePresident } = useAuth();
-  const canAccessClasses = isDeveloper || isFaculty || isPresident || isVicePresident;
-  const canAccessReviews = isDeveloper || isFaculty || isPresident || isVicePresident || canAccessReports;
+  const { user, authUser, isLoading, isDeveloper, canAccessReports, canAccessView } = useAuth();
+  const canAccessClasses = isDeveloper || canAccessView('classes');
+  const canAccessReviews = isDeveloper || canAccessView('reviews');
 
   const isLoginPage = pathname === '/login';
   const isDevRoute = pathname?.startsWith('/dev') || requireDeveloper;

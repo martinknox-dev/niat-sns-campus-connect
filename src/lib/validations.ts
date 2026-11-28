@@ -308,3 +308,91 @@ export const promoteClassSchema = z.object({
 
 export type PromoteClassInput = z.infer<typeof promoteClassSchema>
 
+// ---------------------------------------------------------------------------
+// 8. Google Shared Drive & Media Hub Schemas
+// ---------------------------------------------------------------------------
+export const driveBucketEnum = z.enum(['campus-media', 'learning-resources'])
+
+export const driveUploadSessionSchema = z.object({
+  fileName: z
+    .string()
+    .trim()
+    .min(1, 'File name is required.')
+    .max(200, 'File name cannot exceed 200 characters.'),
+  mimeType: z
+    .string()
+    .trim()
+    .min(3, 'MIME type is required.')
+    .max(120, 'Invalid MIME type.'),
+  fileSize: z
+    .number()
+    .int('File size must be a whole byte count.')
+    .positive('File cannot be empty.'),
+  bucket: driveBucketEnum,
+  eventTitle: z
+    .string()
+    .trim()
+    .max(150, 'Event name cannot exceed 150 characters.')
+    .optional(),
+})
+
+export const driveCreateFolderSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Folder name is required.')
+    .max(120, 'Folder name cannot exceed 120 characters.'),
+  parentId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid parent folder ID.')
+    .optional(),
+})
+
+export const driveItemPatchSchema = z
+  .object({
+    newName: z
+      .string()
+      .trim()
+      .min(1, 'Name cannot be empty.')
+      .max(200, 'Name cannot exceed 200 characters.')
+      .optional(),
+    targetFolderId: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid target folder ID.')
+      .optional(),
+    removeParentId: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid source folder ID.')
+      .optional(),
+  })
+  .refine((data) => Boolean(data.newName || data.targetFolderId), {
+    message: 'Provide a new name or target folder.',
+  })
+
+export const driveFinalizeSchema = z.object({
+  fileId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid Google Drive file ID.'),
+  bucket: driveBucketEnum,
+})
+
+export const mediaSeasonUpdateSchema = z.object({
+  is_open: z.boolean(),
+  active_event_name: z
+    .string()
+    .trim()
+    .min(3, 'Event name must be at least 3 characters.')
+    .max(150, 'Event name cannot exceed 150 characters.'),
+  season_tagline: z
+    .string()
+    .trim()
+    .min(5, 'Tagline must be at least 5 characters.')
+    .max(300, 'Tagline cannot exceed 300 characters.'),
+  closing_date: z.string().trim().optional().nullable(),
+})
+
+

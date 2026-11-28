@@ -38,6 +38,8 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
+import { usePostViews } from '@/hooks/usePostViews';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import { toast } from 'sonner';
 
@@ -103,6 +105,11 @@ export function ShowcaseVaultView() {
   const [supabase] = useState(() => createClient());
 
   const [projects, setProjects] = useState<ShowcaseProject[]>(() => showcaseMemoryCache || []);
+  const projectIds = React.useMemo(() => projects.map((p) => p.id), [projects]);
+  const { statsById: showcaseViewStats, recordView: recordShowcaseView } = usePostViews(
+    'showcase',
+    projectIds
+  );
   const [isLoading, setIsLoading] = useState<boolean>(() => !showcaseMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<ShowcaseSortOption>('stars-desc');
@@ -714,12 +721,17 @@ export function ShowcaseVaultView() {
             const isPending = item.status === 'pending_review';
 
             return (
-              <div
+              <PostVisibilityTracker
                 key={item.id}
-                className={`bg-surface-container-lowest p-5 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4 hover:border-primary/40 transition-all ${
-                  isPending ? 'border-amber-300 bg-amber-50/20 dark:border-amber-700/60' : 'border-surface-container'
-                }`}
+                postId={item.id}
+                recordView={recordShowcaseView}
+                className="h-full"
               >
+                <div
+                  className={`h-full bg-surface-container-lowest p-5 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4 hover:border-primary/40 transition-all ${
+                    isPending ? 'border-amber-300 bg-amber-50/20 dark:border-amber-700/60' : 'border-surface-container'
+                  }`}
+                >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -790,6 +802,7 @@ export function ShowcaseVaultView() {
                       href={item.github_url}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => recordShowcaseView(item.id)}
                       className="px-3 py-1.5 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface font-sans text-xs flex items-center gap-1.5 transition-colors"
                     >
                       <Github className="w-3.5 h-3.5" />
@@ -801,12 +814,20 @@ export function ShowcaseVaultView() {
                         href={item.demo_url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => recordShowcaseView(item.id)}
                         className="px-3 py-1.5 rounded-full bg-primary text-on-primary hover:bg-primary-container font-sans text-xs flex items-center gap-1.5 transition-colors shadow-2xs"
                       >
                         <span>Demo</span>
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     )}
+
+                    <PostViewBadge
+                      targetType="showcase"
+                      targetId={item.id}
+                      targetTitle={item.title}
+                      stat={showcaseViewStats[item.id]}
+                    />
 
                     {/* Report Button (Hidden for Developer, Faculty, and Authorities with Report Access) */}
                     {canReport && (
@@ -857,6 +878,7 @@ export function ShowcaseVaultView() {
                   )}
                 </div>
               </div>
+              </PostVisibilityTracker>
             );
           })}
         </div>

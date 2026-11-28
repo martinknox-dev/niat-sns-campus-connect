@@ -11,6 +11,8 @@ export type MediaType = 'all' | 'image' | 'video';
 export interface MediaItem {
   id: string;
   driveFileId?: string;
+  storagePath?: string | null;
+  storageProvider?: 'supabase' | 'google_drive';
   title: string;
   eventTitle: string;
   albumCategory: 'Culturals' | 'Hackathons' | 'Symposiums' | 'Sports' | 'Campus Life';
@@ -24,6 +26,7 @@ export interface MediaItem {
     rollNo?: string;
     avatarUrl?: string;
   };
+  uploadedById?: string | null;
   uploadedAt: string;
   tags: string[];
   viewsCount: number;
@@ -195,86 +198,3 @@ export const INITIAL_MOCK_MEDIA: MediaItem[] = [
     viewsCount: 310,
   },
 ];
-
-const LOCAL_STORAGE_MEDIA_KEY = 'campus_mock_uploaded_media';
-const LOCAL_STORAGE_SEASON_KEY = 'campus_media_season_config';
-
-export function getMockMediaItems(category?: MediaCategory, type?: MediaType): MediaItem[] {
-  let items = [...INITIAL_MOCK_MEDIA];
-
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_STORAGE_MEDIA_KEY);
-      if (stored) {
-        const parsed: MediaItem[] = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          items = [...parsed, ...items];
-        }
-      }
-    } catch {
-      // fallback to initial
-    }
-  }
-
-  if (category && category !== 'All') {
-    items = items.filter((item) => item.albumCategory === category);
-  }
-
-  if (type && type !== 'all') {
-    items = items.filter((item) => item.mediaType === type);
-  }
-
-  return items;
-}
-
-export function saveMockUploadedMedia(
-  newUploads: Array<Omit<MediaItem, 'id' | 'viewsCount' | 'uploadedAt'>>
-): MediaItem[] {
-  const createdItems: MediaItem[] = newUploads.map((upload, idx) => ({
-    ...upload,
-    id: `custom-media-${Date.now()}-${idx}`,
-    driveFileId: `gdrive-upload-${Date.now()}-${idx}`,
-    uploadedAt: new Date().toISOString(),
-    viewsCount: 1,
-  }));
-
-  if (typeof window !== 'undefined') {
-    try {
-      const existing = localStorage.getItem(LOCAL_STORAGE_MEDIA_KEY);
-      const parsed: MediaItem[] = existing ? JSON.parse(existing) : [];
-      const updated = [...createdItems, ...parsed];
-      localStorage.setItem(LOCAL_STORAGE_MEDIA_KEY, JSON.stringify(updated));
-    } catch (err) {
-      console.error('Failed to cache mock upload:', err);
-    }
-  }
-
-  return createdItems;
-}
-
-export function getSeasonConfig(): MediaSeasonConfig {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(LOCAL_STORAGE_SEASON_KEY);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-  }
-  return DEFAULT_SEASON_CONFIG;
-}
-
-export function updateSeasonConfig(updated: Partial<MediaSeasonConfig>): MediaSeasonConfig {
-  const current = getSeasonConfig();
-  const merged: MediaSeasonConfig = { ...current, ...updated };
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_SEASON_KEY, JSON.stringify(merged));
-    } catch {
-      // ignore
-    }
-  }
-  return merged;
-}

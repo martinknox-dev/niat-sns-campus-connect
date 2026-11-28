@@ -7,13 +7,17 @@ import type { Profile, ClubMembership } from '@/types/database.types'
 import type { DashboardView } from '@/types'
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_ROLE_CATALOG,
   VIEW_PERMISSION_MAP,
   type ConfigurableRoleKey,
   type PermissionKey,
+  type RoleCatalogEntry,
   type RolePermissionsMatrix,
   resolveEffectiveRoles,
+  normalizeRoleCatalog,
   normalizePermissionsMatrix,
   hasEffectivePermission,
+  hasNonRepEffectivePermission,
 } from '@/lib/permissions'
 
 export type UserProfile = Profile & {
@@ -30,11 +34,18 @@ export interface AuthContextType {
   isVicePresident: boolean
   isGeneralPresident: boolean
   isStudent: boolean
+  isClassRep: boolean
+  isScopedClassRep: boolean
+  repClassIds: string[]
+  repSections: string[]
+  customRoles: string[]
   canAccessReports: boolean
   canManageClub: (clubId: string) => boolean
+  roleCatalog: RoleCatalogEntry[]
   rolePermissionsMatrix: RolePermissionsMatrix
   effectiveRoles: ConfigurableRoleKey[]
   hasPermission: (key: PermissionKey) => boolean
+  hasNonRepPermission: (key: PermissionKey) => boolean
   canAccessView: (view: DashboardView) => boolean
   refreshRolePermissions: () => Promise<void>
   isLoading: boolean
@@ -60,6 +71,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [user, setUser] = useState<UserProfile | null>(null)
   const [memberships, setMemberships] = useState<ClubMembership[]>([])
+  const [repClassIds, setRepClassIds] = useState<string[]>([])
+  const [repSections, setRepSections] = useState<string[]>([])
+  const [customRoles, setCustomRoles] = useState<string[]>([])
+  const [roleCatalog, setRoleCatalog] = useState<RoleCatalogEntry[]>(() => DEFAULT_ROLE_CATALOG)
   const [rolePermissionsMatrix, setRolePermissionsMatrix] = useState<RolePermissionsMatrix>(
     () => DEFAULT_ROLE_PERMISSIONS
   )
@@ -69,8 +84,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data, error } = await supabase
         .from('role_permissions')
-        .select('role_key, permissions')
+        .select('role_key, label, description, permissions, is_system')
       if (!error && data) {
+        setRoleCatalog(normalizeRoleCatalog(data))
         setRolePermissionsMatrix(normalizePermissionsMatrix(data))
       }
     } catch {
@@ -83,6 +99,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(null)
       setUser(null)
       setMemberships([])
+      setRepClassIds([])
+      setRepSections([])
+      setCustomRoles([])
       setIsLoading(false)
       return
     }
@@ -131,32 +150,73 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         })
       }
 
-      // Query public.club_memberships with joined club details
-      const { data: membershipData, error: membershipError } = await supabase
-        .from('club_memberships')
-        .select(`
-          id,
-          club_id,
-          user_id,
-          role,
-          joined_at,
-          club:clubs (
+      // Query public.club_memberships, class_representatives, and user_custom_roles in parallel
+      const [membershipRes, repRes, customRolesRes] = await Promise.all([
+        supabase
+          .from('club_memberships')
+          .select(`
             id,
-            name,
-            slug
-          )
-        `)
-        .eq('user_id', sessionUser.id)
+            club_id,
+            user_id,
+            role,
+            joined_at,
+            club:clubs (
+              id,
+              name,
+              slug
+            )
+          `)
+          .eq('user_id', sessionUser.id),
+        supabase
+          .from('class_representatives')
+          .select(`
+            class_id,
+            class:classes (
+              id,
+              section
+            )
+          `)
+          .eq('student_id', sessionUser.id),
+        supabase
+          .from('user_custom_roles')
+          .select('role_key')
+          .eq('user_id', sessionUser.id),
+      ])
 
-      if (membershipData && !membershipError) {
-        setMemberships(membershipData as any)
+      if (membershipRes.data && !membershipRes.error) {
+        setMemberships(membershipRes.data as any)
       } else {
         setMemberships([])
+      }
+
+      if (repRes.data && !repRes.error) {
+        const classIds = Array.from(new Set(repRes.data.map((r: any) => r.class_id).filter(Boolean)))
+        const sections = Array.from(
+          new Set(
+            repRes.data
+              .map((r: any) => (r.class?.section ? String(r.class.section).toUpperCase() : null))
+              .filter(Boolean) as string[]
+          )
+        )
+        setRepClassIds(classIds)
+        setRepSections(sections)
+      } else {
+        setRepClassIds([])
+        setRepSections([])
+      }
+
+      if (customRolesRes.data && !customRolesRes.error) {
+        setCustomRoles(customRolesRes.data.map((r: { role_key: string }) => r.role_key))
+      } else {
+        setCustomRoles([])
       }
     } catch (err) {
       console.error('Error fetching Supabase auth profile:', err)
       setUser(null)
       setMemberships([])
+      setRepClassIds([])
+      setRepSections([])
+      setCustomRoles([])
     } finally {
       setIsLoading(false)
     }
@@ -271,8 +331,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (membership) {
         return (
           membership.role === 'president' ||
-          membership.role === 'vice_president' ||
-          membership.role === 'core_lead'
+          membership.role === 'vice_president'
         )
       }
 
@@ -281,10 +340,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user, memberships]
   )
 
+  const isClassRep = repClassIds.length > 0
+
   const effectiveRoles = useMemo(() => {
     const clubRoles = memberships.map((m) => m.role)
-    return resolveEffectiveRoles(user?.system_role, clubRoles)
-  }, [user?.system_role, memberships])
+    return resolveEffectiveRoles(user?.system_role, clubRoles, isClassRep, customRoles)
+  }, [user?.system_role, memberships, isClassRep, customRoles])
 
   const hasPermission = useCallback(
     (key: PermissionKey): boolean => {
@@ -292,6 +353,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [effectiveRoles, rolePermissionsMatrix]
   )
+
+  const hasNonRepPermission = useCallback(
+    (key: PermissionKey): boolean => {
+      return hasNonRepEffectivePermission(effectiveRoles, rolePermissionsMatrix, key)
+    },
+    [effectiveRoles, rolePermissionsMatrix]
+  )
+
+  const isScopedClassRep = useMemo(() => {
+    if (!user || !isClassRep) return false
+    if (isDeveloper || isFaculty || isPresident || isVicePresident) return false
+    return customRoles.length === 0
+  }, [user, isClassRep, isDeveloper, isFaculty, isPresident, isVicePresident, customRoles.length])
 
   const canAccessView = useCallback(
     (view: DashboardView): boolean => {
@@ -315,8 +389,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isStudent = useMemo(() => {
     if (!user) return true
-    return user.system_role === 'student' && !canAccessReports
-  }, [user, canAccessReports])
+    return user.system_role === 'student' && !canAccessReports && !isClassRep && customRoles.length === 0
+  }, [user, canAccessReports, isClassRep, customRoles.length])
 
   const value = useMemo(
     () => ({
@@ -329,11 +403,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isVicePresident,
       isGeneralPresident,
       isStudent,
+      isClassRep,
+      isScopedClassRep,
+      repClassIds,
+      repSections,
+      customRoles,
       canAccessReports,
       canManageClub,
+      roleCatalog,
       rolePermissionsMatrix,
       effectiveRoles,
       hasPermission,
+      hasNonRepPermission,
       canAccessView,
       refreshRolePermissions,
       isLoading,
@@ -350,11 +431,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isVicePresident,
       isGeneralPresident,
       isStudent,
+      isClassRep,
+      isScopedClassRep,
+      repClassIds,
+      repSections,
+      customRoles,
       canAccessReports,
       canManageClub,
+      roleCatalog,
       rolePermissionsMatrix,
       effectiveRoles,
       hasPermission,
+      hasNonRepPermission,
       canAccessView,
       refreshRolePermissions,
       isLoading,

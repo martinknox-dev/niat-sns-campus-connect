@@ -1,15 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   ChevronDown,
   Pin,
   CalendarPlus,
   FileText,
-  UserCheck,
-  Send,
-  Check,
   Share2,
   Terminal,
   MoreVertical,
@@ -50,6 +47,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { PostViewBadge } from '@/components/modals/PostViewersDialog';
+import type { PostViewStat } from '@/hooks/usePostViews';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { toast } from 'sonner';
@@ -58,6 +57,8 @@ import { getInitials } from '@/lib/utils';
 interface CircularItemProps {
   notice: Notice;
   defaultExpanded?: boolean;
+  viewStat?: PostViewStat;
+  onNoticeViewed?: (noticeId: string) => void;
   onNoticeUpdated?: (updated: Notice) => void;
   onNoticeDeleted?: (id: string) => void;
 }
@@ -68,6 +69,8 @@ const isValidUuid = (id?: string) =>
 export function CircularItem({
   notice,
   defaultExpanded = false,
+  viewStat,
+  onNoticeViewed,
   onNoticeUpdated,
   onNoticeDeleted,
 }: CircularItemProps) {
@@ -76,7 +79,12 @@ export function CircularItem({
   const canReport = !canAccessReports && !isDeveloper && !isFaculty;
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
-  const [isRegistered, setIsRegistered] = useState(false);
+
+  useEffect(() => {
+    if (isExpanded && onNoticeViewed) {
+      onNoticeViewed(notice.id);
+    }
+  }, [isExpanded, notice.id, onNoticeViewed]);
   const [isSaved, setIsSaved] = useState(false);
   const [reportSuccess, setReportSuccess] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
@@ -112,11 +120,6 @@ export function CircularItem({
     (isFaculty || isDeveloper) &&
     (currentStatus === 'pending_faculty_review' ||
       (isDeveloper && currentStatus === 'pending_general_review'));
-
-  const handleRegister = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setIsRegistered(true);
-  };
 
   const handleSaveNotice = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -393,27 +396,28 @@ export function CircularItem({
   return (
     <article
       id={`notice-${notice.id}`}
-      className="bg-surface-container-lowest rounded-2xl shadow-sm border border-surface-container overflow-hidden transition-all duration-200 hover:shadow-md"
+      className={`bg-surface-container-lowest rounded-xl border transition-colors overflow-hidden ${
+        isPinnedState
+          ? 'border-outline-variant/70 border-l-[3px] border-l-primary'
+          : 'border-outline-variant/50 hover:border-outline-variant/80'
+      }`}
     >
       {/* Top review status message banner */}
       {reviewMessage && (
-        <div className="bg-emerald-50 dark:bg-emerald-950/60 border-b border-emerald-200 dark:border-emerald-800 px-4 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2 animate-in fade-in">
+        <div className="bg-emerald-50 dark:bg-emerald-950/60 border-b border-emerald-200 dark:border-emerald-800 px-4 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{reviewMessage}</span>
         </div>
       )}
 
-      {/* Top pinned bar */}
-      {isPinnedState && <div className="h-1 bg-primary w-full" />}
-
-      {/* Main High-Density Header Row (Always Visible) */}
+      {/* Main Circular Header Row */}
       <div
         onClick={() => setIsExpanded(!isExpanded)}
-        className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer hover:bg-surface-container-low/40 transition-colors select-none"
+        className="p-4 sm:px-5 sm:py-4 flex items-start justify-between gap-4 cursor-pointer hover:bg-surface-container-low/40 transition-colors select-none"
       >
         {/* Left: Club & Circular Details */}
-        <div className="flex items-start gap-3.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-sans text-xs font-bold tracking-wider shrink-0 select-none">
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant/40 flex items-center justify-center text-on-surface font-mono text-xs font-semibold tracking-wider shrink-0 select-none mt-0.5">
             {getInitials(
               notice.issuerClubCode && notice.issuerClubCode.length <= 4 && !notice.issuerClubCode.includes('-')
                 ? notice.issuerClubCode
@@ -424,104 +428,93 @@ export function CircularItem({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-sans text-sm font-semibold text-primary">
+              <span className="font-sans text-xs font-semibold text-on-surface">
                 {notice.issuerClub}
               </span>
 
               {notice.circularNo && (
-                <span className="font-mono text-label-code-sm text-secondary bg-surface-container px-2 py-0.5 rounded-full font-medium">
+                <span className="font-mono text-[11px] text-on-surface-variant bg-surface-container/80 px-2 py-0.5 rounded-md font-medium">
                   {notice.circularNo}
                 </span>
               )}
 
-              {/* Review status badges */}
               {currentStatus === 'pending_general_review' && (
-                <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                  <span>Awaiting Council Review</span>
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 font-medium inline-flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  <span>Awaiting Council</span>
                 </span>
               )}
 
               {currentStatus === 'pending_faculty_review' && (
-                <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-semibold flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-purple-600 dark:text-purple-400" />
-                  <span>Pending Faculty Review</span>
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/25 font-medium inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>Pending Faculty</span>
                 </span>
               )}
 
               {isPinnedState && (
-                <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-surface-container-high text-primary font-semibold flex items-center gap-1">
-                  <Pin className="w-3 h-3 fill-primary rotate-45" />
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-primary/8 text-primary font-medium inline-flex items-center gap-1">
+                  <Pin className="w-3 h-3" />
                   <span>Pinned</span>
                 </span>
               )}
 
               {notice.targetSection && notice.targetSection !== 'ALL' && (
-                <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-secondary-fixed/70 text-on-secondary-fixed font-medium">
                   Sec {notice.targetSection}
                 </span>
               )}
             </div>
 
-            <h3 className="font-sans text-base font-semibold text-on-surface mt-0.5 hover:text-primary transition-colors">
+            <h3 className="font-sans text-[15px] sm:text-base font-semibold text-on-surface leading-snug tracking-tight mt-1">
               {notice.title}
             </h3>
 
-            <div className="flex items-center gap-2 font-mono text-xs text-on-surface-variant mt-1">
+            {!isExpanded && notice.summary && (
+              <p className="font-sans text-xs text-on-surface-variant line-clamp-1 mt-1 leading-relaxed">
+                {notice.summary}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-on-surface-variant mt-2">
               <span>{notice.createdAt}</span>
               {notice.department && (
                 <>
-                  <span>•</span>
+                  <span aria-hidden="true">·</span>
                   <span>{notice.department}</span>
                 </>
               )}
               {notice.questionsCount !== undefined && (
                 <>
-                  <span>•</span>
+                  <span aria-hidden="true">·</span>
                   <span className="text-secondary">{notice.questionsCount} questions</span>
                 </>
               )}
+              <PostViewBadge
+                targetType="notice"
+                targetId={notice.id}
+                targetTitle={notice.title}
+                stat={viewStat}
+                className="ml-0.5"
+              />
             </div>
           </div>
         </div>
 
-        {/* Right: Quick Action Controls & 3-Dots Options */}
+        {/* Right: Workflow Controls, Attachment Links & Menu */}
         <div
           onClick={(e) => e.stopPropagation()}
-          className="flex items-center gap-2 shrink-0 self-end md:self-auto"
+          className="flex items-center gap-1.5 shrink-0 self-start"
         >
-          {/* Main Action Pill (Register/RSVP if published, or Review Actions if pending) */}
-          {currentStatus === 'published' ? (
-            <button
-              type="button"
-              onClick={handleRegister}
-              className="px-4 py-1.5 bg-primary text-on-primary font-sans text-xs rounded-full hover:bg-primary-container transition-all flex items-center gap-1.5 font-medium shadow-xs whitespace-nowrap active:scale-95"
-            >
-              {isRegistered ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>{notice.category === 'inductions' ? 'Applied' : 'RSVPed'}</span>
-                </>
-              ) : notice.category === 'inductions' ? (
-                <>
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Apply</span>
-                </>
-              ) : (
-                <>
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>Register</span>
-                </>
-              )}
-            </button>
-          ) : currentStatus === 'pending_general_review' ? (
+          {/* Moderation Workflow Pills (only for pending notices) */}
+          {currentStatus === 'pending_general_review' ? (
             canForwardToFaculty ? (
               <button
                 type="button"
                 disabled={actionLoading}
                 onClick={handleForwardToFaculty}
-                className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-sans text-xs rounded-full transition-all flex items-center gap-1.5 font-medium shadow-xs whitespace-nowrap active:scale-95"
-                title="Forward this event notice to Faculty Advisors for institutional verification"
+                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-sans text-xs rounded-lg transition-colors flex items-center gap-1.5 font-medium whitespace-nowrap"
+                title="Forward this notice to Faculty Advisors"
               >
                 {actionLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -531,7 +524,7 @@ export function CircularItem({
                 <span>Forward to Faculty</span>
               </button>
             ) : (
-              <span className="px-3 py-1 bg-surface-container text-on-surface-variant font-mono text-[11px] rounded-full border border-surface-container-high font-medium">
+              <span className="px-2.5 py-1 bg-surface-container text-on-surface-variant font-mono text-[11px] rounded-md border border-outline-variant/40 font-medium hidden sm:inline-flex">
                 Under Council Review
               </span>
             )
@@ -541,18 +534,18 @@ export function CircularItem({
                 type="button"
                 disabled={actionLoading}
                 onClick={handleApproveNotice}
-                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-xs rounded-full transition-all flex items-center gap-1.5 font-medium shadow-xs whitespace-nowrap active:scale-95"
-                title="Approve and publish notice live to campus student feeds"
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-xs rounded-lg transition-colors flex items-center gap-1.5 font-medium whitespace-nowrap"
+                title="Approve and publish notice live"
               >
                 {actionLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <CheckCircle2 className="w-3.5 h-3.5" />
                 )}
-                <span>Approve & Publish</span>
+                <span>Approve &amp; Publish</span>
               </button>
             ) : (
-              <span className="px-3 py-1 bg-surface-container text-on-surface-variant font-mono text-[11px] rounded-full border border-surface-container-high font-medium">
+              <span className="px-2.5 py-1 bg-surface-container text-on-surface-variant font-mono text-[11px] rounded-md border border-outline-variant/40 font-medium hidden sm:inline-flex">
                 Under Faculty Review
               </span>
             )
@@ -564,7 +557,7 @@ export function CircularItem({
               type="button"
               onClick={(e) => e.stopPropagation()}
               title="Add to Calendar"
-              className="p-2 rounded-full bg-surface-container hover:bg-surface-variant text-secondary transition-colors"
+              className="p-2 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
             >
               <CalendarPlus className="w-4 h-4" />
             </button>
@@ -576,7 +569,7 @@ export function CircularItem({
               href={notice.actionLinks.rulebookPdfUrl}
               onClick={(e) => e.stopPropagation()}
               title="Rulebook PDF"
-              className="p-2 rounded-full bg-surface-container hover:bg-surface-variant text-secondary transition-colors"
+              className="p-2 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
             >
               <FileText className="w-4 h-4" />
             </Link>
@@ -588,7 +581,7 @@ export function CircularItem({
               href={notice.actionLinks.prerequisiteRepoUrl}
               onClick={(e) => e.stopPropagation()}
               title="Prerequisite Repo"
-              className="p-2 rounded-full bg-surface-container hover:bg-surface-variant text-secondary transition-colors"
+              className="p-2 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
             >
               <Terminal className="w-4 h-4" />
             </Link>
@@ -720,10 +713,10 @@ export function CircularItem({
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
             aria-label={isExpanded ? 'Collapse notice' : 'Expand notice'}
-            className="p-1.5 rounded-full hover:bg-surface-container text-on-surface-variant transition-colors ml-0.5"
+            className="p-1.5 rounded-lg hover:bg-surface-container text-on-surface-variant transition-colors"
           >
             <ChevronDown
-              className={`w-5 h-5 transition-transform duration-200 ${
+              className={`w-4 h-4 transition-transform duration-200 ${
                 isExpanded ? 'rotate-180 text-primary' : ''
               }`}
             />
@@ -733,8 +726,8 @@ export function CircularItem({
 
       {/* Expandable Details Section */}
       {isExpanded && (
-        <div className="px-5 pb-5 pt-1 space-y-4 border-t border-surface-container/60 bg-surface-container-lowest animate-in fade-in-50 duration-150">
-          <p className="font-sans text-body-md text-on-surface pt-2">
+        <div className="px-4 sm:px-5 pb-5 pt-4 space-y-4 border-t border-outline-variant/30 bg-surface-container-low/25 animate-in fade-in-50 duration-150">
+          <p className="font-sans text-sm text-on-surface/90 whitespace-pre-line leading-relaxed">
             {notice.summary}
           </p>
 
@@ -752,9 +745,9 @@ export function CircularItem({
               {notice.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="font-mono text-label-code-sm px-3 py-1 rounded-full bg-surface-container text-primary font-medium"
+                  className="font-mono text-[11px] px-2.5 py-0.5 rounded-md bg-surface-container text-on-surface-variant font-medium"
                 >
-                  {tag}
+                  #{tag}
                 </span>
               ))}
             </div>

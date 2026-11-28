@@ -83,11 +83,26 @@ interface EnrolledStudentOption {
 
 export function ClassesManagementView() {
   const [supabase] = useState(() => createClient())
-  const { user: currentProfile, authUser, isDeveloper, isFaculty, isPresident, isVicePresident, hasPermission } = useAuth()
+  const {
+    user: currentProfile,
+    authUser,
+    isDeveloper,
+    isFaculty,
+    isPresident,
+    isVicePresident,
+    isClassRep,
+    repClassIds,
+    hasPermission,
+    hasNonRepPermission,
+  } = useAuth()
+
+  // Strict Class Rep scoping: a Class Rep without campus-wide permissions operates ONLY on their own class(es)
+  const hasCampusWideClassManage = isDeveloper || hasNonRepPermission('action.classes.manage')
+  const isScopedClassRep = isClassRep && !hasCampusWideClassManage && !isFaculty && !isPresident && !isVicePresident
 
   // Permissions matrix
-  const canManageClassEntity = isDeveloper || hasPermission('action.classes.manage')
-  const canAssignCR = isDeveloper || isFaculty || isPresident || isVicePresident || hasPermission('action.classes.manage')
+  const canManageClassEntity = hasCampusWideClassManage
+  const canAssignCR = isDeveloper || isFaculty || isPresident || isVicePresident || hasCampusWideClassManage
 
   // State
   const [classesList, setClassesList] = useState<ClassOverview[]>([])
@@ -187,10 +202,13 @@ export function ClassesManagementView() {
     return batches.sort().reverse()
   }, [classesList])
 
-  // 4. Filtered and Sorted Classes
+  // 4. Filtered and Sorted Classes (strictly scoped to assigned class(es) for Class Reps)
   const filteredClasses = useMemo(() => {
     return classesList
       .filter((item) => {
+        if (isScopedClassRep && !repClassIds.includes(item.id)) {
+          return false
+        }
         // Status filter
         if (statusFilter !== 'all' && item.status !== statusFilter) {
           return false
@@ -230,7 +248,7 @@ export function ClassesManagementView() {
             return 0
         }
       })
-  }, [classesList, statusFilter, selectedBatchFilter, searchTerm, sortOption])
+  }, [classesList, isScopedClassRep, repClassIds, statusFilter, selectedBatchFilter, searchTerm, sortOption])
 
   // 5. Open Add Modal
   const handleOpenAdd = () => {
@@ -733,13 +751,17 @@ export function ClassesManagementView() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold font-sans text-on-surface">Class Management</h2>
+              <h2 className="text-xl font-bold font-sans text-on-surface">
+                {isScopedClassRep ? 'My Class Workspace' : 'Class Management'}
+              </h2>
               <Badge variant="outline" className="font-mono text-xs border-primary/30 text-primary font-semibold">
-                Cohort Engine
+                {isScopedClassRep ? 'Class Rep Scope' : 'Cohort Engine'}
               </Badge>
             </div>
             <p className="text-sm text-on-surface-variant font-sans mt-0.5">
-              Govern multi-year student cohorts, academic year progression, faculty advisors, and class representatives
+              {isScopedClassRep
+                ? 'View classmates, cohort status, and academic details strictly for your assigned class'
+                : 'Govern multi-year student cohorts, academic year progression, faculty advisors, and class representatives'}
             </p>
           </div>
         </div>
@@ -993,15 +1015,27 @@ export function ClassesManagementView() {
 
               {/* Card Footer Actions */}
               <div className="mt-5 pt-3.5 border-t border-outline-variant/40 flex items-center justify-between gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleOpenManageCRs(item)}
-                  className="rounded-xl text-xs h-8 px-3 border-outline-variant"
-                >
-                  <Crown className="w-3.5 h-3.5 mr-1 text-amber-500" />
-                  CRs
-                </Button>
+                {canAssignCR ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleOpenManageCRs(item)}
+                    className="rounded-xl text-xs h-8 px-3 border-outline-variant"
+                  >
+                    <Crown className="w-3.5 h-3.5 mr-1 text-amber-500" />
+                    CRs
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleOpenRoster(item)}
+                    className="rounded-xl text-xs h-8 px-3 border-outline-variant"
+                  >
+                    <Users className="w-3.5 h-3.5 mr-1 text-primary" />
+                    Class Roster
+                  </Button>
+                )}
 
                 <div className="flex items-center gap-1.5">
                   {canManageClassEntity && (

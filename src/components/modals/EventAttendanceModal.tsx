@@ -56,7 +56,13 @@ export function EventAttendanceModal({
   onAttendanceChanged,
 }: EventAttendanceModalProps) {
   const [supabase] = useState(() => createClient());
-  const { user } = useAuth();
+  const { user, isDeveloper, isFaculty, isClassRep, repClassIds, hasNonRepPermission } = useAuth();
+  const isScopedClassRep =
+    isClassRep &&
+    !isDeveloper &&
+    !isFaculty &&
+    !hasNonRepPermission('action.events.manage') &&
+    !hasNonRepPermission('page.reports');
 
   const [registrations, setRegistrations] = useState<EventRegistration[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -156,7 +162,8 @@ export function EventAttendanceModal({
             full_name,
             roll_no,
             section,
-            avatar_url
+            avatar_url,
+            class_id
           )
         `)
         .eq('event_id', event.id)
@@ -169,7 +176,10 @@ export function EventAttendanceModal({
       }
 
       if (regData) {
-        const mapped: EventRegistration[] = regData.map((row: any) => ({
+        const scopedRows = isScopedClassRep
+          ? regData.filter((row: any) => row.profiles?.class_id && repClassIds.includes(row.profiles.class_id))
+          : regData;
+        const mapped: EventRegistration[] = scopedRows.map((row: any) => ({
           id: row.id,
           eventId: row.event_id,
           userId: row.user_id,
@@ -192,7 +202,7 @@ export function EventAttendanceModal({
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [event, supabase]);
+  }, [event, isScopedClassRep, repClassIds, supabase]);
 
   useEffect(() => {
     if (isOpen && event) {

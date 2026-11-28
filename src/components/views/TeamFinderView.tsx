@@ -47,6 +47,8 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
+import { usePostViews } from '@/hooks/usePostViews';
 import { getInitials } from '@/lib/utils';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 
@@ -191,6 +193,11 @@ export function TeamFinderView() {
 
   // Core Data
   const [posts, setPosts] = useState<TeamPost[]>(() => teamPostsMemoryCache || []);
+  const teamPostIds = useMemo(() => posts.map((t) => t.id), [posts]);
+  const { statsById: teamViewStats, recordView: recordTeamView } = usePostViews(
+    'team',
+    teamPostIds
+  );
   const [joinRequests, setJoinRequests] = useState<Record<string, JoinRequest[]>>({});
   const [postMessages, setPostMessages] = useState<Record<string, PostMessage[]>>({});
 
@@ -2284,9 +2291,14 @@ export function TeamFinderView() {
                 );
 
                 return (
-                  <div
+                  <PostVisibilityTracker
                     key={team.id}
-                    className="group bg-surface-container-lowest rounded-2xl border border-surface-container p-5 hover:border-outline-variant transition-all hover:shadow-md flex flex-col justify-between space-y-4"
+                    postId={team.id}
+                    recordView={recordTeamView}
+                    className="h-full"
+                  >
+                  <div
+                    className="h-full group bg-surface-container-lowest rounded-2xl border border-surface-container p-5 hover:border-outline-variant transition-all hover:shadow-md flex flex-col justify-between space-y-4"
                   >
                     <div className="space-y-3">
                       {/* Top Badges */}
@@ -2295,22 +2307,31 @@ export function TeamFinderView() {
                           {team.event}
                         </span>
 
-                        {/* Real Count ratio: Clickable to view team members */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setViewingMembersPost(team);
-                          }}
-                          className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
-                          title="Click to view team members list"
-                        >
-                          <Users className="w-3.5 h-3.5 text-secondary shrink-0" />
-                          <span>
-                            {realCount}
-                            {team.slots_capacity !== null && `/${team.slots_capacity}`}
-                          </span>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <PostViewBadge
+                            targetType="team"
+                            targetId={team.id}
+                            targetTitle={team.project_name}
+                            stat={teamViewStats[team.id]}
+                          />
+                          {/* Real Count ratio: Clickable to view team members */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              recordTeamView(team.id);
+                              setViewingMembersPost(team);
+                            }}
+                            className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                            title="Click to view team members list"
+                          >
+                            <Users className="w-3.5 h-3.5 text-secondary shrink-0" />
+                            <span>
+                              {realCount}
+                              {team.slots_capacity !== null && `/${team.slots_capacity}`}
+                            </span>
+                          </button>
+                        </div>
                       </div>
 
                       {/* Project Title */}
@@ -2441,7 +2462,10 @@ export function TeamFinderView() {
                         {/* Dedicated Discussion Page Button */}
                         <button
                           type="button"
-                          onClick={() => handleOpenDiscussion(team)}
+                          onClick={() => {
+                            recordTeamView(team.id);
+                            handleOpenDiscussion(team);
+                          }}
                           className="py-1.5 px-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-semibold text-primary flex items-center gap-1.5 transition-all"
                           title="Open dedicated discussion page"
                         >
@@ -2503,6 +2527,7 @@ export function TeamFinderView() {
                       </div>
                     </div>
                   </div>
+                  </PostVisibilityTracker>
                 );
               })}
             </div>

@@ -1,0 +1,568 @@
+'use client';
+
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Users,
+  UserPlus,
+  Search,
+  Trash2,
+  Loader2,
+  Crown,
+  Award,
+  User,
+} from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { StudentSelectDropdown, type StudentOption } from '@/components/ui/student-select-dropdown';
+import { UserAvatar } from '@/components/ui/user-avatar';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { createClient } from '@/lib/supabase/client';
+import { logClientAction } from '@/lib/auditLogger';
+import { toast } from 'sonner';
+
+export type ClubRole = 'president' | 'vice_president' | 'member';
+
+export interface ClubSummaryForMembers {
+  id: string;
+  name: string;
+  slug: string;
+  president_id?: string | null;
+  vice_president_id?: string | null;
+}
+
+interface ClubMemberEntry {
+  id: string;
+  club_id: string;
+  user_id: string;
+  role: ClubRole;
+  joined_at: string;
+  full_name: string;
+  roll_no: string | null;
+  section: string | null;
+  avatar_url: string | null;
+}
+
+interface ClubMembersDialogProps {
+  club: ClubSummaryForMembers | null;
+  isOpen: boolean;
+  onClose: () => void;
+  canManage: boolean;
+  onMembershipChanged?: () => void;
+}
+
+const ROLE_LABELS: Record<ClubRole, string> = {
+  president: 'President',
+  vice_president: 'Vice President',
+  member: 'Member',
+};
+
+const ROLE_ORDER: Record<ClubRole, number> = {
+  president: 0,
+  vice_president: 1,
+  member: 2,
+};
+
+function getRoleBadgeStyle(role: ClubRole): string {
+  switch (role) {
+    case 'president':
+      return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25';
+    case 'vice_president':
+      return 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25';
+    default:
+      return 'bg-surface-container text-on-surface-variant border-outline-variant/40';
+  }
+}
+
+function renderRoleIcon(role: ClubRole) {
+  switch (role) {
+    case 'president':
+      return <Crown className="w-3 h-3 shrink-0" />;
+    case 'vice_president':
+      return <Award className="w-3 h-3 shrink-0" />;
+    default:
+      return <User className="w-3 h-3 shrink-0" />;
+  }
+}
+
+export function ClubMembersDialog({
+  club,
+  isOpen,
+  onClose,
+  canManage,
+  onMembershipChanged,
+}: ClubMembersDialogProps) {
+  const [supabase] = useState(() => createClient());
+  const [members, setMembers] = useState<ClubMemberEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // Add student state
+  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [selectedStudentObj, setSelectedStudentObj] = useState<StudentOption | undefined>(undefined);
+  const [selectedRole, setSelectedRole] = useState<ClubRole>('member');
+  const [isAdding, setIsAdding] = useState(false);
+  const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
+
+  // Remove confirmation state
+  const [memberToRemove, setMemberToRemove] = useState<ClubMemberEntry | null>(null);
+  const [isRemoving, setIsRemoving] = useState(false);
+
+  const fetchMembers = useCallback(async () => {
+    if (!club?.id) return;
+    setIsLoading(true);
+    try {
+      const { data: membershipsData, error } = await supabase
+        .from('club_memberships')
+        .select('id, club_id, user_id, role, joined_at')
+        .eq('club_id', club.id);
+
+      if (error) {
+        toast.error(error.message || 'Failed to load club members.');
+        setMembers([]);
+        return;
+      }
+
+      const rows = membershipsData || [];
+      if (rows.length === 0) {
+        setMembers([]);
+        return;
+      }
+
+      const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('id, full_name, roll_no, section, avatar_url')
+        .in('id', userIds);
+
+      const profileMap = new Map((profilesData || []).map((p) => [p.id, p]));
+
+      const merged: ClubMemberEntry[] = rows
+        .map((row) => {
+          const profile = profileMap.get(row.user_id);
+          return {
+            id: row.id,
+            club_id: row.club_id,
+            user_id: row.user_id,
+            role: (row.role === 'president' || row.role === 'vice_president' ? row.role : 'member') as ClubRole,
+            joined_at: row.joined_at,
+            full_name: profile?.full_name || 'Campus User',
+            roll_no: profile?.roll_no || null,
+            section: profile?.section || null,
+            avatar_url: profile?.avatar_url || null,
+          };
+        })
+        .sort((a, b) => {
+          const roleDiff = ROLE_ORDER[a.role] - ROLE_ORDER[b.role];
+          if (roleDiff !== 0) return roleDiff;
+          return a.full_name.localeCompare(b.full_name);
+        });
+
+      setMembers(merged);
+    } catch {
+      toast.error('Unexpected error while loading club members.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [club?.id, supabase]);
+
+  useEffect(() => {
+    if (isOpen && club?.id) {
+      setSearchTerm('');
+      setSelectedStudentId('');
+      setSelectedStudentObj(undefined);
+      setSelectedRole('member');
+      fetchMembers();
+    }
+  }, [isOpen, club?.id, fetchMembers]);
+
+  const existingMemberIds = useMemo(
+    () => new Set(members.map((m) => m.user_id)),
+    [members]
+  );
+
+  const filteredMembers = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    if (!q) return members;
+    return members.filter(
+      (m) =>
+        m.full_name.toLowerCase().includes(q) ||
+        (m.roll_no || '').toLowerCase().includes(q) ||
+        ROLE_LABELS[m.role].toLowerCase().includes(q)
+    );
+  }, [members, searchTerm]);
+
+  const syncClubLeadershipColumn = async (
+    clubId: string,
+    userId: string,
+    role: ClubRole
+  ) => {
+    if (role === 'president') {
+      await supabase.from('clubs').update({ president_id: userId }).eq('id', clubId);
+    } else if (role === 'vice_president') {
+      await supabase.from('clubs').update({ vice_president_id: userId }).eq('id', clubId);
+    }
+  };
+
+  const handleAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!club || !selectedStudentId || !canManage) return;
+
+    const alreadyInClub = existingMemberIds.has(selectedStudentId);
+    setIsAdding(true);
+
+    try {
+      const { error } = await supabase.from('club_memberships').upsert(
+        {
+          club_id: club.id,
+          user_id: selectedStudentId,
+          role: selectedRole,
+        },
+        { onConflict: 'club_id,user_id' }
+      );
+
+      if (error) {
+        toast.error(error.message || 'Could not add student to club.');
+        return;
+      }
+
+      if (selectedRole === 'president' || selectedRole === 'vice_president') {
+        await syncClubLeadershipColumn(club.id, selectedStudentId, selectedRole);
+      }
+
+      const studentLabel = selectedStudentObj?.full_name || 'Student';
+      await logClientAction(supabase, {
+        actionType: alreadyInClub ? 'club.member_role_update' : 'club.member_add',
+        category: 'club',
+        description: alreadyInClub
+          ? `Updated ${studentLabel} role to ${ROLE_LABELS[selectedRole]} in ${club.name}`
+          : `Added ${studentLabel} to ${club.name} as ${ROLE_LABELS[selectedRole]}`,
+        metadata: {
+          club_id: club.id,
+          user_id: selectedStudentId,
+          role: selectedRole,
+        },
+      });
+
+      toast.success(
+        alreadyInClub
+          ? `Updated ${studentLabel}'s role to ${ROLE_LABELS[selectedRole]}`
+          : `Added ${studentLabel} to ${club.name}`
+      );
+
+      setSelectedStudentId('');
+      setSelectedStudentObj(undefined);
+      setSelectedRole('member');
+      await fetchMembers();
+      onMembershipChanged?.();
+    } catch {
+      toast.error('Unexpected error while saving membership.');
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const handleRoleChange = async (member: ClubMemberEntry, nextRole: ClubRole) => {
+    if (!club || !canManage || member.role === nextRole) return;
+    setUpdatingMemberId(member.id);
+
+    try {
+      const { error } = await supabase
+        .from('club_memberships')
+        .update({ role: nextRole })
+        .eq('id', member.id);
+
+      if (error) {
+        toast.error(error.message || 'Failed to update member role.');
+        return;
+      }
+
+      if (nextRole === 'president' || nextRole === 'vice_president') {
+        await syncClubLeadershipColumn(club.id, member.user_id, nextRole);
+      }
+
+      await logClientAction(supabase, {
+        actionType: 'club.member_role_update',
+        category: 'club',
+        description: `Changed ${member.full_name} role from ${ROLE_LABELS[member.role]} to ${ROLE_LABELS[nextRole]} in ${club.name}`,
+        metadata: {
+          club_id: club.id,
+          user_id: member.user_id,
+          previous_role: member.role,
+          new_role: nextRole,
+        },
+      });
+
+      toast.success(`${member.full_name} is now ${ROLE_LABELS[nextRole]}`);
+      await fetchMembers();
+      onMembershipChanged?.();
+    } catch {
+      toast.error('Failed to update role.');
+    } finally {
+      setUpdatingMemberId(null);
+    }
+  };
+
+  const handleConfirmRemove = async () => {
+    if (!club || !memberToRemove || !canManage) return;
+    setIsRemoving(true);
+
+    try {
+      const { error } = await supabase
+        .from('club_memberships')
+        .delete()
+        .eq('id', memberToRemove.id);
+
+      if (error) {
+        toast.error(error.message || 'Failed to remove member.');
+        return;
+      }
+
+      if (club.president_id === memberToRemove.user_id) {
+        await supabase.from('clubs').update({ president_id: null }).eq('id', club.id);
+      }
+      if (club.vice_president_id === memberToRemove.user_id) {
+        await supabase.from('clubs').update({ vice_president_id: null }).eq('id', club.id);
+      }
+
+      await logClientAction(supabase, {
+        actionType: 'club.member_remove',
+        category: 'club',
+        description: `Removed ${memberToRemove.full_name} from ${club.name}`,
+        metadata: {
+          club_id: club.id,
+          user_id: memberToRemove.user_id,
+        },
+      });
+
+      toast.success(`Removed ${memberToRemove.full_name} from ${club.name}`);
+      setMemberToRemove(null);
+      await fetchMembers();
+      onMembershipChanged?.();
+    } catch {
+      toast.error('Failed to remove member.');
+    } finally {
+      setIsRemoving(false);
+    }
+  };
+
+  return (
+    <>
+      <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+        <DialogContent className="max-w-2xl rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[88vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-6 pb-4 border-b border-outline-variant/30 shrink-0">
+            <div className="flex items-start justify-between gap-3 pr-6">
+              <div>
+                <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
+                  <Users className="w-4 h-4 text-primary shrink-0" />
+                  <span>{club?.name || 'Club'} Members</span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-on-surface-variant mt-1">
+                  {canManage
+                    ? 'Add students, assign club roles, or manage existing members.'
+                    : 'Current student members and leadership roster.'}
+                </DialogDescription>
+              </div>
+              <span className="font-mono text-xs px-2.5 py-1 rounded-md bg-surface-container text-on-surface font-medium shrink-0">
+                {members.length} {members.length === 1 ? 'member' : 'members'}
+              </span>
+            </div>
+          </DialogHeader>
+
+          <div className="p-6 space-y-5 overflow-y-auto flex-1">
+            {canManage && (
+              <form
+                onSubmit={handleAddMember}
+                className="p-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/40 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                    <UserPlus className="w-3.5 h-3.5 text-primary" />
+                    Add Student to Club
+                  </span>
+                  {selectedStudentId && existingMemberIds.has(selectedStudentId) && (
+                    <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
+                      Already a member · will update role
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <div className="flex-1 min-w-0">
+                    <StudentSelectDropdown
+                      value={selectedStudentId}
+                      onChange={(id, student) => {
+                        setSelectedStudentId(id);
+                        setSelectedStudentObj(student);
+                      }}
+                      placeholder="Select student by name or roll no..."
+                      disabled={isAdding}
+                    />
+                  </div>
+
+                  <Select
+                    value={selectedRole}
+                    onValueChange={(val) => setSelectedRole(val as ClubRole)}
+                    disabled={isAdding}
+                  >
+                    <SelectTrigger className="w-full sm:w-40 h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs">
+                      <SelectValue placeholder="Role" />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                      <SelectItem value="member">Member</SelectItem>
+                      <SelectItem value="vice_president">Vice President</SelectItem>
+                      <SelectItem value="president">President</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <Button
+                    type="submit"
+                    disabled={!selectedStudentId || isAdding}
+                    className="h-10 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium px-4 shrink-0"
+                  >
+                    {isAdding ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                    ) : (
+                      <UserPlus className="w-3.5 h-3.5 mr-1.5" />
+                    )}
+                    {selectedStudentId && existingMemberIds.has(selectedStudentId)
+                      ? 'Update Role'
+                      : 'Add'}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+                <Input
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Filter roster by name, roll number, or role..."
+                  className="pl-9 h-9 rounded-xl border-outline-variant/60 bg-surface-container-lowest text-xs"
+                />
+              </div>
+
+              {isLoading ? (
+                <div className="py-10 flex items-center justify-center text-on-surface-variant text-xs gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Loading roster...</span>
+                </div>
+              ) : filteredMembers.length === 0 ? (
+                <div className="py-10 text-center border border-dashed border-outline-variant/50 rounded-xl text-on-surface-variant">
+                  <Users className="w-7 h-7 mx-auto mb-2 text-outline" />
+                  <p className="text-xs font-medium">
+                    {members.length === 0
+                      ? 'No students added to this club yet.'
+                      : 'No members match your filter.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-outline-variant/30 border border-outline-variant/40 rounded-xl overflow-hidden bg-surface-container-lowest">
+                  {filteredMembers.map((member) => (
+                    <div
+                      key={member.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-surface-container-low/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <UserAvatar
+                          name={member.full_name}
+                          avatarUrl={member.avatar_url}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-on-surface truncate">
+                            {member.full_name}
+                          </p>
+                          <p className="font-mono text-[11px] text-on-surface-variant truncate">
+                            {member.roll_no || 'No Roll No.'}
+                            {member.section ? ` · Sec ${member.section}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {canManage ? (
+                          <Select
+                            value={member.role}
+                            onValueChange={(val) =>
+                              handleRoleChange(member, val as ClubRole)
+                            }
+                            disabled={updatingMemberId === member.id}
+                          >
+                            <SelectTrigger className="h-8 w-36 rounded-lg border-outline-variant/60 bg-surface-container-lowest text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="rounded-xl">
+                              <SelectItem value="member">Member</SelectItem>
+                              <SelectItem value="vice_president">Vice President</SelectItem>
+                              <SelectItem value="president">President</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium ${getRoleBadgeStyle(
+                              member.role
+                            )}`}
+                          >
+                            {renderRoleIcon(member.role)}
+                            <span>{ROLE_LABELS[member.role]}</span>
+                          </span>
+                        )}
+
+                        {canManage && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setMemberToRemove(member)}
+                            title={`Remove ${member.full_name}`}
+                            className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDeleteDialog
+        isOpen={Boolean(memberToRemove)}
+        onClose={() => setMemberToRemove(null)}
+        onConfirm={handleConfirmRemove}
+        title="Remove Club Member"
+        confirmLabel="Remove Member"
+        isLoading={isRemoving}
+        description={
+          <>
+            Remove{' '}
+            <strong className="text-on-surface font-semibold">
+              {memberToRemove?.full_name}
+            </strong>{' '}
+            from <strong className="text-on-surface font-semibold">{club?.name}</strong>?
+          </>
+        }
+      />
+    </>
+  );
+}

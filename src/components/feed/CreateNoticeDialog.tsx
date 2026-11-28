@@ -49,7 +49,12 @@ export function CreateNoticeDialog({
   onClose,
   onNoticeCreated,
 }: CreateNoticeDialogProps) {
-  const { user, isDeveloper, isFaculty, canManageClub, hasPermission } = useAuth()
+  const { user, isDeveloper, isFaculty, isClassRep, repSections, canManageClub, hasPermission, hasNonRepPermission } = useAuth()
+  const isScopedClassRep = isClassRep && !isDeveloper && !isFaculty && !hasNonRepPermission('action.notices.publish')
+  const defaultSection: TargetAudience =
+    isScopedClassRep && repSections[0] && (repSections[0] === 'A' || repSections[0] === 'B')
+      ? (repSections[0] as TargetAudience)
+      : 'ALL'
   const canPublishDirectly = isDeveloper || hasPermission('action.notices.publish')
   const [supabase] = useState(() => createClient())
 
@@ -62,7 +67,13 @@ export function CreateNoticeDialog({
   const [selectedClubId, setSelectedClubId] = useState('')
   const [circularNo, setCircularNo] = useState('')
   const [content, setContent] = useState('')
-  const [targetSection, setTargetSection] = useState<TargetAudience>('ALL')
+  const [targetSection, setTargetSection] = useState<TargetAudience>(defaultSection)
+
+  useEffect(() => {
+    if (isScopedClassRep && repSections[0] && (repSections[0] === 'A' || repSections[0] === 'B')) {
+      setTargetSection(repSections[0] as TargetAudience)
+    }
+  }, [isScopedClassRep, repSections])
   const [category, setCategory] = useState<
     'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
   >('announcements')
@@ -349,14 +360,22 @@ export function CreateNoticeDialog({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Target Section Scope</Label>
-              <Select value={targetSection} onValueChange={(val: TargetAudience) => setTargetSection(val)}>
+              <Select
+                value={targetSection}
+                onValueChange={(val: TargetAudience) => setTargetSection(val)}
+                disabled={isScopedClassRep}
+              >
                 <SelectTrigger className="rounded-xl border-outline-variant/60">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
-                  <SelectItem value="ALL">All Sections (Campus-Wide)</SelectItem>
-                  <SelectItem value="A">Section A Only</SelectItem>
-                  <SelectItem value="B">Section B Only</SelectItem>
+                  {!isScopedClassRep && <SelectItem value="ALL">All Sections (Campus-Wide)</SelectItem>}
+                  {(!isScopedClassRep || repSections.includes('A')) && (
+                    <SelectItem value="A">Section A Only</SelectItem>
+                  )}
+                  {(!isScopedClassRep || repSections.includes('B')) && (
+                    <SelectItem value="B">Section B Only</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </div>

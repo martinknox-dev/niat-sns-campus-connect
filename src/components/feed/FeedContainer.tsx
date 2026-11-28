@@ -19,6 +19,7 @@ import { DigitalPassModal } from '../modals/DigitalPassModal';
 import { CreateNoticeDialog } from './CreateNoticeDialog';
 import { NoticeFeedSkeleton, RightRailSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { useAuth } from '@/context/AuthContext';
+import { usePostViews } from '@/hooks/usePostViews';
 
 const CASUAL_EMPTY_MESSAGES = [
   {
@@ -106,7 +107,7 @@ export function FeedContainer({
     hasPermission('action.notices.publish') ||
     (memberships &&
       memberships.some((m) =>
-        ['president', 'vice_president', 'core_team', 'core_lead'].includes(m.role)
+        ['president', 'vice_president'].includes(m.role)
       ));
 
   const handleNoticeCreated = (newNotice: Notice) => {
@@ -282,6 +283,12 @@ export function FeedContainer({
     return Array.from(cats);
   }, [notices]);
 
+  const visibleNoticeIds = useMemo(() => visibleNotices.map((n) => n.id), [visibleNotices]);
+  const { statsById: noticeViewStats, recordView: recordNoticeView } = usePostViews(
+    'notice',
+    visibleNoticeIds
+  );
+
   const hasEvents = eventPasses && eventPasses.length > 0;
   const hasForms = complianceForms && complianceForms.length > 0;
   const hasRightRail = hasEvents || hasForms || isLoading;
@@ -322,6 +329,8 @@ export function FeedContainer({
                 key={notice.id}
                 notice={notice}
                 defaultExpanded={idx === 0}
+                viewStat={noticeViewStats[notice.id]}
+                onNoticeViewed={recordNoticeView}
                 onNoticeUpdated={handleNoticeUpdated}
                 onNoticeDeleted={handleNoticeDeleted}
               />

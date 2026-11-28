@@ -40,6 +40,8 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
+import { usePostViews } from '@/hooks/usePostViews';
 import { formatDeadlineDisplay, parseToDateInput } from '@/lib/dateUtils';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import { cn } from '@/lib/utils';
@@ -102,6 +104,11 @@ export function OpportunitiesView() {
   const [supabase] = useState(() => createClient());
 
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>(() => opportunitiesMemoryCache || []);
+  const opportunityIds = React.useMemo(() => opportunities.map((o) => o.id), [opportunities]);
+  const { statsById: oppViewStats, recordView: recordOppView } = usePostViews(
+    'opportunity',
+    opportunityIds
+  );
   const [isLoading, setIsLoading] = useState<boolean>(() => !opportunitiesMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<OpportunitySortOption>('newest');
@@ -719,12 +726,17 @@ export function OpportunitiesView() {
             const isPending = item.status === 'pending_review';
 
             return (
-              <div
+              <PostVisibilityTracker
                 key={item.id}
-                className={`bg-surface-container-lowest p-5 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4 hover:border-primary/40 transition-all ${
-                  isPending ? 'border-amber-300 bg-amber-50/20 dark:border-amber-700/60' : 'border-surface-container'
-                }`}
+                postId={item.id}
+                recordView={recordOppView}
+                className="h-full"
               >
+                <div
+                  className={`h-full bg-surface-container-lowest p-5 rounded-2xl border shadow-xs flex flex-col justify-between space-y-4 hover:border-primary/40 transition-all ${
+                    isPending ? 'border-amber-300 bg-amber-50/20 dark:border-amber-700/60' : 'border-surface-container'
+                  }`}
+                >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -868,9 +880,18 @@ export function OpportunitiesView() {
                     )}
 
                     {/* Apply Button */}
+                    <PostViewBadge
+                      targetType="opportunity"
+                      targetId={item.id}
+                      targetTitle={item.title}
+                      stat={oppViewStats[item.id]}
+                    />
                     <button
                       type="button"
-                      onClick={() => handleApply(item.id, item.apply_url)}
+                      onClick={() => {
+                        recordOppView(item.id);
+                        handleApply(item.id, item.apply_url);
+                      }}
                       className={`px-4 py-1.5 rounded-full font-sans text-xs flex items-center gap-1.5 font-medium transition-all active:scale-95 ${
                         isApplied
                           ? 'bg-emerald-100 text-emerald-800'
@@ -892,6 +913,7 @@ export function OpportunitiesView() {
                   </div>
                 </div>
               </div>
+              </PostVisibilityTracker>
             );
           })}
         </div>

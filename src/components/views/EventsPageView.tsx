@@ -51,6 +51,8 @@ import { eventSchema } from '@/lib/validations';
 import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
+import { usePostViews } from '@/hooks/usePostViews';
 import { formatEventDateTime, parseDateToPicker, isEventEnded } from '@/lib/dateUtils';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import { toast } from 'sonner';
@@ -115,6 +117,11 @@ export function EventsPageView({
 }: EventsPageViewProps) {
   const { user, isDeveloper, isFaculty, isPresident, isVicePresident, memberships, canAccessReports, hasPermission } = useAuth();
   const [supabase] = useState(() => createClient());
+  const eventIds = useMemo(() => events.map((e) => e.id), [events]);
+  const { statsById: eventViewStats, recordView: recordEventView } = usePostViews(
+    'event',
+    eventIds
+  );
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategories, setFilterCategories] = useState<string[]>([]);
   const [availableClubs, setAvailableClubs] = useState<ClubOption[]>([]);
@@ -1034,15 +1041,20 @@ export function EventsPageView({
             const isEnded = isEventEnded(event);
 
             return (
-              <div
+              <PostVisibilityTracker
                 key={event.id}
-                id={`event-${event.id}`}
-                className={`bg-surface-container-lowest rounded-2xl border p-5 shadow-xs transition-all flex flex-col justify-between space-y-4 ${
-                  isEnded
-                    ? 'border-surface-container opacity-90'
-                    : 'border-surface-container hover:border-primary/40'
-                }`}
+                postId={event.id}
+                recordView={recordEventView}
+                className="h-full"
               >
+                <div
+                  id={`event-${event.id}`}
+                  className={`h-full bg-surface-container-lowest rounded-2xl border p-5 shadow-xs transition-all flex flex-col justify-between space-y-4 ${
+                    isEnded
+                      ? 'border-surface-container opacity-90'
+                      : 'border-surface-container hover:border-primary/40'
+                  }`}
+                >
                 <div className="space-y-3">
                   {/* Header row: Entry type badge, Category, Slots & 3-dot menu */}
                   <div className="flex items-center justify-between gap-2">
@@ -1196,7 +1208,10 @@ export function EventsPageView({
                       {event.description.length > 90 && (
                         <button
                           type="button"
-                          onClick={() => setSelectedEventForDetails(event)}
+                          onClick={() => {
+                            recordEventView(event.id);
+                            setSelectedEventForDetails(event);
+                          }}
                           className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center"
                         >
                           Read more
@@ -1265,6 +1280,12 @@ export function EventsPageView({
                   </div>
 
                   <div className="flex items-center gap-1.5 ml-auto">
+                    <PostViewBadge
+                      targetType="event"
+                      targetId={event.id}
+                      targetTitle={event.title}
+                      stat={eventViewStats[event.id]}
+                    />
                     {/* Authority Attendance Management Button */}
                     {canManageAttendance && (
                       <Button
@@ -1323,7 +1344,8 @@ export function EventsPageView({
                     )}
                   </div>
                 </div>
-              </div>
+                </div>
+              </PostVisibilityTracker>
             );
           })}
         </div>

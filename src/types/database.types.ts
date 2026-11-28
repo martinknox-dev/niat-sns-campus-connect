@@ -148,11 +148,15 @@ export type Database = {
           album_category: string
           aspect_ratio: string | null
           created_at: string
+          drive_file_id: string | null
           event_title: string
+          file_size_bytes: number | null
           file_url: string
           id: string
           media_type: string
+          mime_type: string | null
           storage_path: string | null
+          storage_provider: string
           tags: string[] | null
           title: string
           uploaded_by: string | null
@@ -162,11 +166,15 @@ export type Database = {
           album_category: string
           aspect_ratio?: string | null
           created_at?: string
+          drive_file_id?: string | null
           event_title: string
+          file_size_bytes?: number | null
           file_url: string
           id?: string
           media_type: string
+          mime_type?: string | null
           storage_path?: string | null
+          storage_provider?: string
           tags?: string[] | null
           title: string
           uploaded_by?: string | null
@@ -176,11 +184,15 @@ export type Database = {
           album_category?: string
           aspect_ratio?: string | null
           created_at?: string
+          drive_file_id?: string | null
           event_title?: string
+          file_size_bytes?: number | null
           file_url?: string
           id?: string
           media_type?: string
+          mime_type?: string | null
           storage_path?: string | null
+          storage_provider?: string
           tags?: string[] | null
           title?: string
           uploaded_by?: string | null
@@ -190,6 +202,48 @@ export type Database = {
           {
             foreignKeyName: "campus_media_uploaded_by_fkey"
             columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campus_media_views: {
+        Row: {
+          first_viewed_at: string
+          id: string
+          last_viewed_at: string
+          media_id: string
+          view_count: number
+          viewer_id: string
+        }
+        Insert: {
+          first_viewed_at?: string
+          id?: string
+          last_viewed_at?: string
+          media_id: string
+          view_count?: number
+          viewer_id: string
+        }
+        Update: {
+          first_viewed_at?: string
+          id?: string
+          last_viewed_at?: string
+          media_id?: string
+          view_count?: number
+          viewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_media_views_media_id_fkey"
+            columns: ["media_id"]
+            isOneToOne: false
+            referencedRelation: "campus_media"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campus_media_views_viewer_id_fkey"
+            columns: ["viewer_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -719,6 +773,47 @@ export type Database = {
           },
         ]
       }
+      media_season_config: {
+        Row: {
+          active_event_name: string
+          closing_date: string | null
+          id: boolean
+          is_open: boolean
+          max_files_per_drop: number
+          season_tagline: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          active_event_name?: string
+          closing_date?: string | null
+          id?: boolean
+          is_open?: boolean
+          max_files_per_drop?: number
+          season_tagline?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          active_event_name?: string
+          closing_date?: string | null
+          id?: boolean
+          is_open?: boolean
+          max_files_per_drop?: number
+          season_tagline?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "media_season_config_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notices: {
         Row: {
           author_id: string | null
@@ -812,6 +907,44 @@ export type Database = {
           },
         ]
       }
+      post_views: {
+        Row: {
+          first_viewed_at: string
+          id: string
+          last_viewed_at: string
+          target_id: string
+          target_type: string
+          view_count: number
+          viewer_id: string
+        }
+        Insert: {
+          first_viewed_at?: string
+          id?: string
+          last_viewed_at?: string
+          target_id: string
+          target_type: string
+          view_count?: number
+          viewer_id: string
+        }
+        Update: {
+          first_viewed_at?: string
+          id?: string
+          last_viewed_at?: string
+          target_id?: string
+          target_type?: string
+          view_count?: number
+          viewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_views_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -892,6 +1025,7 @@ export type Database = {
       role_permissions: {
         Row: {
           description: string | null
+          is_system: boolean
           label: string
           permissions: Json
           role_key: string
@@ -900,6 +1034,7 @@ export type Database = {
         }
         Insert: {
           description?: string | null
+          is_system?: boolean
           label: string
           permissions?: Json
           role_key: string
@@ -908,6 +1043,7 @@ export type Database = {
         }
         Update: {
           description?: string | null
+          is_system?: boolean
           label?: string
           permissions?: Json
           role_key?: string
@@ -918,6 +1054,52 @@ export type Database = {
           {
             foreignKeyName: "role_permissions_updated_by_fkey"
             columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_custom_roles: {
+        Row: {
+          assigned_by: string | null
+          created_at: string
+          id: string
+          role_key: string
+          user_id: string
+        }
+        Insert: {
+          assigned_by?: string | null
+          created_at?: string
+          id?: string
+          role_key: string
+          user_id: string
+        }
+        Update: {
+          assigned_by?: string | null
+          created_at?: string
+          id?: string
+          role_key?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_custom_roles_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_custom_roles_role_key_fkey"
+            columns: ["role_key"]
+            isOneToOne: false
+            referencedRelation: "role_permissions"
+            referencedColumns: ["role_key"]
+          },
+          {
+            foreignKeyName: "user_custom_roles_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -1354,6 +1536,19 @@ export type Database = {
         Returns: Json
       }
       can_manage_reports: { Args: never; Returns: boolean }
+      can_view_post_analytics: { Args: never; Returns: boolean }
+      get_post_view_counts: {
+        Args: { p_target_ids: string[]; p_target_type: string }
+        Returns: {
+          target_id: string
+          total_views: number
+          unique_viewers: number
+        }[]
+      }
+      record_post_view: {
+        Args: { p_target_id: string; p_target_type: string }
+        Returns: Json
+      }
       get_classes_overview: {
         Args: never
         Returns: {
@@ -1377,6 +1572,14 @@ export type Database = {
       get_my_section: {
         Args: never
         Returns: Database["public"]["Enums"]["user_section"]
+      }
+      increment_campus_media_views: {
+        Args: { p_media_id: string }
+        Returns: number | null
+      }
+      is_campus_media_viewer_analyst: {
+        Args: never
+        Returns: boolean
       }
       is_authorized_staff: { Args: never; Returns: boolean }
       is_club_admin: {
@@ -1421,6 +1624,18 @@ export type Database = {
       }
       toggle_showcase_star: { Args: { p_showcase_id: string }; Returns: Json }
       toggle_resource_upvote: { Args: { p_resource_id: string }; Returns: Json }
+      create_custom_role: {
+        Args: { p_description?: string; p_label: string; p_permissions?: Json }
+        Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
+      }
+      delete_custom_role: {
+        Args: { p_role_key: string }
+        Returns: boolean
+      }
+      is_class_rep: {
+        Args: { check_user_id?: string }
+        Returns: boolean
+      }
       update_role_permissions: {
         Args: { p_permissions: Json; p_role_key: string }
         Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
@@ -1704,6 +1919,18 @@ export type RolePermissionUpdate = TablesUpdate<"role_permissions">
 export type CampusMediaRow = Tables<"campus_media">
 export type CampusMediaInsert = TablesInsert<"campus_media">
 export type CampusMediaUpdate = TablesUpdate<"campus_media">
+
+export type CampusMediaViewRow = Tables<"campus_media_views">
+export type CampusMediaViewInsert = TablesInsert<"campus_media_views">
+export type CampusMediaViewUpdate = TablesUpdate<"campus_media_views">
+
+export type PostViewRow = Tables<"post_views">
+export type PostViewInsert = TablesInsert<"post_views">
+export type PostViewUpdate = TablesUpdate<"post_views">
+
+export type MediaSeasonConfigRow = Tables<"media_season_config">
+export type MediaSeasonConfigInsert = TablesInsert<"media_season_config">
+export type MediaSeasonConfigUpdate = TablesUpdate<"media_season_config">
 
 export type UserSection = Enums<"user_section">
 export type SystemRole = Enums<"system_role">

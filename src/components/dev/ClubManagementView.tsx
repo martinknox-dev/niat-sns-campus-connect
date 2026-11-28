@@ -14,6 +14,8 @@ import {
   X,
   Crown,
   Award,
+  Users,
+  UserPlus,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
@@ -35,6 +37,7 @@ import { Button } from '@/components/ui/button'
 import { formatDateWithTime } from '@/lib/dateUtils'
 import { getInitials, slugify } from '@/lib/utils'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
+import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
 import { StudentSelectDropdown } from '@/components/ui/student-select-dropdown'
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
@@ -51,6 +54,7 @@ const CLUB_DEV_SORT_OPTIONS: SortOption<ClubDevSortOption>[] = [
 interface ClubWithLeadership extends Club {
   president_name?: string | null
   vice_president_name?: string | null
+  member_count?: number
 }
 
 interface UserCandidate {
@@ -75,6 +79,7 @@ export function ClubManagementView() {
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
   const [selectedClub, setSelectedClub] = useState<ClubWithLeadership | null>(null)
+  const [membersClub, setMembersClub] = useState<ClubWithLeadership | null>(null)
 
   // Form states
   const [actionLoading, setActionLoading] = useState(false)
@@ -139,28 +144,36 @@ export function ClubManagementView() {
       setIsLoading(true)
       setErrorMessage(null)
 
-      // Fetch clubs with president and vice president profiles
-      const { data, error } = await supabase
-        .from('clubs')
-        .select(`
-          id,
-          name,
-          slug,
-          tag,
-          description,
-          logo_url,
-          president_id,
-          vice_president_id,
-          created_at,
-          president:profiles!clubs_president_id_fkey(full_name),
-          vice_president:profiles!clubs_vice_president_id_fkey(full_name)
-        `)
-        .order('name', { ascending: true })
+      // Fetch clubs with president and vice president profiles + membership counts
+      const [{ data, error }, { data: membershipRows }] = await Promise.all([
+        supabase
+          .from('clubs')
+          .select(`
+            id,
+            name,
+            slug,
+            tag,
+            description,
+            logo_url,
+            president_id,
+            vice_president_id,
+            created_at,
+            president:profiles!clubs_president_id_fkey(full_name),
+            vice_president:profiles!clubs_vice_president_id_fkey(full_name)
+          `)
+          .order('name', { ascending: true }),
+        supabase.from('club_memberships').select('club_id'),
+      ])
 
       if (error) {
         console.error('Error fetching clubs:', error)
         setErrorMessage(error.message)
       } else if (data) {
+        const countMap = new Map<string, number>()
+        ;(membershipRows || []).forEach((m: { club_id: string }) => {
+          countMap.set(m.club_id, (countMap.get(m.club_id) || 0) + 1)
+        })
+
         const mapped: ClubWithLeadership[] = data.map((item: any) => ({
           id: item.id,
           name: item.name,
@@ -173,6 +186,7 @@ export function ClubManagementView() {
           created_at: item.created_at,
           president_name: item.president?.full_name || null,
           vice_president_name: item.vice_president?.full_name || null,
+          member_count: countMap.get(item.id) || 0,
         }))
         setClubs(mapped)
       }
@@ -600,6 +614,16 @@ export function ClubManagementView() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        onClick={() => setMembersClub(club)}
+                        className="h-8 px-2 rounded-lg text-on-surface-variant hover:text-primary hover:bg-primary/10 text-xs font-medium gap-1"
+                        title="Manage Club Members"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Members</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => handleOpenEdit(club)}
                         className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
                         title="Edit Club"
@@ -659,6 +683,21 @@ export function ClubManagementView() {
                       </strong>
                     </div>
                   )}
+
+                  {/* Member count & roster link */}
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-on-surface-variant flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5 text-primary shrink-0" />
+                      Members:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMembersClub(club)}
+                      className="font-mono text-xs font-medium text-primary hover:underline"
+                    >
+                      {club.member_count ?? 0} {(club.member_count ?? 0) === 1 ? 'student' : 'students'}
+                    </button>
+                  </div>
                 </div>
               </div>
             )
@@ -926,6 +965,15 @@ export function ClubManagementView() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* CLUB MEMBERS MANAGEMENT DIALOG */}
+      <ClubMembersDialog
+        club={membersClub}
+        isOpen={Boolean(membersClub)}
+        onClose={() => setMembersClub(null)}
+        canManage={true}
+        onMembershipChanged={fetchClubs}
+      />
 
       {/* DELETE CLUB CONFIRMATION */}
       <ConfirmDeleteDialog

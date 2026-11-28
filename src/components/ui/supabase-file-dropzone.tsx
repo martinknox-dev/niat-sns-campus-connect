@@ -18,7 +18,9 @@ import {
   BUCKET_CONFIG,
   type StorageBucketName,
   uploadFileToBucket,
+  uploadFileToDrive,
   removeFileByPublicUrl,
+  deleteDriveFileByUrlOrId,
   validateFileForBucket,
 } from '@/lib/storage';
 import { cn } from '@/lib/utils';
@@ -54,6 +56,7 @@ export function SupabaseFileDropzone({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [useExternalUrl, setUseExternalUrl] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
 
@@ -61,26 +64,45 @@ export function SupabaseFileDropzone({
 
   const performUpload = async (fileToUpload: File) => {
     setIsUploading(true);
+    setUploadProgress(0);
     try {
-      const { publicUrl } = await uploadFileToBucket({
-        supabase,
-        bucket,
-        file: fileToUpload,
-        folder,
-      });
+      if (bucket === 'learning-resources') {
+        const result = await uploadFileToDrive({
+          bucket: 'learning-resources',
+          file: fileToUpload,
+          onProgress: setUploadProgress,
+        });
 
-      // Best-effort cleanup if replacing an earlier Supabase Storage upload in the same session
-      if (value && value !== publicUrl) {
-        removeFileByPublicUrl(supabase, bucket, value);
+        if (value && value !== result.previewUrl) {
+          deleteDriveFileByUrlOrId(value);
+          removeFileByPublicUrl(supabase, bucket, value);
+        }
+
+        setUploadedFileName(fileToUpload.name);
+        onChange(result.previewUrl);
+        toast.success('PDF uploaded to campus Shared Drive!');
+      } else {
+        const { publicUrl } = await uploadFileToBucket({
+          supabase,
+          bucket,
+          file: fileToUpload,
+          folder,
+        });
+
+        // Best-effort cleanup if replacing an earlier Supabase Storage upload in the same session
+        if (value && value !== publicUrl) {
+          removeFileByPublicUrl(supabase, bucket, value);
+        }
+
+        setUploadedFileName(fileToUpload.name);
+        onChange(publicUrl);
+        toast.success('File uploaded to campus storage!');
       }
-
-      setUploadedFileName(fileToUpload.name);
-      onChange(publicUrl);
-      toast.success('File uploaded to campus storage!');
     } catch (err: any) {
       toast.error(err.message || 'Upload failed.');
     } finally {
       setIsUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -111,6 +133,9 @@ export function SupabaseFileDropzone({
 
   const handleClear = () => {
     if (value) {
+      if (bucket === 'learning-resources') {
+        deleteDriveFileByUrlOrId(value);
+      }
       removeFileByPublicUrl(supabase, bucket, value);
     }
     setUploadedFileName(null);
@@ -281,7 +306,9 @@ export function SupabaseFileDropzone({
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-on-surface">
               {isUploading
-                ? 'Uploading to campus storage...'
+                ? bucket === 'learning-resources'
+                  ? `Uploading to Shared Drive (${uploadProgress}%)...`
+                  : 'Uploading to campus storage...'
                 : 'Drag & drop file here, or click to browse'}
             </p>
             <p className="text-[11px] text-on-surface-variant mt-0.5 truncate">

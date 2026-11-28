@@ -1,0 +1,87 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { driveCreateFolderSchema } from '@/lib/validations';
+import {
+  createDriveFolder,
+  isCampusMediaAuthority,
+  isDriveConfigured,
+  listDriveFolderContents,
+} from '@/lib/googleDrive';
+
+export async function GET(request: NextRequest) {
+  try {
+    if (!isDriveConfigured()) {
+      return NextResponse.json(
+        { error: 'Google Drive is not configured on the server.' },
+        { status: 503 }
+      );
+    }
+
+    const supabase = createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+
+    const folderId = request.nextUrl.searchParams.get('folderId');
+    const result = await listDriveFolderContents(folderId);
+    return NextResponse.json(result);
+  } catch (err: any) {
+    console.error('Drive explorer GET error:', err);
+    return NextResponse.json(
+      { error: err?.message || 'Failed to load Drive folder.' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    if (!isDriveConfigured()) {
+      return NextResponse.json(
+        { error: 'Google Drive is not configured on the server.' },
+        { status: 503 }
+      );
+    }
+
+    const supabase = createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+
+    const isAuthority = await isCampusMediaAuthority(supabase, user.id);
+    if (!isAuthority) {
+      return NextResponse.json(
+        { error: 'Only campus authorities can create Drive folders.' },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+    const parsed = driveCreateFolderSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Invalid folder details.' },
+        { status: 400 }
+      );
+    }
+
+    const folder = await createDriveFolder(parsed.data);
+    return NextResponse.json({ folder }, { status: 201 });
+  } catch (err: any) {
+    console.error('Drive explorer POST error:', err);
+    return NextResponse.json(
+      { error: err?.message || 'Failed to create folder.' },
+      { status: 500 }
+    );
+  }
+}

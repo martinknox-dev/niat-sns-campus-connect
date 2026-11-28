@@ -48,6 +48,8 @@ import { StudentProfile, ComplianceForm, SubmittedFormRecord } from '@/types';
 import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
+import { usePostViews } from '@/hooks/usePostViews';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 
 export type FormSortOption = 'deadline-asc' | 'deadline-desc' | 'title-asc' | 'newest';
@@ -78,11 +80,21 @@ export function FormsComplianceView({
   onUndoComplete,
   isLoading = false,
 }: FormsComplianceViewProps) {
-  const { user, canAccessReports, hasPermission } = useAuth();
+  const { user, canAccessReports, hasPermission, hasNonRepPermission, isClassRep, repSections } = useAuth();
   const isDeveloper = user?.system_role === 'developer';
   const isFaculty = user?.system_role === 'faculty';
   const isStudent = !user || user.system_role === 'student';
+  const isScopedClassRep = isClassRep && !isDeveloper && !isFaculty && !hasNonRepPermission('action.forms.manage');
   const canManageForms = isDeveloper || hasPermission('action.forms.manage');
+  const canManageThisForm = (form: ComplianceForm): boolean => {
+    if (!canManageForms) return false;
+    if (!isScopedClassRep) return true;
+    return Boolean(
+      form.targetSection &&
+        form.targetSection !== 'ALL' &&
+        repSections.includes(form.targetSection.toUpperCase())
+    );
+  };
   const canReport = !canAccessReports && !isDeveloper && !isFaculty && !canManageForms;
   const [supabase] = useState(() => createClient());
 
@@ -90,6 +102,12 @@ export function FormsComplianceView({
   useEffect(() => {
     setLocalForms(forms);
   }, [forms]);
+
+  const formIds = useMemo(() => localForms.map((f) => f.id), [localForms]);
+  const { statsById: formViewStats, recordView: recordFormView } = usePostViews(
+    'form',
+    formIds
+  );
 
   const [activeTab, setActiveTab] = useState<string>('active');
   const [copiedTsvQuick, setCopiedTsvQuick] = useState(false);
@@ -122,7 +140,17 @@ export function FormsComplianceView({
   const [createDeadlinePicker, setCreateDeadlinePicker] = useState('');
   const [createDescription, setCreateDescription] = useState('');
   const [createCategory, setCreateCategory] = useState<string>('');
-  const [createTargetSection, setCreateTargetSection] = useState<'ALL' | 'A' | 'B'>('ALL');
+  const defaultScopedSection: 'ALL' | 'A' | 'B' =
+    isScopedClassRep && repSections[0] && (repSections[0] === 'A' || repSections[0] === 'B')
+      ? (repSections[0] as 'A' | 'B')
+      : 'ALL';
+  const [createTargetSection, setCreateTargetSection] = useState<'ALL' | 'A' | 'B'>(defaultScopedSection);
+
+  useEffect(() => {
+    if (isScopedClassRep && repSections[0] && (repSections[0] === 'A' || repSections[0] === 'B')) {
+      setCreateTargetSection(repSections[0] as 'A' | 'B');
+    }
+  }, [isScopedClassRep, repSections]);
   const [createPrefillUrl, setCreatePrefillUrl] = useState('');
   const [createFormType, setCreateFormType] = useState<string>('');
   const [createCustomFormType, setCreateCustomFormType] = useState('');
@@ -272,7 +300,7 @@ export function FormsComplianceView({
     setCreateDeadline('');
     setCreateDescription('');
     setCreateCategory('');
-    setCreateTargetSection('ALL');
+    setCreateTargetSection(defaultScopedSection);
     setCreatePrefillUrl('');
     setCreateFormType('');
     setCreateCustomFormType('');
@@ -931,10 +959,15 @@ export function FormsComplianceView({
                 const isDone = locallyCompletedIds.has(form.id);
 
                 return (
-                  <div
+                  <PostVisibilityTracker
                     key={form.id}
+                    postId={form.id}
+                    recordView={recordFormView}
+                    className="h-full"
+                  >
+                  <div
                     id={`form-${form.id}`}
-                    className={`bg-surface-container-lowest rounded-2xl shadow-sm p-6 border transition-all duration-300 flex flex-col justify-between space-y-4 ${
+                    className={`h-full bg-surface-container-lowest rounded-2xl shadow-sm p-6 border transition-all duration-300 flex flex-col justify-between space-y-4 ${
                       isDone
                         ? 'border-emerald-300/80 bg-emerald-50/20 shadow-xs'
                         : 'border-surface-container hover:shadow-md'
@@ -967,8 +1000,14 @@ export function FormsComplianceView({
                           </span>
                         </div>
 
-                        {/* Right side: Urgency / Done badge + Pin + Actions (No pills, icons only) */}
+                        {/* Right side: Urgency / Done badge + Views + Pin + Actions (No pills, icons only) */}
                         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          <PostViewBadge
+                            targetType="form"
+                            targetId={form.id}
+                            targetTitle={form.title}
+                            stat={formViewStats[form.id]}
+                          />
                           {form.urgencyText && !isDone && (
                             <span className="font-mono text-label-code-sm px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap">
                               <Clock className="w-3.5 h-3.5" />
@@ -984,7 +1023,7 @@ export function FormsComplianceView({
                           )}
 
                           {/* Pin Toggle Button */}
-                          {canManageForms ? (
+                          {canManageThisForm(form) ? (
                             <button
                               type="button"
                               onClick={() => handleTogglePinForm(form.id)}
@@ -1018,7 +1057,7 @@ export function FormsComplianceView({
                             >
                               <Flag className="w-3.5 h-3.5" />
                             </button>
-                          ) : canManageForms ? (
+                          ) : canManageThisForm(form) ? (
                             /* Authorities: Edit & Delete Icon Buttons */
                             <>
                               <button
@@ -1080,7 +1119,10 @@ export function FormsComplianceView({
                         {/* Primary button: "Register Now" */}
                         <button
                           type="button"
-                          onClick={() => handleOpenLink(form.prefillBaseUrl, !isSpreadsheet)}
+                          onClick={() => {
+                            recordFormView(form.id);
+                            handleOpenLink(form.prefillBaseUrl, !isSpreadsheet);
+                          }}
                           className="px-4 py-2 bg-primary text-on-primary hover:bg-primary-container font-sans text-xs rounded-full transition-all flex items-center gap-1.5 font-medium shadow-xs active:scale-95 whitespace-nowrap"
                         >
                           <span>Register Now</span>
@@ -1135,6 +1177,7 @@ export function FormsComplianceView({
                       </div>
                     </div>
                   </div>
+                  </PostVisibilityTracker>
                 );
               })}
             </div>
@@ -1439,14 +1482,19 @@ export function FormsComplianceView({
                 <Select
                   value={createTargetSection}
                   onValueChange={(val: any) => setCreateTargetSection(val)}
+                  disabled={isScopedClassRep}
                 >
                   <SelectTrigger className="rounded-xl border-outline-variant text-xs">
                     <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
-                    <SelectItem value="ALL">All Section</SelectItem>
-                    <SelectItem value="A">Section A Only</SelectItem>
-                    <SelectItem value="B">Section B Only</SelectItem>
+                    {!isScopedClassRep && <SelectItem value="ALL">All Section</SelectItem>}
+                    {(!isScopedClassRep || repSections.includes('A')) && (
+                      <SelectItem value="A">Section A Only</SelectItem>
+                    )}
+                    {(!isScopedClassRep || repSections.includes('B')) && (
+                      <SelectItem value="B">Section B Only</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -1630,14 +1678,19 @@ export function FormsComplianceView({
                 <Select
                   value={editTargetSection}
                   onValueChange={(val: any) => setEditTargetSection(val)}
+                  disabled={isScopedClassRep}
                 >
                   <SelectTrigger className="rounded-xl border-outline-variant text-xs">
                     <SelectValue placeholder="Select One..." />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
-                    <SelectItem value="ALL">All Section</SelectItem>
-                    <SelectItem value="A">Section A Only</SelectItem>
-                    <SelectItem value="B">Section B Only</SelectItem>
+                    {!isScopedClassRep && <SelectItem value="ALL">All Section</SelectItem>}
+                    {(!isScopedClassRep || repSections.includes('A')) && (
+                      <SelectItem value="A">Section A Only</SelectItem>
+                    )}
+                    {(!isScopedClassRep || repSections.includes('B')) && (
+                      <SelectItem value="B">Section B Only</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
