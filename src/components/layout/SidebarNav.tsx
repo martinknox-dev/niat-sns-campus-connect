@@ -47,7 +47,7 @@ export function SidebarNav({
   const canAccessReportsView = canAccessView('reports');
   const canAccessClasses = canAccessView('classes');
   const canAccessReviews = canAccessView('reviews');
-  const canAccessAccessControl = isDeveloper || isFaculty;
+  const canAccessAccessControl = isDeveloper || canAccessView('access-control');
 
   const canSeeFeed = canAccessView('feed');
   const canSeeEvents = canAccessView('events');

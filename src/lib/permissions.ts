@@ -22,7 +22,8 @@ export type PagePermissionKey =
   | 'page.teams'
   | 'page.reports'
   | 'page.classes'
-  | 'page.reviews';
+  | 'page.reviews'
+  | 'page.access_control';
 
 export type ActionPermissionKey =
   | 'action.notices.publish'
@@ -159,6 +160,14 @@ export const MODULE_ACCESS_CATALOG: ModuleAccessDefinition[] = [
     readSummary: 'View pending submission queue',
     writeSummary: 'Approve, edit & delete submissions',
   },
+  {
+    id: 'access_control',
+    label: 'Access Control',
+    group: 'Governance',
+    pageKey: 'page.access_control',
+    readSummary: 'Manage roles & permissions strictly below own tier',
+    writeSummary: 'Manage roles & permissions strictly below own tier',
+  },
 ];
 
 export function getModuleAccessLevel(
@@ -211,6 +220,7 @@ export interface RoleMetadata {
   shortLabel: string;
   description: string;
   badgeColor: string;
+  priority: number;
 }
 
 export interface RoleCatalogEntry extends RoleMetadata {
@@ -218,58 +228,67 @@ export interface RoleCatalogEntry extends RoleMetadata {
 }
 
 export const ROLE_ORDER: BuiltInRoleKey[] = [
-  'student',
-  'class_rep',
-  'vice_president',
-  'president',
-  'faculty',
   'developer',
+  'faculty',
+  'president',
+  'vice_president',
+  'class_rep',
+  'student',
 ];
 
 export const BUILT_IN_ROLE_KEYS = new Set<string>(ROLE_ORDER);
 
+const UNIFORM_ROLE_CHIP_CLASS =
+  'bg-surface-container text-on-surface border border-outline-variant/60';
+
 export const ROLE_METADATA: Record<BuiltInRoleKey, RoleMetadata> = {
-  student: {
-    key: 'student',
-    label: 'Student',
-    shortLabel: 'Student',
-    description: 'Standard student accounts without club executive positions.',
-    badgeColor: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  developer: {
+    key: 'developer',
+    label: 'Developer',
+    shortLabel: 'Developer',
+    description: 'Platform administrators with permanent full system access.',
+    badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+    priority: 1,
   },
-  class_rep: {
-    key: 'class_rep',
-    label: 'Class Rep',
-    shortLabel: 'Class Rep',
-    description: 'Class Representatives with tools scoped strictly to their assigned class(es).',
-    badgeColor: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300',
-  },
-  vice_president: {
-    key: 'vice_president',
-    label: 'Vice President',
-    shortLabel: 'Vice President',
-    description: 'Club Vice Presidents and Deputy Student Council leads.',
-    badgeColor: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300',
+  faculty: {
+    key: 'faculty',
+    label: 'Faculty',
+    shortLabel: 'Faculty',
+    description: 'Faculty advisors and campus staff.',
+    badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+    priority: 2,
   },
   president: {
     key: 'president',
     label: 'President',
     shortLabel: 'President',
     description: 'Club Presidents and General Council leadership.',
-    badgeColor: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300',
+    badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+    priority: 3,
   },
-  faculty: {
-    key: 'faculty',
-    label: 'Faculty',
-    shortLabel: 'Faculty',
-    description: 'Faculty advisors and campus staff (editable by Developer only).',
-    badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  vice_president: {
+    key: 'vice_president',
+    label: 'Vice President',
+    shortLabel: 'Vice President',
+    description: 'Club Vice Presidents and Deputy Student Council leads.',
+    badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+    priority: 4,
   },
-  developer: {
-    key: 'developer',
-    label: 'Developer',
-    shortLabel: 'Dev',
-    description: 'Platform administrators with permanent full system access.',
-    badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
+  class_rep: {
+    key: 'class_rep',
+    label: 'Class Rep',
+    shortLabel: 'Class Rep',
+    description: 'Class Representatives with tools scoped strictly to their assigned class(es).',
+    badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+    priority: 5,
+  },
+  student: {
+    key: 'student',
+    label: 'Student',
+    shortLabel: 'Student',
+    description: 'Standard student accounts without club executive positions.',
+    badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+    priority: 6,
   },
 };
 
@@ -361,6 +380,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     key: 'page.reviews',
     label: 'Review Submissions',
     description: 'Open the pending submission moderation & approval queue.',
+    category: 'pages',
+    module: 'Governance',
+  },
+  {
+    key: 'page.access_control',
+    label: 'Role Access Control',
+    description: 'Open Role Access Control to configure lower-tier roles within your own permission limits.',
     category: 'pages',
     module: 'Governance',
   },
@@ -458,6 +484,7 @@ const FULL_PERMISSIONS: RolePermissionsMap = {
   'page.reports': true,
   'page.classes': true,
   'page.reviews': true,
+  'page.access_control': true,
   'action.notices.publish': true,
   'action.events.manage': true,
   'action.forms.manage': true,
@@ -485,6 +512,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': false,
     'page.classes': false,
     'page.reviews': false,
+    'page.access_control': false,
     'action.notices.publish': false,
     'action.events.manage': false,
     'action.forms.manage': false,
@@ -510,6 +538,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': false,
     'page.classes': true,
     'page.reviews': false,
+    'page.access_control': false,
     'action.notices.publish': false,
     'action.events.manage': false,
     'action.forms.manage': true,
@@ -535,6 +564,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': true,
     'page.classes': true,
     'page.reviews': true,
+    'page.access_control': false,
     'action.notices.publish': false,
     'action.events.manage': true,
     'action.forms.manage': true,
@@ -560,6 +590,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': true,
     'page.classes': true,
     'page.reviews': true,
+    'page.access_control': true,
     'action.notices.publish': false,
     'action.events.manage': true,
     'action.forms.manage': true,
@@ -589,6 +620,7 @@ export const VIEW_PERMISSION_MAP: Partial<Record<DashboardView, PagePermissionKe
   reports: 'page.reports',
   classes: 'page.classes',
   reviews: 'page.reviews',
+  'access-control': 'page.access_control',
 };
 
 export const ROUTE_PERMISSION_MAP: Record<string, PagePermissionKey> = {
@@ -664,41 +696,51 @@ export function normalizeRoleCatalog(
     label?: string | null;
     description?: string | null;
     is_system?: boolean | null;
+    priority?: number | null;
   }> | null
 ): RoleCatalogEntry[] {
-  const rowMap = new Map<string, { role_key: string; label?: string | null; description?: string | null; is_system?: boolean | null }>();
+  const rowMap = new Map<
+    string,
+    { role_key: string; label?: string | null; description?: string | null; is_system?: boolean | null; priority?: number | null }
+  >();
   for (const row of rows || []) {
     if (row.role_key === 'core_lead') continue;
     rowMap.set(row.role_key, row);
   }
 
-  const catalog: RoleCatalogEntry[] = ROLE_ORDER.map((key) => {
+  const builtInEntries: RoleCatalogEntry[] = ROLE_ORDER.map((key) => {
     const meta = ROLE_METADATA[key];
     const row = rowMap.get(key);
     return {
       ...meta,
       label: row?.label || meta.label,
+      shortLabel: row?.label || meta.shortLabel,
       description: row?.description || meta.description,
+      badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+      priority: typeof row?.priority === 'number' ? row.priority : meta.priority,
       isSystem: true,
     };
   });
 
   const customEntries: RoleCatalogEntry[] = [];
+  let nextFallbackPriority = 7;
   for (const row of rows || []) {
     if (BUILT_IN_ROLE_KEYS.has(row.role_key) || row.role_key === 'core_lead') continue;
     const label = (row.label || row.role_key).trim();
     customEntries.push({
       key: row.role_key,
       label,
-      shortLabel: label.length > 14 ? `${label.slice(0, 12)}…` : label,
+      shortLabel: label,
       description: row.description || 'Custom role defined in Role Access Control.',
-      badgeColor: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300',
+      badgeColor: UNIFORM_ROLE_CHIP_CLASS,
+      priority: typeof row.priority === 'number' ? row.priority : nextFallbackPriority++,
       isSystem: Boolean(row.is_system),
     });
   }
 
-  customEntries.sort((a, b) => a.label.localeCompare(b.label));
-  return [...catalog, ...customEntries];
+  return [...builtInEntries, ...customEntries].sort(
+    (a, b) => a.priority - b.priority || a.label.localeCompare(b.label)
+  );
 }
 
 /**
@@ -772,13 +814,95 @@ export function hasNonRepEffectivePermission(
 }
 
 /**
- * Determines whether a caller with `callerSystemRole` is authorized to modify `targetRole`.
+ * Computes the caller's highest tier (minimum priority number; #1 = Developer).
+ */
+export function getUserMinPriority(
+  effectiveRoles: ConfigurableRoleKey[],
+  catalog: RoleCatalogEntry[]
+): number {
+  if (effectiveRoles.includes('developer')) return 1;
+  const priorityMap = new Map(catalog.map((r) => [r.key, r.priority]));
+  let min = 999;
+  for (const roleKey of effectiveRoles) {
+    const p =
+      priorityMap.get(roleKey) ??
+      (roleKey in ROLE_METADATA ? ROLE_METADATA[roleKey as BuiltInRoleKey].priority : 999);
+    if (p < min) min = p;
+  }
+  return min;
+}
+
+/**
+ * Computes the caller's effective combined permissions across all their assigned roles.
+ */
+export function getCallerEffectivePermissions(
+  effectiveRoles: ConfigurableRoleKey[],
+  matrix: RolePermissionsMatrix
+): RolePermissionsMap {
+  if (effectiveRoles.includes('developer')) {
+    return { ...FULL_PERMISSIONS };
+  }
+  const combined = { ...DEFAULT_ROLE_PERMISSIONS.student };
+  for (const def of PERMISSION_CATALOG) {
+    combined[def.key] = effectiveRoles.some((role) => Boolean(matrix[role]?.[def.key]));
+  }
+  return combined;
+}
+
+/**
+ * Determines whether a caller at `callerMinPriority` can manage/edit a role at `targetPriority`.
+ * Callers can ONLY modify roles strictly below their own tier (`targetPriority > callerMinPriority`).
+ */
+export function canManageTargetRole(
+  callerMinPriority: number,
+  targetPriority: number,
+  targetRoleKey: string
+): boolean {
+  if (targetRoleKey === 'developer') return false;
+  if (callerMinPriority === 1) return true;
+  return targetPriority > callerMinPriority;
+}
+
+/**
+ * Computes the maximum permission ceiling for a caller modifying or creating a lower-tier role.
+ * The caller's own permissions are the maximum access they can grant (Developers have full unrestricted access).
+ */
+export function getCallerCeilingPermissions(
+  callerEffectivePerms: RolePermissionsMap,
+  isCallerDeveloper: boolean
+): RolePermissionsMap {
+  if (isCallerDeveloper) {
+    return { ...FULL_PERMISSIONS };
+  }
+  return { ...callerEffectivePerms };
+}
+
+/**
+ * Checks whether a module access level ('none' | 'read' | 'write') is allowed under a ceiling map.
+ */
+export function canAssignModuleLevel(
+  ceilingPerms: RolePermissionsMap,
+  mod: ModuleAccessDefinition,
+  level: ModuleAccessLevel
+): boolean {
+  if (level === 'none') return true;
+  if (level === 'read') return Boolean(ceilingPerms[mod.pageKey]);
+  return Boolean(ceilingPerms[mod.pageKey]) && (!mod.actionKey || Boolean(ceilingPerms[mod.actionKey]));
+}
+
+/**
+ * Legacy-compatible helper checking editability by system role or priority.
  */
 export function canEditRolePermissions(
   callerSystemRole: string | null | undefined,
-  targetRole: ConfigurableRoleKey
+  targetRole: ConfigurableRoleKey,
+  callerMinPriority?: number,
+  targetPriority?: number
 ): boolean {
   if (targetRole === 'developer') return false;
+  if (typeof callerMinPriority === 'number' && typeof targetPriority === 'number') {
+    return canManageTargetRole(callerMinPriority, targetPriority, targetRole);
+  }
   if (callerSystemRole === 'developer') return true;
   if (callerSystemRole === 'faculty') {
     return targetRole !== 'faculty';
@@ -787,12 +911,18 @@ export function canEditRolePermissions(
 }
 
 /**
- * Whether the caller can create custom roles in Access Control.
+ * Whether the caller can open Manage Roles to organize/create/delete lower roles.
  */
 export function canCreateOrDeleteRoles(
-  callerSystemRole: string | null | undefined
+  callerSystemRole: string | null | undefined,
+  canAccessControl = false
 ): boolean {
-  return callerSystemRole === 'developer' || callerSystemRole === 'faculty';
+  return (
+    callerSystemRole === 'developer' ||
+    callerSystemRole === 'faculty' ||
+    callerSystemRole === 'president' ||
+    canAccessControl
+  );
 }
 
 /**
@@ -801,8 +931,13 @@ export function canCreateOrDeleteRoles(
 export function canDeleteCustomRole(
   callerSystemRole: string | null | undefined,
   roleKey: string,
-  isSystem = false
+  isSystem = false,
+  callerMinPriority?: number,
+  targetPriority?: number
 ): boolean {
   if (isSystem || BUILT_IN_ROLE_KEYS.has(roleKey)) return false;
+  if (typeof callerMinPriority === 'number' && typeof targetPriority === 'number') {
+    return canManageTargetRole(callerMinPriority, targetPriority, roleKey);
+  }
   return canCreateOrDeleteRoles(callerSystemRole);
 }

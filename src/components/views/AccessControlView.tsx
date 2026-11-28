@@ -22,6 +22,9 @@ import {
   Trash2,
   Users,
   UserPlus,
+  GripVertical,
+  Pencil,
+  Settings2,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -57,9 +60,12 @@ import {
   MODULE_ACCESS_CATALOG,
   DEFAULT_ROLE_PERMISSIONS,
   buildDefaultCustomRolePermissions,
-  canEditRolePermissions,
+  canManageTargetRole,
   canCreateOrDeleteRoles,
   canDeleteCustomRole,
+  getCallerEffectivePermissions,
+  getCallerCeilingPermissions,
+  canAssignModuleLevel,
   getModuleAccessLevel,
   applyModuleAccessLevel,
   type BuiltInRoleKey,
@@ -95,19 +101,45 @@ function cloneMatrix(matrix: RolePermissionsMatrix): RolePermissionsMatrix {
   return cloned;
 }
 
-function buildTemplatePermissions(template: RoleTemplateKey): RolePermissionsMap {
+function buildTemplatePermissions(
+  template: RoleTemplateKey,
+  callerPerms: RolePermissionsMap,
+  isCallerDeveloper: boolean
+): RolePermissionsMap {
+  let raw: RolePermissionsMap;
   if (template === 'read_all') {
     let base = buildDefaultCustomRolePermissions();
     for (const mod of MODULE_ACCESS_CATALOG) {
       base = applyModuleAccessLevel(base, mod, 'read');
     }
-    return base;
+    raw = base;
+  } else {
+    raw = { ...(DEFAULT_ROLE_PERMISSIONS[template] || DEFAULT_ROLE_PERMISSIONS.student) };
   }
-  return { ...(DEFAULT_ROLE_PERMISSIONS[template] || DEFAULT_ROLE_PERMISSIONS.student) };
+
+  if (isCallerDeveloper) return raw;
+
+  const capped = { ...raw };
+  for (const def of PERMISSION_CATALOG) {
+    if (!callerPerms[def.key]) {
+      capped[def.key] = false;
+    }
+  }
+  return capped;
 }
 
 export function AccessControlView() {
-  const { user, isDeveloper, isFaculty, roleCatalog, rolePermissionsMatrix, refreshRolePermissions } = useAuth();
+  const {
+    user,
+    isDeveloper,
+    isFaculty,
+    effectiveRoles,
+    callerMinPriority,
+    roleCatalog,
+    rolePermissionsMatrix,
+    canAccessView,
+    refreshRolePermissions,
+  } = useAuth();
   const [supabase] = useState(() => createClient());
 
   const [draftMatrix, setDraftMatrix] = useState<RolePermissionsMatrix>(() =>
@@ -119,12 +151,24 @@ export function AccessControlView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  // Create custom role dialog
+  // Manage Roles Dialog & drag-reorder state
+  const [isManageRolesOpen, setIsManageRolesOpen] = useState(false);
+  const [draggedRoleKey, setDraggedRoleKey] = useState<string | null>(null);
+  const [dragOverRoleKey, setDragOverRoleKey] = useState<string | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
+
+  // Create custom role dialog (opened from Manage Roles)
   const [isCreateRoleOpen, setIsCreateRoleOpen] = useState(false);
   const [newRoleLabel, setNewRoleLabel] = useState('');
   const [newRoleDescription, setNewRoleDescription] = useState('');
   const [newRoleTemplate, setNewRoleTemplate] = useState<RoleTemplateKey>('student');
   const [isCreatingRole, setIsCreatingRole] = useState(false);
+
+  // Edit role details dialog (opened from Manage Roles Edit icon)
+  const [editRoleTarget, setEditRoleTarget] = useState<RoleCatalogEntry | null>(null);
+  const [editRoleLabel, setEditRoleLabel] = useState('');
+  const [editRoleDescription, setEditRoleDescription] = useState('');
+  const [isUpdatingRoleDetails, setIsUpdatingRoleDetails] = useState(false);
 
   // Delete custom role confirmation
   const [roleToDelete, setRoleToDelete] = useState<RoleCatalogEntry | null>(null);
@@ -137,7 +181,13 @@ export function AccessControlView() {
   const [selectedUserIdToAssign, setSelectedUserIdToAssign] = useState('');
   const [isAssigningUser, setIsAssigningUser] = useState(false);
 
-  const canManageRoles = canCreateOrDeleteRoles(user?.system_role);
+  const hasAccessControlPage = isDeveloper || isFaculty || canAccessView('access-control');
+  const canManageRoles = canCreateOrDeleteRoles(user?.system_role, hasAccessControlPage);
+
+  const callerEffectivePerms = useMemo(
+    () => getCallerEffectivePermissions(effectiveRoles, rolePermissionsMatrix),
+    [effectiveRoles, rolePermissionsMatrix]
+  );
 
   const roleCatalogMap = useMemo(() => {
     const map = new Map<string, RoleCatalogEntry>();
@@ -158,7 +208,8 @@ export function AccessControlView() {
       label: roleKey,
       shortLabel: roleKey,
       description: 'Custom role',
-      badgeColor: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300',
+      badgeColor: 'bg-surface-container text-on-surface border border-outline-variant/60',
+      priority: 100,
       isSystem: false,
     };
   };
@@ -167,7 +218,7 @@ export function AccessControlView() {
     const changed: ConfigurableRoleKey[] = [];
     for (const entry of roleCatalog) {
       const roleKey = entry.key;
-      if (!canEditRolePermissions(user?.system_role, roleKey)) continue;
+      if (!canManageTargetRole(callerMinPriority, entry.priority, roleKey)) continue;
       const saved = rolePermissionsMatrix[roleKey] || buildDefaultCustomRolePermissions();
       const draft = draftMatrix[roleKey] || saved;
       const hasDiff = PERMISSION_CATALOG.some(
@@ -176,7 +227,7 @@ export function AccessControlView() {
       if (hasDiff) changed.push(roleKey);
     }
     return changed;
-  }, [draftMatrix, roleCatalog, rolePermissionsMatrix, user?.system_role]);
+  }, [callerMinPriority, draftMatrix, roleCatalog, rolePermissionsMatrix]);
 
   const hasUnsavedChanges = modifiedRoles.length > 0;
 
@@ -220,12 +271,18 @@ export function AccessControlView() {
     });
   }, [categoryFilter, searchTerm]);
 
+  const callerCeilingPerms = useMemo(
+    () => getCallerCeilingPermissions(callerEffectivePerms, isDeveloper),
+    [callerEffectivePerms, isDeveloper]
+  );
+
   const assertEditableRole = (roleKey: ConfigurableRoleKey): boolean => {
-    if (canEditRolePermissions(user?.system_role, roleKey)) return true;
+    const meta = getRoleMeta(roleKey);
+    if (canManageTargetRole(callerMinPriority, meta.priority, roleKey)) return true;
     if (roleKey === 'developer') {
       toast.error('Developer permissions are permanently locked.');
-    } else if (roleKey === 'faculty' && isFaculty && !isDeveloper) {
-      toast.error('Only Developer accounts can modify Faculty permissions.');
+    } else {
+      toast.error('You can only modify roles strictly below your own priority tier.');
     }
     return false;
   };
@@ -236,6 +293,11 @@ export function AccessControlView() {
     level: ModuleAccessLevel
   ) => {
     if (!assertEditableRole(roleKey)) return;
+
+    if (!canAssignModuleLevel(callerCeilingPerms, mod, level)) {
+      toast.error('Cannot grant access higher than your own role permissions.');
+      return;
+    }
 
     setDraftMatrix((prev) => ({
       ...prev,
@@ -256,7 +318,13 @@ export function AccessControlView() {
     setDraftMatrix((prev) => {
       let nextRolePerms = { ...(prev[roleKey] || buildDefaultCustomRolePermissions()) };
       for (const mod of MODULE_ACCESS_CATALOG) {
-        nextRolePerms = applyModuleAccessLevel(nextRolePerms, mod, level);
+        if (canAssignModuleLevel(callerCeilingPerms, mod, level)) {
+          nextRolePerms = applyModuleAccessLevel(nextRolePerms, mod, level);
+        } else if (level === 'write' && canAssignModuleLevel(callerCeilingPerms, mod, 'read')) {
+          nextRolePerms = applyModuleAccessLevel(nextRolePerms, mod, 'read');
+        } else {
+          nextRolePerms = applyModuleAccessLevel(nextRolePerms, mod, 'none');
+        }
       }
       return {
         ...prev,
@@ -264,7 +332,7 @@ export function AccessControlView() {
       };
     });
     toast.info(
-      `Staged ${level === 'read' ? 'Read Only' : 'Read & Write'} across all modules for ${getRoleMeta(roleKey).label}.`
+      `Staged ${level === 'read' ? 'Read Only' : 'Read & Write'} (within your access ceiling) for ${getRoleMeta(roleKey).label}.`
     );
   };
 
@@ -273,27 +341,42 @@ export function AccessControlView() {
 
     setDraftMatrix((prev) => {
       const base = prev[roleKey] || buildDefaultCustomRolePermissions();
+      const nextVal = !base[permKey];
+      if (nextVal && !callerCeilingPerms[permKey]) {
+        toast.error('Cannot grant a capability your own role does not hold.');
+        return prev;
+      }
       return {
         ...prev,
         [roleKey]: {
           ...base,
-          [permKey]: !base[permKey],
+          [permKey]: nextVal,
         },
       };
     });
   };
 
   const handleResetRoleDefaults = (roleKey: ConfigurableRoleKey) => {
-    if (!canEditRolePermissions(user?.system_role, roleKey)) return;
-    const defaults = BUILT_IN_ROLE_KEYS.has(roleKey)
-      ? DEFAULT_ROLE_PERMISSIONS[roleKey]
-      : buildDefaultCustomRolePermissions();
-    setDraftMatrix((prev) => ({
-      ...prev,
-      [roleKey]: { ...defaults },
-    }));
+    if (!assertEditableRole(roleKey)) return;
+    setDraftMatrix((prev) => {
+      const defaults = BUILT_IN_ROLE_KEYS.has(roleKey)
+        ? DEFAULT_ROLE_PERMISSIONS[roleKey]
+        : buildDefaultCustomRolePermissions();
+      const cappedDefaults = { ...defaults };
+      if (!isDeveloper) {
+        for (const def of PERMISSION_CATALOG) {
+          if (!callerCeilingPerms[def.key]) {
+            cappedDefaults[def.key] = false;
+          }
+        }
+      }
+      return {
+        ...prev,
+        [roleKey]: cappedDefaults,
+      };
+    });
     toast.info(
-      `Staged defaults for ${getRoleMeta(roleKey).label}. Click Save Changes to apply.`
+      `Staged defaults (within your access ceiling) for ${getRoleMeta(roleKey).label}. Click Save Changes to apply.`
     );
   };
 
@@ -307,7 +390,12 @@ export function AccessControlView() {
     setIsSaving(true);
 
     try {
-      for (const roleKey of modifiedRoles) {
+      // Save higher priority roles first so server-side tier propagation remains consistent
+      const orderedModified = [...modifiedRoles].sort(
+        (a, b) => getRoleMeta(a).priority - getRoleMeta(b).priority
+      );
+
+      for (const roleKey of orderedModified) {
         const { error } = await supabase.rpc('update_role_permissions', {
           p_role_key: roleKey,
           p_permissions: draftMatrix[roleKey],
@@ -318,13 +406,13 @@ export function AccessControlView() {
         }
       }
 
-      const modifiedLabels = modifiedRoles.map((r) => getRoleMeta(r).label).join(', ');
+      const modifiedLabels = orderedModified.map((r) => getRoleMeta(r).label).join(', ');
       await logClientAction(supabase, {
         actionType: 'permissions.update',
         category: 'system',
         description: `Updated dynamic role access matrix for: ${modifiedLabels}`,
         metadata: {
-          modified_roles: modifiedRoles,
+          modified_roles: orderedModified,
         },
       });
 
@@ -360,7 +448,11 @@ export function AccessControlView() {
 
     setIsCreatingRole(true);
     try {
-      const initialPerms = buildTemplatePermissions(newRoleTemplate);
+      const initialPerms = buildTemplatePermissions(
+        newRoleTemplate,
+        callerEffectivePerms,
+        isDeveloper
+      );
       const { data, error } = await supabase.rpc('create_custom_role', {
         p_label: label,
         p_description: newRoleDescription.trim(),
@@ -380,7 +472,7 @@ export function AccessControlView() {
       });
 
       await refreshRolePermissions();
-      toast.success(`Created role "${label}"`);
+      toast.success(`Created role "${label}" below your tier`);
       setNewRoleLabel('');
       setNewRoleDescription('');
       setNewRoleTemplate('student');
@@ -389,6 +481,97 @@ export function AccessControlView() {
       toast.error(err.message || 'Failed to create role.');
     } finally {
       setIsCreatingRole(false);
+    }
+  };
+
+  const handleOpenEditRole = (roleEntry: RoleCatalogEntry) => {
+    if (!canManageTargetRole(callerMinPriority, roleEntry.priority, roleEntry.key)) return;
+    setEditRoleTarget(roleEntry);
+    setEditRoleLabel(roleEntry.label);
+    setEditRoleDescription(roleEntry.description || '');
+  };
+
+  const handleSaveRoleDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editRoleTarget) return;
+    setIsUpdatingRoleDetails(true);
+    try {
+      const { error } = await supabase.rpc('update_custom_role_details', {
+        p_role_key: editRoleTarget.key,
+        p_label: editRoleTarget.isSystem ? undefined : editRoleLabel.trim(),
+        p_description: editRoleDescription.trim(),
+      });
+      if (error) throw new Error(error.message);
+
+      await logClientAction(supabase, {
+        actionType: 'permissions.role_update',
+        category: 'system',
+        description: `Updated role details for "${editRoleTarget.isSystem ? editRoleTarget.label : editRoleLabel.trim()}"`,
+        metadata: { role_key: editRoleTarget.key },
+      });
+
+      await refreshRolePermissions();
+      toast.success('Updated role details');
+      setEditRoleTarget(null);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update role details.');
+    } finally {
+      setIsUpdatingRoleDetails(false);
+    }
+  };
+
+  const handleDropReorder = async (targetRoleKey: string) => {
+    if (!draggedRoleKey || draggedRoleKey === targetRoleKey) {
+      setDraggedRoleKey(null);
+      setDragOverRoleKey(null);
+      return;
+    }
+
+    const fromIdx = roleCatalog.findIndex((r) => r.key === draggedRoleKey);
+    const toIdx = roleCatalog.findIndex((r) => r.key === targetRoleKey);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const draggedMeta = roleCatalog[fromIdx];
+    const targetMeta = roleCatalog[toIdx];
+
+    if (
+      !canManageTargetRole(callerMinPriority, draggedMeta.priority, draggedMeta.key) ||
+      !canManageTargetRole(callerMinPriority, targetMeta.priority, targetMeta.key)
+    ) {
+      toast.error('You can only reorder roles strictly below your own priority tier.');
+      setDraggedRoleKey(null);
+      setDragOverRoleKey(null);
+      return;
+    }
+
+    const reordered = [...roleCatalog];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+
+    setDraggedRoleKey(null);
+    setDragOverRoleKey(null);
+    setIsReordering(true);
+
+    try {
+      const orderedKeys = reordered.map((r) => r.key);
+      const { error } = await supabase.rpc('reorder_role_priorities', {
+        p_ordered_keys: orderedKeys,
+      });
+      if (error) throw new Error(error.message);
+
+      await logClientAction(supabase, {
+        actionType: 'permissions.role_reorder',
+        category: 'system',
+        description: `Updated Access Control role priority hierarchy`,
+        metadata: { ordered_keys: orderedKeys },
+      });
+
+      await refreshRolePermissions();
+      toast.success('Role priority order updated');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to reorder roles.');
+    } finally {
+      setIsReordering(false);
     }
   };
 
@@ -528,14 +711,14 @@ export function AccessControlView() {
     }
   };
 
-  if (!isDeveloper && !isFaculty) {
+  if (!hasAccessControlPage) {
     return (
       <div className="w-full max-w-4xl mx-auto px-margin-md py-16">
         <div className="bg-surface-container-lowest p-10 rounded-2xl border border-rose-200 dark:border-rose-900/50 text-center space-y-3">
           <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
           <h2 className="text-lg font-bold font-sans text-on-surface">Access Restricted</h2>
           <p className="text-xs text-on-surface-variant max-w-md mx-auto">
-            Role Access Control is restricted strictly to Faculty and Developer authorities.
+            Role Access Control is restricted to authorized campus leadership, Faculty, and Developers.
           </p>
         </div>
       </div>
@@ -547,8 +730,8 @@ export function AccessControlView() {
     mod: ModuleAccessDefinition,
     compact = false
   ) => {
-    const editable = canEditRolePermissions(user?.system_role, roleKey);
     const meta = getRoleMeta(roleKey);
+    const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
     const currentLevel = getModuleAccessLevel(draftMatrix[roleKey], mod);
     const savedLevel = getModuleAccessLevel(rolePermissionsMatrix[roleKey], mod);
     const cellModified = editable && currentLevel !== savedLevel;
@@ -608,20 +791,28 @@ export function AccessControlView() {
       >
         {options.map((opt) => {
           const isActive = currentLevel === opt.id;
+          const allowedByCeiling = canAssignModuleLevel(callerCeilingPerms, mod, opt.id);
+          const isDisabled = !editable || !allowedByCeiling;
           return (
             <button
               key={opt.id}
               type="button"
-              disabled={!editable}
+              disabled={isDisabled}
               onClick={() => handleSetModuleLevel(roleKey, mod, opt.id)}
-              title={!editable ? 'Locked for your role' : opt.title}
+              title={
+                !editable
+                  ? 'Locked: same or higher tier than your role'
+                  : !allowedByCeiling
+                    ? 'Exceeds your own role access'
+                    : opt.title
+              }
               className={cn(
                 'px-2 py-1 rounded-md text-[11px] font-medium transition-colors',
                 compact && 'flex-1 text-center',
                 isActive
                   ? opt.activeClass
                   : 'text-on-surface-variant hover:text-on-surface',
-                !editable && 'cursor-not-allowed'
+                isDisabled && 'cursor-not-allowed opacity-45'
               )}
             >
               {opt.label}
@@ -650,29 +841,35 @@ export function AccessControlView() {
                   'font-mono text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full border',
                   isDeveloper
                     ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                    : isFaculty
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                      : 'bg-primary/10 text-primary border-primary/30'
                 )}
               >
-                {isDeveloper ? 'Developer Full Override' : 'Faculty Authority Scope'}
+                {isDeveloper
+                  ? 'Developer Override (Tier #1)'
+                  : isFaculty
+                    ? `Faculty Scope (Tier #${callerMinPriority})`
+                    : `Scoped Authority (Tier #${callerMinPriority})`}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-on-surface-variant font-sans max-w-2xl">
-              Switch each role per module between <strong>Off</strong>, <strong>Read</strong> (view &amp; submit for review), and <strong>R/W</strong> (publish directly, edit &amp; delete).
+              Configure lower-tier roles within your own permission limits: <strong>Off</strong>, <strong>Read</strong> (view &amp; submit), or <strong>R/W</strong> (publish &amp; manage).
             </p>
           </div>
         </div>
 
-        {/* Create / Save / Discard Controls */}
+        {/* Manage Roles / Save / Discard Controls */}
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           {canManageRoles && (
             <Button
               type="button"
               variant="outline"
-              onClick={() => setIsCreateRoleOpen(true)}
+              onClick={() => setIsManageRolesOpen(true)}
               className="rounded-xl text-xs border-outline-variant gap-1.5"
             >
-              <Plus className="w-3.5 h-3.5 text-primary" />
-              Create Role
+              <Settings2 className="w-3.5 h-3.5 text-primary" />
+              Manage Roles
             </Button>
           )}
           {hasUnsavedChanges && (
@@ -839,51 +1036,25 @@ export function AccessControlView() {
                 </th>
                 {roleCatalog.map((meta) => {
                   const roleKey = meta.key;
-                  const editable = canEditRolePermissions(user?.system_role, roleKey);
-                  const deletable = canDeleteCustomRole(user?.system_role, roleKey, meta.isSystem);
+                  const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
                   const isModified = modifiedRoles.includes(roleKey);
 
                   return (
                     <th
                       key={roleKey}
-                      className="py-3 px-2.5 text-center min-w-[148px] align-top"
+                      className="py-3 px-2.5 text-center min-w-[164px] align-top"
                     >
                       <div className="flex flex-col items-center gap-1.5">
-                        <div className="flex items-center gap-1 justify-center">
-                          <span
-                            className={cn(
-                              'font-mono text-[10px] uppercase font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1',
-                              meta.badgeColor
-                            )}
-                            title={meta.description}
-                          >
-                            {!editable && <Lock className="w-2.5 h-2.5" />}
-                            <span>{meta.shortLabel}</span>
-                          </span>
-                          {deletable && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenAssignUsers(meta)}
-                                title={`Assign users to ${meta.label}`}
-                                className="p-1 rounded-md text-on-surface-variant hover:text-primary hover:bg-primary/10 transition-colors"
-                              >
-                                <Users className="w-3 h-3" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setRoleToDelete(meta)}
-                                title={`Delete custom role ${meta.label}`}
-                                className="p-1 rounded-md text-on-surface-variant hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </>
-                          )}
-                        </div>
+                        <span
+                          className="font-sans text-xs font-semibold px-2.5 py-1 rounded-md border border-outline-variant/60 bg-surface-container text-on-surface inline-flex items-center gap-1.5 whitespace-nowrap"
+                          title={meta.description}
+                        >
+                          {!editable && <Lock className="w-3 h-3 text-on-surface-variant shrink-0" />}
+                          <span>{meta.label}</span>
+                        </span>
 
                         {editable ? (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono">
+                          <div className="flex items-center gap-1.5 text-[10px] font-mono whitespace-nowrap">
                             {viewMode === 'modules' && (
                               <>
                                 <button
@@ -908,8 +1079,8 @@ export function AccessControlView() {
                             </button>
                           </div>
                         ) : (
-                          <span className="text-[10px] font-mono text-on-surface-variant/70">
-                            {roleKey === 'developer' ? 'Always Full' : 'Dev Editable'}
+                          <span className="text-[10px] font-mono text-on-surface-variant/70 whitespace-nowrap">
+                            {roleKey === 'developer' ? 'Tier #1 · Always Full' : `Tier #${meta.priority} · Locked`}
                           </span>
                         )}
                       </div>
@@ -1009,7 +1180,9 @@ export function AccessControlView() {
 
                     {roleCatalog.map((meta) => {
                       const roleKey = meta.key;
-                      const editable = canEditRolePermissions(user?.system_role, roleKey);
+                      const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
+                      const allowedByCeiling = Boolean(callerCeilingPerms[perm.key]);
+                      const isDisabled = !editable || !allowedByCeiling;
                       const enabled = Boolean(draftMatrix[roleKey]?.[perm.key]);
                       const savedEnabled = Boolean(rolePermissionsMatrix[roleKey]?.[perm.key]);
                       const cellModified = editable && enabled !== savedEnabled;
@@ -1021,11 +1194,18 @@ export function AccessControlView() {
                             role="switch"
                             aria-checked={enabled}
                             aria-label={`${meta.label}: ${perm.label}`}
-                            disabled={!editable}
+                            disabled={isDisabled}
                             onClick={() => handleTogglePermission(roleKey, perm.key)}
+                            title={
+                              !editable
+                                ? 'Locked: same or higher tier than your role'
+                                : !allowedByCeiling
+                                  ? 'Exceeds your own role access'
+                                  : `Toggle ${perm.label} for ${meta.label}`
+                            }
                             className={cn(
                               'w-9 h-9 rounded-xl inline-flex items-center justify-center border transition-all mx-auto relative',
-                              !editable
+                              isDisabled
                                 ? enabled
                                   ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600/70 dark:text-emerald-400/70 cursor-not-allowed'
                                   : 'bg-surface-container border-outline-variant/40 text-on-surface-variant/40 cursor-not-allowed'
@@ -1049,43 +1229,7 @@ export function AccessControlView() {
         </div>
       </div>
 
-      {/* 5. Mobile Custom Roles Quick Actions */}
-      {canManageRoles && roleCatalog.some((r) => !r.isSystem) && (
-        <div className="md:hidden bg-surface-container-lowest p-3.5 rounded-2xl border border-outline-variant/60 space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
-            Custom Roles
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {roleCatalog
-              .filter((r) => !r.isSystem)
-              .map((meta) => (
-                <div
-                  key={meta.key}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container text-xs"
-                >
-                  <span className="font-medium text-on-surface">{meta.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAssignUsers(meta)}
-                    className="text-primary hover:underline text-[11px] font-mono"
-                  >
-                    Users
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRoleToDelete(meta)}
-                    className="text-rose-600 p-0.5"
-                    aria-label={`Delete ${meta.label}`}
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
-          </div>
-        </div>
-      )}
-
-      {/* 6. Mobile Card Layout */}
+      {/* 5. Mobile Card Layout */}
       <div className="md:hidden space-y-3">
         {viewMode === 'modules'
           ? filteredModules.map((mod) => (
@@ -1111,12 +1255,12 @@ export function AccessControlView() {
                 <div className="space-y-2 pt-2 border-t border-outline-variant/40">
                   {roleCatalog.map((meta) => {
                     const roleKey = meta.key;
-                    const editable = canEditRolePermissions(user?.system_role, roleKey);
+                    const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
                     return (
                       <div key={roleKey} className="flex items-center justify-between gap-3">
-                        <span className="text-[11px] font-medium text-on-surface flex items-center gap-1 min-w-[92px]">
-                          {!editable && <Lock className="w-3 h-3 text-on-surface-variant" />}
-                          <span>{meta.shortLabel}</span>
+                        <span className="text-[11px] font-medium text-on-surface flex items-center gap-1 min-w-[108px] whitespace-nowrap">
+                          {!editable && <Lock className="w-3 h-3 text-on-surface-variant shrink-0" />}
+                          <span>{meta.label}</span>
                         </span>
                         <div className="flex-1 max-w-[190px]">
                           {renderModuleSegmentedControl(roleKey, mod, true)}
@@ -1147,7 +1291,8 @@ export function AccessControlView() {
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-outline-variant/40">
                   {roleCatalog.map((meta) => {
                     const roleKey = meta.key;
-                    const editable = canEditRolePermissions(user?.system_role, roleKey);
+                    const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
+                    const isDisabled = !editable || !callerCeilingPerms[perm.key];
                     const enabled = Boolean(draftMatrix[roleKey]?.[perm.key]);
                     const savedEnabled = Boolean(rolePermissionsMatrix[roleKey]?.[perm.key]);
                     const cellModified = editable && enabled !== savedEnabled;
@@ -1156,11 +1301,11 @@ export function AccessControlView() {
                       <button
                         key={roleKey}
                         type="button"
-                        disabled={!editable}
+                        disabled={isDisabled}
                         onClick={() => handleTogglePermission(roleKey, perm.key)}
                         className={cn(
                           'px-2.5 py-2 rounded-xl border text-xs font-medium flex items-center justify-between gap-1.5 transition-all',
-                          !editable
+                          isDisabled
                             ? 'bg-surface-container/50 border-outline-variant/40 text-on-surface-variant/60 cursor-not-allowed'
                             : enabled
                               ? 'bg-primary/10 border-primary/40 text-primary font-semibold'
@@ -1170,7 +1315,7 @@ export function AccessControlView() {
                       >
                         <span className="truncate flex items-center gap-1 text-[11px]">
                           {!editable && <Lock className="w-3 h-3 shrink-0" />}
-                          {meta.shortLabel}
+                          {meta.label}
                         </span>
                         {enabled ? (
                           <Check className="w-3.5 h-3.5 shrink-0" />
@@ -1185,6 +1330,233 @@ export function AccessControlView() {
             ))}
       </div>
 
+      {/* Manage Roles Dialog (Priority Order + Edit/Delete Icon Controls + Top Create Button) */}
+      <Dialog open={isManageRolesOpen} onOpenChange={setIsManageRolesOpen}>
+        <DialogContent className="max-w-xl rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[88vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-6 pb-4 border-b border-outline-variant/40 shrink-0">
+            <div className="flex items-start justify-between gap-3 pr-6">
+              <div>
+                <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
+                  <Settings2 className="w-4 h-4 text-primary shrink-0" />
+                  <span>Manage Roles &amp; Priority</span>
+                </DialogTitle>
+                <DialogDescription className="text-xs text-on-surface-variant mt-1">
+                  Drag lower-tier roles to reorder priority. Higher roles cap the maximum access of roles below them.
+                </DialogDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setIsCreateRoleOpen(true)}
+                className="h-8 px-3 rounded-lg bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium shrink-0 gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Role</span>
+              </Button>
+            </div>
+          </DialogHeader>
+
+          <div className="p-6 overflow-y-auto space-y-2 flex-1">
+            {roleCatalog.map((meta) => {
+              const editable = canManageTargetRole(callerMinPriority, meta.priority, meta.key);
+              const deletable = canDeleteCustomRole(
+                user?.system_role,
+                meta.key,
+                meta.isSystem,
+                callerMinPriority,
+                meta.priority
+              );
+              const isDragging = draggedRoleKey === meta.key;
+              const isDragOver = dragOverRoleKey === meta.key && editable;
+
+              return (
+                <div
+                  key={meta.key}
+                  draggable={editable && !isReordering}
+                  onDragStart={() => editable && setDraggedRoleKey(meta.key)}
+                  onDragOver={(e) => {
+                    if (!editable || !draggedRoleKey) return;
+                    e.preventDefault();
+                    setDragOverRoleKey(meta.key);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverRoleKey === meta.key) setDragOverRoleKey(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleDropReorder(meta.key);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedRoleKey(null);
+                    setDragOverRoleKey(null);
+                  }}
+                  className={cn(
+                    'px-3.5 py-2.5 rounded-xl border bg-surface-container-lowest flex items-center justify-between gap-3 transition-all',
+                    editable
+                      ? 'border-outline-variant/60 hover:border-outline-variant'
+                      : 'border-outline-variant/30 bg-surface-container/30 opacity-80',
+                    isDragging && 'opacity-50 scale-[0.99]',
+                    isDragOver && 'border-primary ring-1 ring-primary bg-primary/5'
+                  )}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={cn(
+                        'p-1 rounded text-on-surface-variant shrink-0',
+                        editable ? 'cursor-grab active:cursor-grabbing hover:text-on-surface' : 'cursor-not-allowed opacity-35'
+                      )}
+                      title={editable ? 'Drag to reorder priority' : 'Priority locked for your tier'}
+                    >
+                      <GripVertical className="w-4 h-4" />
+                    </span>
+
+                    <span className="font-mono text-[11px] font-semibold text-on-surface-variant w-6 shrink-0">
+                      #{meta.priority}
+                    </span>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-sans text-xs font-semibold px-2.5 py-0.5 rounded-md border border-outline-variant/60 bg-surface-container text-on-surface whitespace-nowrap">
+                          {meta.label}
+                        </span>
+                        {!meta.isSystem && (
+                          <span className="font-mono text-[10px] text-primary bg-primary/8 px-1.5 py-0.5 rounded">
+                            Custom
+                          </span>
+                        )}
+                      </div>
+                      {meta.description && (
+                        <p className="text-[11px] text-on-surface-variant truncate max-w-xs mt-0.5">
+                          {meta.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Icon-only action buttons (no text) */}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {!meta.isSystem && editable && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleOpenAssignUsers(meta)}
+                        title={`Assign users to ${meta.label}`}
+                        aria-label={`Assign users to ${meta.label}`}
+                        className="w-8 h-8 rounded-lg text-on-surface-variant hover:text-primary hover:bg-primary/10"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+
+                    {editable ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleOpenEditRole(meta)}
+                        title={`Edit ${meta.label}`}
+                        aria-label={`Edit ${meta.label}`}
+                        className="w-8 h-8 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                    ) : (
+                      <span
+                        className="w-8 h-8 inline-flex items-center justify-center text-on-surface-variant/50"
+                        title="Locked: same or higher tier than your role"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+
+                    {deletable && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setRoleToDelete(meta)}
+                        title={`Delete ${meta.label}`}
+                        aria-label={`Delete ${meta.label}`}
+                        className="w-8 h-8 rounded-lg text-on-surface-variant hover:text-rose-600 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Role Details Dialog */}
+      <Dialog open={Boolean(editRoleTarget)} onOpenChange={(open) => !open && setEditRoleTarget(null)}>
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
+              <Pencil className="w-4 h-4 text-primary" />
+              Edit {editRoleTarget?.label}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              {editRoleTarget?.isSystem
+                ? 'Update description for this built-in role. Permissions are configured in the matrix within your tier limits.'
+                : 'Update the custom role name and description.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveRoleDetails} className="space-y-4 py-1">
+            {!editRoleTarget?.isSystem && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-on-surface">
+                  Role Name <span className="text-rose-500">*</span>
+                </Label>
+                <Input
+                  value={editRoleLabel}
+                  onChange={(e) => setEditRoleLabel(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={40}
+                  className="rounded-xl border-outline-variant text-xs"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-on-surface">Description</Label>
+              <Textarea
+                value={editRoleDescription}
+                onChange={(e) => setEditRoleDescription(e.target.value)}
+                rows={3}
+                maxLength={180}
+                placeholder="Describe this role's scope and responsibilities..."
+                className="rounded-xl border-outline-variant text-xs resize-none"
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditRoleTarget(null)}
+                className="rounded-xl text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isUpdatingRoleDetails}
+                className="rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium"
+              >
+                {isUpdatingRoleDetails && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+                Save
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* Create Custom Role Dialog */}
       <Dialog open={isCreateRoleOpen} onOpenChange={setIsCreateRoleOpen}>
         <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
@@ -1194,7 +1566,7 @@ export function AccessControlView() {
               Create Custom Role
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Add a new role to the Access Control matrix and assign it to campus users.
+              Placed directly below your tier. Initial &amp; maximum permissions are automatically capped at your own role&apos;s access.
             </DialogDescription>
           </DialogHeader>
 
@@ -1220,7 +1592,7 @@ export function AccessControlView() {
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">
-                Starting Permissions Template
+                Starting Permissions Baseline
               </Label>
               <Select
                 value={newRoleTemplate}
@@ -1231,9 +1603,11 @@ export function AccessControlView() {
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   <SelectItem value="student">Student Baseline (Core Pages)</SelectItem>
-                  <SelectItem value="read_all">Read-Only Across All Modules</SelectItem>
+                  <SelectItem value="read_all">Read-Only (Capped to Your Access)</SelectItem>
                   <SelectItem value="class_rep">Class Rep Baseline</SelectItem>
-                  <SelectItem value="president">President Baseline</SelectItem>
+                  {(isDeveloper || isFaculty || callerMinPriority <= 3) && (
+                    <SelectItem value="president">Mirror Your Maximum Access</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </div>

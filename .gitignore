@@ -23,6 +23,7 @@ next-env.d.ts
 .agents/
 .mcp.json
 opencode.json
+docs/
 
 # OS & Temp files
 .DS_Store

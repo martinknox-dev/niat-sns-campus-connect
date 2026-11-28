@@ -107,11 +107,23 @@ export async function middleware(request: NextRequest) {
     return supabaseResponse
   }
 
-  // 4. Role Access Control Matrix Guard (/access-control) — Developer & Faculty Only
+  const matrix = normalizePermissionsMatrix(
+    !permissionsRes.error ? (permissionsRes.data as any) : null
+  )
+  const clubRoles = (membershipsRes.data || []).map((m: { role: string }) => m.role)
+  const isClassRep = Boolean(repRes.data && repRes.data.length > 0)
+  const customRoles = (customRolesRes.data || []).map((r: { role_key: string }) => r.role_key)
+  const effectiveRoles = resolveEffectiveRoles(systemRole, clubRoles, isClassRep, customRoles)
+
+  // 4. Role Access Control Matrix Guard (/access-control)
   if (isAccessControlRoute) {
-    if (systemRole !== 'developer' && systemRole !== 'faculty') {
+    const canManageRoles =
+      systemRole === 'developer' ||
+      systemRole === 'faculty' ||
+      hasEffectivePermission(effectiveRoles, matrix, 'page.access_control')
+    if (!canManageRoles) {
       return createRedirect(
-        '/?error=unauthorized&msg=Access+denied.+Role+Access+Control+is+restricted+to+Faculty+and+Developers.'
+        '/?error=unauthorized&msg=Access+denied.+Insufficient+tier+for+Role+Access+Control.'
       )
     }
     return supabaseResponse
@@ -128,14 +140,6 @@ export async function middleware(request: NextRequest) {
     ) {
       return createRedirect('/?error=unauthorized&msg=Please+sign+in+to+access+this+page.')
     }
-
-    const matrix = normalizePermissionsMatrix(
-      !permissionsRes.error ? (permissionsRes.data as any) : null
-    )
-    const clubRoles = (membershipsRes.data || []).map((m: { role: string }) => m.role)
-    const isClassRep = Boolean(repRes.data && repRes.data.length > 0)
-    const customRoles = (customRolesRes.data || []).map((r: { role_key: string }) => r.role_key)
-    const effectiveRoles = resolveEffectiveRoles(systemRole, clubRoles, isClassRep, customRoles)
 
     if (!hasEffectivePermission(effectiveRoles, matrix, routePermKey)) {
       return createRedirect(

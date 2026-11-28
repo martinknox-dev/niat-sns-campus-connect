@@ -1028,6 +1028,7 @@ export type Database = {
           is_system: boolean
           label: string
           permissions: Json
+          priority: number
           role_key: string
           updated_at: string
           updated_by: string | null
@@ -1037,6 +1038,7 @@ export type Database = {
           is_system?: boolean
           label: string
           permissions?: Json
+          priority?: number
           role_key: string
           updated_at?: string
           updated_by?: string | null
@@ -1046,6 +1048,7 @@ export type Database = {
           is_system?: boolean
           label?: string
           permissions?: Json
+          priority?: number
           role_key?: string
           updated_at?: string
           updated_by?: string | null
@@ -1635,6 +1638,14 @@ export type Database = {
       is_class_rep: {
         Args: { check_user_id?: string }
         Returns: boolean
+      }
+      reorder_role_priorities: {
+        Args: { p_ordered_keys: string[] }
+        Returns: boolean
+      }
+      update_custom_role_details: {
+        Args: { p_description?: string; p_label?: string; p_role_key: string }
+        Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
       }
       update_role_permissions: {
         Args: { p_permissions: Json; p_role_key: string }

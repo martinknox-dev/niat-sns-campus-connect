@@ -18,6 +18,7 @@ import {
   normalizePermissionsMatrix,
   hasEffectivePermission,
   hasNonRepEffectivePermission,
+  getUserMinPriority,
 } from '@/lib/permissions'
 
 export type UserProfile = Profile & {
@@ -44,6 +45,7 @@ export interface AuthContextType {
   roleCatalog: RoleCatalogEntry[]
   rolePermissionsMatrix: RolePermissionsMatrix
   effectiveRoles: ConfigurableRoleKey[]
+  callerMinPriority: number
   hasPermission: (key: PermissionKey) => boolean
   hasNonRepPermission: (key: PermissionKey) => boolean
   canAccessView: (view: DashboardView) => boolean
@@ -84,7 +86,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data, error } = await supabase
         .from('role_permissions')
-        .select('role_key, label, description, permissions, is_system')
+        .select('role_key, label, description, permissions, is_system, priority')
+        .order('priority', { ascending: true })
       if (!error && data) {
         setRoleCatalog(normalizeRoleCatalog(data))
         setRolePermissionsMatrix(normalizePermissionsMatrix(data))
@@ -347,6 +350,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return resolveEffectiveRoles(user?.system_role, clubRoles, isClassRep, customRoles)
   }, [user?.system_role, memberships, isClassRep, customRoles])
 
+  const callerMinPriority = useMemo(() => {
+    return getUserMinPriority(effectiveRoles, roleCatalog)
+  }, [effectiveRoles, roleCatalog])
+
   const hasPermission = useCallback(
     (key: PermissionKey): boolean => {
       return hasEffectivePermission(effectiveRoles, rolePermissionsMatrix, key)
@@ -373,7 +380,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return user?.system_role === 'developer'
       }
       if (view === 'access-control') {
-        return user?.system_role === 'developer' || user?.system_role === 'faculty'
+        return (
+          user?.system_role === 'developer' ||
+          user?.system_role === 'faculty' ||
+          hasEffectivePermission(effectiveRoles, rolePermissionsMatrix, 'page.access_control')
+        )
       }
       const permKey = VIEW_PERMISSION_MAP[view]
       if (!permKey) return true
@@ -413,6 +424,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       roleCatalog,
       rolePermissionsMatrix,
       effectiveRoles,
+      callerMinPriority,
       hasPermission,
       hasNonRepPermission,
       canAccessView,
@@ -441,6 +453,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       roleCatalog,
       rolePermissionsMatrix,
       effectiveRoles,
+      callerMinPriority,
       hasPermission,
       hasNonRepPermission,
       canAccessView,
