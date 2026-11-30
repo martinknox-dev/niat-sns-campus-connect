@@ -10,6 +10,7 @@ import {
   Crown,
   Award,
   User,
+  ArrowRightLeft,
 } from 'lucide-react';
 import {
   Dialog,
@@ -17,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -31,6 +33,7 @@ import { StudentSelectDropdown, type StudentOption } from '@/components/ui/stude
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { createClient } from '@/lib/supabase/client';
+import { useAuth } from '@/context/AuthContext';
 import { logClientAction } from '@/lib/auditLogger';
 import { toast } from 'sonner';
 
@@ -106,6 +109,7 @@ export function ClubMembersDialog({
   onMembershipChanged,
 }: ClubMembersDialogProps) {
   const [supabase] = useState(() => createClient());
+  const { refreshProfile } = useAuth();
   const [members, setMembers] = useState<ClubMemberEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -121,14 +125,65 @@ export function ClubMembersDialog({
   const [memberToRemove, setMemberToRemove] = useState<ClubMemberEntry | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
 
+  // Global club occupancy map (1 student -> at most 1 club) + switch confirmation state
+  const [occupiedMemberships, setOccupiedMemberships] = useState<
+    Record<string, { clubId: string; clubName: string; role: string }>
+  >({});
+  const [switchTarget, setSwitchTarget] = useState<{
+    student: StudentOption;
+    fromClubId: string;
+    fromClubName: string;
+    fromRole: string;
+    nextRole: ClubRole;
+  } | null>(null);
+  const [isSwitching, setIsSwitching] = useState(false);
+
   const fetchMembers = useCallback(async () => {
     if (!club?.id) return;
     setIsLoading(true);
     try {
-      const { data: membershipsData, error } = await supabase
-        .from('club_memberships')
-        .select('id, club_id, user_id, role, joined_at')
-        .eq('club_id', club.id);
+      const [
+        { data: membershipsData, error },
+        { data: allClubsData },
+        { data: allMembershipsData },
+      ] = await Promise.all([
+        supabase
+          .from('club_memberships')
+          .select('id, club_id, user_id, role, joined_at')
+          .eq('club_id', club.id),
+        supabase.from('clubs').select('id, name, president_id, vice_president_id'),
+        supabase.from('club_memberships').select('club_id, user_id, role'),
+      ]);
+
+      const clubNameById = new Map<string, string>();
+      const occupiedMap: Record<string, { clubId: string; clubName: string; role: string }> = {};
+      (allClubsData || []).forEach((c: any) => {
+        clubNameById.set(c.id, c.name);
+        if (c.president_id) {
+          occupiedMap[c.president_id] = {
+            clubId: c.id,
+            clubName: c.name,
+            role: 'president',
+          };
+        }
+        if (c.vice_president_id) {
+          occupiedMap[c.vice_president_id] = {
+            clubId: c.id,
+            clubName: c.name,
+            role: 'vice_president',
+          };
+        }
+      });
+      (allMembershipsData || []).forEach((m: any) => {
+        if (!occupiedMap[m.user_id]) {
+          occupiedMap[m.user_id] = {
+            clubId: m.club_id,
+            clubName: clubNameById.get(m.club_id) || 'Another Club',
+            role: m.role || 'member',
+          };
+        }
+      });
+      setOccupiedMemberships(occupiedMap);
 
       if (error) {
         toast.error(error.message || 'Failed to load club members.');
@@ -267,11 +322,64 @@ export function ClubMembersDialog({
       setSelectedStudentObj(undefined);
       setSelectedRole('member');
       await fetchMembers();
+      await refreshProfile();
       onMembershipChanged?.();
     } catch {
       toast.error('Unexpected error while saving membership.');
     } finally {
       setIsAdding(false);
+    }
+  };
+
+  const handleConfirmSwitch = async () => {
+    if (!club || !switchTarget || !canManage) return;
+    setIsSwitching(true);
+
+    try {
+      const { error } = await supabase.from('club_memberships').upsert(
+        {
+          club_id: club.id,
+          user_id: switchTarget.student.id,
+          role: switchTarget.nextRole,
+        },
+        { onConflict: 'club_id,user_id' }
+      );
+
+      if (error) {
+        toast.error(error.message || 'Could not switch student to this club.');
+        return;
+      }
+
+      if (switchTarget.nextRole === 'president' || switchTarget.nextRole === 'vice_president') {
+        await syncClubLeadershipColumn(club.id, switchTarget.student.id, switchTarget.nextRole);
+      }
+
+      await logClientAction(supabase, {
+        actionType: 'club.member_switch',
+        category: 'club',
+        description: `Switched ${switchTarget.student.full_name} from ${switchTarget.fromClubName} to ${club.name} as ${ROLE_LABELS[switchTarget.nextRole]}`,
+        metadata: {
+          from_club_id: switchTarget.fromClubId,
+          to_club_id: club.id,
+          user_id: switchTarget.student.id,
+          role: switchTarget.nextRole,
+        },
+      });
+
+      toast.success(
+        `Switched ${switchTarget.student.full_name} from ${switchTarget.fromClubName} to ${club.name}`
+      );
+      setSwitchTarget(null);
+      setSelectedStudentId('');
+      setSelectedStudentObj(undefined);
+      setSelectedRole('member');
+      await fetchMembers();
+      await refreshProfile();
+      onMembershipChanged?.();
+    } catch {
+      toast.error('Unexpected error while switching club membership.');
+    } finally {
+      setIsSwitching(false);
     }
   };
 
@@ -308,6 +416,7 @@ export function ClubMembersDialog({
 
       toast.success(`${member.full_name} is now ${ROLE_LABELS[nextRole]}`);
       await fetchMembers();
+      await refreshProfile();
       onMembershipChanged?.();
     } catch {
       toast.error('Failed to update role.');
@@ -351,6 +460,7 @@ export function ClubMembersDialog({
       toast.success(`Removed ${memberToRemove.full_name} from ${club.name}`);
       setMemberToRemove(null);
       await fetchMembers();
+      await refreshProfile();
       onMembershipChanged?.();
     } catch {
       toast.error('Failed to remove member.');
@@ -410,6 +520,17 @@ export function ClubMembersDialog({
                       }}
                       placeholder="Select student by name or roll no..."
                       disabled={isAdding}
+                      occupiedMemberships={occupiedMemberships}
+                      currentClubId={club?.id}
+                      onSelectOtherClubMember={(student, info) => {
+                        setSwitchTarget({
+                          student,
+                          fromClubId: info.clubId,
+                          fromClubName: info.clubName,
+                          fromRole: info.role,
+                          nextRole: selectedRole,
+                        });
+                      }}
                     />
                   </div>
 
@@ -563,6 +684,83 @@ export function ClubMembersDialog({
           </>
         }
       />
+
+      {/* SWITCH CLUB CONFIRMATION DIALOG */}
+      <Dialog
+        open={Boolean(switchTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isSwitching) setSwitchTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
+              <ArrowRightLeft className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>Switch Club Membership?</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant leading-relaxed pt-1">
+              <strong className="text-on-surface">{switchTarget?.student.full_name}</strong> is
+              currently in <strong className="text-on-surface">{switchTarget?.fromClubName}</strong>
+              {switchTarget?.fromRole && switchTarget.fromRole !== 'member'
+                ? ` (${ROLE_LABELS[switchTarget.fromRole as ClubRole] || switchTarget.fromRole})`
+                : ''}
+              . A member of a club cannot belong to another club — confirming this action will
+              remove them from{' '}
+              <strong className="text-on-surface">{switchTarget?.fromClubName}</strong> and switch
+              them to <strong className="text-on-surface">{club?.name}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+
+          {switchTarget && (
+            <div className="space-y-2 py-2">
+              <label className="block text-xs font-semibold text-on-surface">
+                Role in {club?.name}
+              </label>
+              <Select
+                value={switchTarget.nextRole}
+                onValueChange={(val) =>
+                  setSwitchTarget((prev) => (prev ? { ...prev, nextRole: val as ClubRole } : null))
+                }
+                disabled={isSwitching}
+              >
+                <SelectTrigger className="h-9 rounded-xl border-outline-variant text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="member">Member</SelectItem>
+                  <SelectItem value="vice_president">Vice President</SelectItem>
+                  <SelectItem value="president">President</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSwitchTarget(null)}
+              disabled={isSwitching}
+              className="rounded-xl text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmSwitch}
+              disabled={isSwitching}
+              className="rounded-xl text-xs bg-primary text-on-primary hover:bg-primary/90 gap-1.5"
+            >
+              {isSwitching ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+              )}
+              <span>Switch to {club?.name}</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -65,6 +65,14 @@ export interface StudentSelectDropdownProps {
   // Display options
   defaultShowRegisterNumber?: boolean; // Defaults to true
   allowToggleRegisterNumber?: boolean; // Defaults to true
+
+  // Single-club exclusivity support (dims students already in another club & triggers switch confirmation)
+  occupiedMemberships?: Record<string, { clubId: string; clubName: string; role: string }>;
+  currentClubId?: string;
+  onSelectOtherClubMember?: (
+    student: StudentOption,
+    currentMembership: { clubId: string; clubName: string; role: string }
+  ) => void;
 }
 
 const DEFAULT_ROLES: SystemRole[] = ['student', 'president', 'vice_president'];
@@ -88,6 +96,9 @@ export function StudentSelectDropdown({
   roleFilter = DEFAULT_ROLES,
   defaultShowRegisterNumber = true,
   allowToggleRegisterNumber = true,
+  occupiedMemberships,
+  currentClubId,
+  onSelectOtherClubMember,
 }: StudentSelectDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [internalStudents, setInternalStudents] = useState<StudentOption[]>(() => cachedStudents || []);
@@ -354,6 +365,16 @@ export function StudentSelectDropdown({
     selectedSection !== 'all';
 
   const handleSelectStudent = (student: StudentOption) => {
+    const existingMembership = occupiedMemberships?.[student.id];
+    if (
+      existingMembership &&
+      existingMembership.clubId !== currentClubId &&
+      onSelectOtherClubMember
+    ) {
+      setIsOpen(false);
+      onSelectOtherClubMember(student, existingMembership);
+      return;
+    }
     onChange(student.id, student);
     setIsOpen(false);
   };
@@ -688,16 +709,31 @@ export function StudentSelectDropdown({
             ) : (
               filteredStudents.map((student) => {
                 const isSelected = student.id === value;
+                const existingMembership = occupiedMemberships?.[student.id];
+                const isInOtherClub = Boolean(
+                  existingMembership && existingMembership.clubId !== currentClubId
+                );
+                const isInThisClub = Boolean(
+                  existingMembership && currentClubId && existingMembership.clubId === currentClubId
+                );
 
                 return (
                   <div
                     key={student.id}
                     onClick={() => handleSelectStudent(student)}
+                    aria-disabled={isInOtherClub}
+                    title={
+                      isInOtherClub && existingMembership
+                        ? `Currently in ${existingMembership.clubName} — click to switch clubs`
+                        : undefined
+                    }
                     className={cn(
                       'p-2 rounded-xl transition-all cursor-pointer flex items-center justify-between gap-2.5',
                       isSelected
                         ? 'bg-primary/10 border border-primary/30 shadow-xs'
-                        : 'hover:bg-surface-container-low text-on-surface'
+                        : isInOtherClub
+                          ? 'opacity-60 bg-surface-container-low/60 hover:opacity-85 hover:bg-amber-500/[0.06] text-on-surface-variant'
+                          : 'hover:bg-surface-container-low text-on-surface'
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -726,13 +762,34 @@ export function StudentSelectDropdown({
                             </span>
                           )}
 
+                          {/* Current Club Badge if member of another club (or this club) */}
+                          {isInOtherClub && existingMembership && (
+                            <Badge
+                              variant="outline"
+                              className="text-[9px] h-4 px-1.5 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 font-mono"
+                            >
+                              In {existingMembership.clubName}
+                              {existingMembership.role !== 'member'
+                                ? ` (${existingMembership.role === 'president' ? 'President' : 'VP'})`
+                                : ''}
+                            </Badge>
+                          )}
+                          {isInThisClub && existingMembership && (
+                            <Badge
+                              variant="outline"
+                              className="text-[9px] h-4 px-1.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-mono"
+                            >
+                              In this club
+                            </Badge>
+                          )}
+
                           {/* Role Indicator */}
-                          {student.system_role === 'president' && (
+                          {!isInOtherClub && student.system_role === 'president' && (
                             <Badge variant="secondary" className="text-[9px] h-3.5 px-1 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20">
                               President
                             </Badge>
                           )}
-                          {student.system_role === 'vice_president' && (
+                          {!isInOtherClub && student.system_role === 'vice_president' && (
                             <Badge variant="secondary" className="text-[9px] h-3.5 px-1 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20">
                               VP
                             </Badge>

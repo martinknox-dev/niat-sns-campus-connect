@@ -16,6 +16,7 @@ import {
   Award,
   Users,
   UserPlus,
+  ArrowRightLeft,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
@@ -39,7 +40,7 @@ import { getInitials, slugify } from '@/lib/utils'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
-import { StudentSelectDropdown } from '@/components/ui/student-select-dropdown'
+import { StudentSelectDropdown, type StudentOption } from '@/components/ui/student-select-dropdown'
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
 
 export type ClubDevSortOption = 'name-asc' | 'name-desc' | 'newest' | 'oldest';
@@ -66,10 +67,20 @@ interface UserCandidate {
 
 export function ClubManagementView() {
   const [supabase] = useState(() => createClient())
-  const { user: currentProfile } = useAuth()
+  const { user: currentProfile, refreshProfile } = useAuth()
 
   const [clubs, setClubs] = useState<ClubWithLeadership[]>([])
   const [studentCandidates, setStudentCandidates] = useState<UserCandidate[]>([])
+  const [occupiedMemberships, setOccupiedMemberships] = useState<
+    Record<string, { clubId: string; clubName: string; role: string }>
+  >({})
+  const [leaderSwitchPrompt, setLeaderSwitchPrompt] = useState<{
+    student: StudentOption
+    fromClubName: string
+    fromRole: string
+    field: 'add_president' | 'add_vp' | 'edit_president' | 'edit_vp'
+    targetClubName: string
+  } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [sortOption, setSortOption] = useState<ClubDevSortOption>('name-asc')
@@ -162,7 +173,7 @@ export function ClubManagementView() {
             vice_president:profiles!clubs_vice_president_id_fkey(full_name)
           `)
           .order('name', { ascending: true }),
-        supabase.from('club_memberships').select('club_id'),
+        supabase.from('club_memberships').select('club_id, user_id, role'),
       ])
 
       if (error) {
@@ -170,9 +181,34 @@ export function ClubManagementView() {
         setErrorMessage(error.message)
       } else if (data) {
         const countMap = new Map<string, number>()
-        ;(membershipRows || []).forEach((m: { club_id: string }) => {
-          countMap.set(m.club_id, (countMap.get(m.club_id) || 0) + 1)
+        const clubNameById = new Map<string, string>()
+        const occupiedMap: Record<string, { clubId: string; clubName: string; role: string }> = {}
+
+        data.forEach((c: any) => {
+          clubNameById.set(c.id, c.name)
+          if (c.president_id) {
+            occupiedMap[c.president_id] = { clubId: c.id, clubName: c.name, role: 'president' }
+          }
+          if (c.vice_president_id) {
+            occupiedMap[c.vice_president_id] = {
+              clubId: c.id,
+              clubName: c.name,
+              role: 'vice_president',
+            }
+          }
         })
+
+        ;(membershipRows || []).forEach((m: { club_id: string; user_id: string; role: string }) => {
+          countMap.set(m.club_id, (countMap.get(m.club_id) || 0) + 1)
+          if (!occupiedMap[m.user_id]) {
+            occupiedMap[m.user_id] = {
+              clubId: m.club_id,
+              clubName: clubNameById.get(m.club_id) || 'Another Club',
+              role: m.role || 'member',
+            }
+          }
+        })
+        setOccupiedMemberships(occupiedMap)
 
         const mapped: ClubWithLeadership[] = data.map((item: any) => ({
           id: item.id,
@@ -306,30 +342,30 @@ export function ClubManagementView() {
       if (error) {
         setErrorMessage(error.message)
       } else {
-        // Synchronize memberships and roles if president or VP selected
+        // DB trigger trg_sync_clubs_leadership handles memberships + system_role sync; upsert as safety net
         if (clubPresidentId) {
-          await supabase.from('club_memberships').upsert({
-            club_id: newClub.id,
-            user_id: clubPresidentId,
-            role: 'president',
-          })
-          await supabase
-            .from('profiles')
-            .update({ system_role: 'president' })
-            .eq('id', clubPresidentId)
+          await supabase.from('club_memberships').upsert(
+            {
+              club_id: newClub.id,
+              user_id: clubPresidentId,
+              role: 'president',
+            },
+            { onConflict: 'club_id,user_id' }
+          )
         }
 
-        if (clubVicePresidentId) {
-          await supabase.from('club_memberships').upsert({
-            club_id: newClub.id,
-            user_id: clubVicePresidentId,
-            role: 'vice_president',
-          })
-          await supabase
-            .from('profiles')
-            .update({ system_role: 'vice_president' })
-            .eq('id', clubVicePresidentId)
+        if (clubVicePresidentId && clubVicePresidentId !== clubPresidentId) {
+          await supabase.from('club_memberships').upsert(
+            {
+              club_id: newClub.id,
+              user_id: clubVicePresidentId,
+              role: 'vice_president',
+            },
+            { onConflict: 'club_id,user_id' }
+          )
         }
+
+        await refreshProfile()
 
         await logClientAction(supabase, {
           actionType: 'club.create',
@@ -401,31 +437,8 @@ export function ClubManagementView() {
       if (error) {
         setErrorMessage(error.message)
       } else {
-        // Sync president in memberships & profile
-        if (editPresidentId && editPresidentId !== selectedClub.president_id) {
-          await supabase.from('club_memberships').upsert({
-            club_id: selectedClub.id,
-            user_id: editPresidentId,
-            role: 'president',
-          })
-          await supabase
-            .from('profiles')
-            .update({ system_role: 'president' })
-            .eq('id', editPresidentId)
-        }
-
-        // Sync vice president in memberships & profile
-        if (editVicePresidentId && editVicePresidentId !== selectedClub.vice_president_id) {
-          await supabase.from('club_memberships').upsert({
-            club_id: selectedClub.id,
-            user_id: editVicePresidentId,
-            role: 'vice_president',
-          })
-          await supabase
-            .from('profiles')
-            .update({ system_role: 'vice_president' })
-            .eq('id', editVicePresidentId)
-        }
+        // DB triggers handle club_memberships demotion/promotion + profiles.system_role sync automatically
+        await refreshProfile()
 
         await logClientAction(supabase, {
           actionType: 'club.update',
@@ -771,6 +784,16 @@ export function ClubManagementView() {
                 onChange={(id) => setClubPresidentId(id)}
                 placeholder="Select President from students / leaders..."
                 required
+                occupiedMemberships={occupiedMemberships}
+                onSelectOtherClubMember={(student, info) =>
+                  setLeaderSwitchPrompt({
+                    student,
+                    fromClubName: info.clubName,
+                    fromRole: info.role,
+                    field: 'add_president',
+                    targetClubName: clubName.trim() || 'this new club',
+                  })
+                }
               />
             </div>
 
@@ -787,6 +810,16 @@ export function ClubManagementView() {
                 value={clubVicePresidentId}
                 onChange={(id) => setClubVicePresidentId(id)}
                 placeholder="None / Assign Later"
+                occupiedMemberships={occupiedMemberships}
+                onSelectOtherClubMember={(student, info) =>
+                  setLeaderSwitchPrompt({
+                    student,
+                    fromClubName: info.clubName,
+                    fromRole: info.role,
+                    field: 'add_vp',
+                    targetClubName: clubName.trim() || 'this new club',
+                  })
+                }
               />
             </div>
 
@@ -902,6 +935,17 @@ export function ClubManagementView() {
                 value={editPresidentId}
                 onChange={(id) => setEditPresidentId(id)}
                 placeholder="None / Unassigned"
+                occupiedMemberships={occupiedMemberships}
+                currentClubId={selectedClub?.id}
+                onSelectOtherClubMember={(student, info) =>
+                  setLeaderSwitchPrompt({
+                    student,
+                    fromClubName: info.clubName,
+                    fromRole: info.role,
+                    field: 'edit_president',
+                    targetClubName: editName.trim() || selectedClub?.name || 'this club',
+                  })
+                }
               />
             </div>
 
@@ -918,6 +962,17 @@ export function ClubManagementView() {
                 value={editVicePresidentId}
                 onChange={(id) => setEditVicePresidentId(id)}
                 placeholder="None / Unassigned"
+                occupiedMemberships={occupiedMemberships}
+                currentClubId={selectedClub?.id}
+                onSelectOtherClubMember={(student, info) =>
+                  setLeaderSwitchPrompt({
+                    student,
+                    fromClubName: info.clubName,
+                    fromRole: info.role,
+                    field: 'edit_vp',
+                    targetClubName: editName.trim() || selectedClub?.name || 'this club',
+                  })
+                }
               />
             </div>
 
@@ -993,6 +1048,60 @@ export function ClubManagementView() {
           </>
         }
       />
+
+      {/* SWITCH CLUB CONFIRMATION DIALOG FOR LEADERSHIP PICKERS */}
+      <Dialog
+        open={Boolean(leaderSwitchPrompt)}
+        onOpenChange={(open) => {
+          if (!open) setLeaderSwitchPrompt(null)
+        }}
+      >
+        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
+              <ArrowRightLeft className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>Switch Student to This Club?</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant leading-relaxed pt-1">
+              <strong className="text-on-surface">{leaderSwitchPrompt?.student.full_name}</strong>{' '}
+              is currently in{' '}
+              <strong className="text-on-surface">{leaderSwitchPrompt?.fromClubName}</strong>.
+              Since a student can only belong to one club at a time, assigning them to{' '}
+              <strong className="text-on-surface">{leaderSwitchPrompt?.targetClubName}</strong> will
+              switch them out of{' '}
+              <strong className="text-on-surface">{leaderSwitchPrompt?.fromClubName}</strong> when
+              you save.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLeaderSwitchPrompt(null)}
+              className="rounded-xl text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (!leaderSwitchPrompt) return
+                const id = leaderSwitchPrompt.student.id
+                if (leaderSwitchPrompt.field === 'add_president') setClubPresidentId(id)
+                else if (leaderSwitchPrompt.field === 'add_vp') setClubVicePresidentId(id)
+                else if (leaderSwitchPrompt.field === 'edit_president') setEditPresidentId(id)
+                else if (leaderSwitchPrompt.field === 'edit_vp') setEditVicePresidentId(id)
+                setLeaderSwitchPrompt(null)
+              }}
+              className="rounded-xl text-xs bg-primary text-on-primary hover:bg-primary/90 gap-1.5"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" />
+              <span>Switch to This Club</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
