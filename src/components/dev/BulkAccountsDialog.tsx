@@ -1,0 +1,1356 @@
+'use client'
+
+import React, { useState, useEffect, useMemo } from 'react'
+import {
+  UserPlus,
+  Users,
+  Plus,
+  Trash2,
+  ClipboardPaste,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+  Sparkles,
+  Wand2,
+} from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { createClient } from '@/lib/supabase/client'
+import { accountCreateSchema, accountUpdateSchema } from '@/lib/validations'
+import { toast } from 'sonner'
+import type { SystemRole } from '@/types/database.types'
+import type { ManagedAccount } from './AccountManagementView'
+
+interface ClubOption {
+  id: string
+  name: string
+  slug: string
+}
+
+interface BulkCreateRow {
+  rowKey: string
+  fullName: string
+  email: string
+  rollNo: string
+  password: string
+  systemRole: SystemRole
+  section: 'A' | 'B' | 'none'
+  clubId: string
+  serverError?: string | null
+}
+
+interface BulkEditRow {
+  rowKey: string
+  userId: string
+  fullName: string
+  email: string
+  rollNo: string
+  newPassword: string
+  systemRole: SystemRole
+  section: 'A' | 'B' | 'none'
+  clubId: string
+  serverError?: string | null
+}
+
+interface BatchRpcResultItem {
+  index: number
+  email?: string
+  user_id?: string | null
+  full_name?: string
+  success: boolean
+  error?: string | null
+}
+
+export interface BulkAccountsDialogProps {
+  open: boolean
+  mode: 'create' | 'edit'
+  onOpenChange: (open: boolean) => void
+  assignableRoles: { value: SystemRole; label: string }[]
+  clubsList: ClubOption[]
+  existingAccounts: ManagedAccount[]
+  initialEditAccounts?: ManagedAccount[]
+  onCompleted: () => Promise<void>
+}
+
+function makeEmptyCreateRow(
+  role: SystemRole = 'student',
+  section: 'A' | 'B' | 'none' = 'A',
+  password = ''
+): BulkCreateRow {
+  return {
+    rowKey: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    fullName: '',
+    email: '',
+    rollNo: '',
+    password,
+    systemRole: role,
+    section,
+    clubId: '',
+    serverError: null,
+  }
+}
+
+function normalizeSectionToken(raw: string): 'A' | 'B' | 'none' {
+  const cleaned = raw.trim().toUpperCase().replace(/^SEC(TION)?\s*/i, '')
+  if (cleaned === 'A') return 'A'
+  if (cleaned === 'B') return 'B'
+  return 'none'
+}
+
+function normalizeRoleToken(
+  raw: string,
+  allowedRoles: SystemRole[],
+  fallback: SystemRole
+): SystemRole {
+  const cleaned = raw.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  const aliasMap: Record<string, SystemRole> = {
+    student: 'student',
+    president: 'president',
+    pres: 'president',
+    vice_president: 'vice_president',
+    vp: 'vice_president',
+    faculty: 'faculty',
+    staff: 'faculty',
+    developer: 'developer',
+    dev: 'developer',
+  }
+  const resolved = aliasMap[cleaned]
+  if (resolved && allowedRoles.includes(resolved)) return resolved
+  return fallback
+}
+
+export function BulkAccountsDialog({
+  open,
+  mode,
+  onOpenChange,
+  assignableRoles,
+  clubsList,
+  existingAccounts,
+  initialEditAccounts = [],
+  onCompleted,
+}: BulkAccountsDialogProps) {
+  const [supabase] = useState(() => createClient())
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Shared Create defaults
+  const defaultRole: SystemRole = useMemo(
+    () =>
+      assignableRoles.some((r) => r.value === 'student')
+        ? 'student'
+        : assignableRoles[0]?.value || 'student',
+    [assignableRoles]
+  )
+  const [batchDefaultRole, setBatchDefaultRole] = useState<SystemRole>(defaultRole)
+  const [batchDefaultSection, setBatchDefaultSection] = useState<'A' | 'B' | 'none'>('A')
+  const [batchDefaultPassword, setBatchDefaultPassword] = useState('')
+  const [showPasteBox, setShowPasteBox] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+
+  const [createRows, setCreateRows] = useState<BulkCreateRow[]>([])
+  const [editRows, setEditRows] = useState<BulkEditRow[]>([])
+
+  // Bulk Edit quick-apply bar
+  const [bulkApplyRole, setBulkApplyRole] = useState<string>('keep')
+  const [bulkApplySection, setBulkApplySection] = useState<string>('keep')
+  const [bulkApplyClubId, setBulkApplyClubId] = useState<string>('keep')
+  const [bulkApplyPassword, setBulkApplyPassword] = useState<string>('')
+
+  useEffect(() => {
+    if (!open) return
+    setIsSubmitting(false)
+    setShowPasteBox(false)
+    setPasteText('')
+
+    if (mode === 'create') {
+      setBatchDefaultRole(defaultRole)
+      setBatchDefaultSection('A')
+      setBatchDefaultPassword('')
+      setCreateRows([
+        makeEmptyCreateRow(defaultRole, 'A', ''),
+        makeEmptyCreateRow(defaultRole, 'A', ''),
+      ])
+    } else {
+      setBulkApplyRole('keep')
+      setBulkApplySection('keep')
+      setBulkApplyClubId('keep')
+      setBulkApplyPassword('')
+      setEditRows(
+        initialEditAccounts.map((acc) => ({
+          rowKey: acc.id,
+          userId: acc.id,
+          fullName: acc.full_name || '',
+          email: acc.email || '',
+          rollNo: acc.roll_no || '',
+          newPassword: '',
+          systemRole: acc.system_role,
+          section: (acc.section as 'A' | 'B') || 'none',
+          clubId: acc.club_id || '',
+          serverError: null,
+        }))
+      )
+    }
+  }, [open, mode, defaultRole, initialEditAccounts])
+
+  const existingEmailSet = useMemo(() => {
+    const map = new Map<string, string>()
+    existingAccounts.forEach((a) => {
+      if (a.email) map.set(a.email.trim().toLowerCase(), a.id)
+    })
+    return map
+  }, [existingAccounts])
+
+  const existingRollSet = useMemo(() => {
+    const map = new Map<string, string>()
+    existingAccounts.forEach((a) => {
+      if (a.roll_no) map.set(a.roll_no.trim().toLowerCase(), a.id)
+    })
+    return map
+  }, [existingAccounts])
+
+  // Client-side validation for Create rows
+  const createValidation = useMemo(() => {
+    const seenEmails = new Map<string, number>()
+    const seenRolls = new Map<string, number>()
+
+    createRows.forEach((r, idx) => {
+      const em = r.email.trim().toLowerCase()
+      const rl = r.rollNo.trim().toLowerCase()
+      if (em) seenEmails.set(em, (seenEmails.get(em) || 0) + 1)
+      if (rl) seenRolls.set(rl, (seenRolls.get(rl) || 0) + 1)
+    })
+
+    return createRows.map((row) => {
+      const parsed = accountCreateSchema.safeParse({
+        fullName: row.fullName,
+        email: row.email,
+        password: row.password,
+        systemRole: row.systemRole,
+        rollNo: row.rollNo,
+        section: row.section,
+        clubId: row.clubId || null,
+        avatarUrl: null,
+      })
+
+      if (!parsed.success) {
+        return parsed.error.issues[0].message
+      }
+
+      if (
+        (row.systemRole === 'student' ||
+          row.systemRole === 'president' ||
+          row.systemRole === 'vice_president') &&
+        row.section === 'none'
+      ) {
+        return 'Section is required for students & club leaders.'
+      }
+
+      const em = row.email.trim().toLowerCase()
+      if (existingEmailSet.has(em)) {
+        return 'Email already exists in system.'
+      }
+      if ((seenEmails.get(em) || 0) > 1) {
+        return 'Duplicate email in batch.'
+      }
+
+      const rl = row.rollNo.trim().toLowerCase()
+      if (existingRollSet.has(rl)) {
+        return 'NIAT ID already exists in system.'
+      }
+      if ((seenRolls.get(rl) || 0) > 1) {
+        return 'Duplicate NIAT ID in batch.'
+      }
+
+      return null
+    })
+  }, [createRows, existingEmailSet, existingRollSet])
+
+  // Client-side validation for Edit rows
+  const editValidation = useMemo(() => {
+    const seenEmails = new Map<string, number>()
+    const seenRolls = new Map<string, number>()
+
+    editRows.forEach((r) => {
+      const em = r.email.trim().toLowerCase()
+      const rl = r.rollNo.trim().toLowerCase()
+      if (em) seenEmails.set(em, (seenEmails.get(em) || 0) + 1)
+      if (rl) seenRolls.set(rl, (seenRolls.get(rl) || 0) + 1)
+    })
+
+    return editRows.map((row) => {
+      const parsed = accountUpdateSchema.safeParse({
+        fullName: row.fullName,
+        systemRole: row.systemRole,
+        rollNo: row.rollNo,
+        section: row.section,
+        newEmail: row.email || '',
+        newPassword: row.newPassword || '',
+        clubId: row.clubId || null,
+        avatarUrl: null,
+      })
+
+      if (!parsed.success) {
+        return parsed.error.issues[0].message
+      }
+
+      if (
+        (row.systemRole === 'student' ||
+          row.systemRole === 'president' ||
+          row.systemRole === 'vice_president') &&
+        row.section === 'none'
+      ) {
+        return 'Section is required for students & club leaders.'
+      }
+
+      const em = row.email.trim().toLowerCase()
+      const existingEmailOwner = existingEmailSet.get(em)
+      if (existingEmailOwner && existingEmailOwner !== row.userId) {
+        return 'Email belongs to another user.'
+      }
+      if (em && (seenEmails.get(em) || 0) > 1) {
+        return 'Duplicate email in selection.'
+      }
+
+      const rl = row.rollNo.trim().toLowerCase()
+      const existingRollOwner = existingRollSet.get(rl)
+      if (existingRollOwner && existingRollOwner !== row.userId) {
+        return 'NIAT ID belongs to another user.'
+      }
+      if (rl && (seenRolls.get(rl) || 0) > 1) {
+        return 'Duplicate NIAT ID in selection.'
+      }
+
+      return null
+    })
+  }, [editRows, existingEmailSet, existingRollSet])
+
+  const handleParsePaste = () => {
+    const lines = pasteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+
+    if (lines.length === 0) {
+      toast.error('Paste at least one row to import.')
+      return
+    }
+
+    const allowedRoleValues = assignableRoles.map((r) => r.value)
+    const parsed: BulkCreateRow[] = []
+
+    lines.forEach((line, index) => {
+      const delimiter = line.includes('\t') ? '\t' : line.includes('|') ? '|' : ','
+      const cols = line.split(delimiter).map((c) => c.trim().replace(/^["']|["']$/g, ''))
+
+      // Auto-skip header row if first row contains header words
+      if (index === 0) {
+        const joined = cols.join(' ').toLowerCase()
+        if (
+          (joined.includes('name') && joined.includes('email')) ||
+          joined.includes('niat id') ||
+          joined.includes('roll')
+        ) {
+          return
+        }
+      }
+
+      const [
+        rawName = '',
+        rawEmail = '',
+        rawRoll = '',
+        rawPassword = '',
+        rawRole = '',
+        rawSection = '',
+        rawClub = '',
+      ] = cols
+
+      if (!rawName && !rawEmail && !rawRoll) return
+
+      const matchedClub = rawClub
+        ? clubsList.find(
+            (c) =>
+              c.name.toLowerCase() === rawClub.toLowerCase() ||
+              c.slug.toLowerCase() === rawClub.toLowerCase()
+          )
+        : undefined
+
+      parsed.push({
+        rowKey: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+        fullName: rawName,
+        email: rawEmail,
+        rollNo: rawRoll,
+        password: rawPassword || batchDefaultPassword,
+        systemRole: rawRole
+          ? normalizeRoleToken(rawRole, allowedRoleValues, batchDefaultRole)
+          : batchDefaultRole,
+        section: rawSection ? normalizeSectionToken(rawSection) : batchDefaultSection,
+        clubId: matchedClub?.id || '',
+        serverError: null,
+      })
+    })
+
+    if (parsed.length === 0) {
+      toast.error('No valid data rows detected in pasted text.')
+      return
+    }
+
+    const nonEmptyExisting = createRows.filter(
+      (r) => r.fullName.trim() || r.email.trim() || r.rollNo.trim()
+    )
+    setCreateRows([...nonEmptyExisting, ...parsed])
+    setPasteText('')
+    setShowPasteBox(false)
+    toast.success(`Imported ${parsed.length} row${parsed.length === 1 ? '' : 's'} into the queue.`)
+  }
+
+  const handleApplyCreateDefaults = () => {
+    setCreateRows((prev) =>
+      prev.map((row) => ({
+        ...row,
+        systemRole: batchDefaultRole,
+        section:
+          batchDefaultRole === 'student' ||
+          batchDefaultRole === 'president' ||
+          batchDefaultRole === 'vice_president'
+            ? batchDefaultSection === 'none'
+              ? 'A'
+              : batchDefaultSection
+            : batchDefaultSection,
+        password: batchDefaultPassword ? row.password || batchDefaultPassword : row.password,
+      }))
+    )
+    toast.success('Applied defaults to queued rows.')
+  }
+
+  const handleApplyEditToAll = () => {
+    setEditRows((prev) =>
+      prev.map((row) => ({
+        ...row,
+        systemRole:
+          bulkApplyRole !== 'keep' ? (bulkApplyRole as SystemRole) : row.systemRole,
+        section:
+          bulkApplySection !== 'keep' ? (bulkApplySection as 'A' | 'B' | 'none') : row.section,
+        clubId:
+          bulkApplyClubId === 'clear'
+            ? ''
+            : bulkApplyClubId !== 'keep'
+              ? bulkApplyClubId
+              : row.clubId,
+        newPassword: bulkApplyPassword.trim() ? bulkApplyPassword : row.newPassword,
+        serverError: null,
+      }))
+    )
+    toast.success(`Applied bulk changes to ${editRows.length} selected account(s).`)
+  }
+
+  const handleSubmitCreate = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    // Ignore completely blank trailing rows if there's at least 1 populated row
+    const activeEntries = createRows
+      .map((row, idx) => ({ row, err: createValidation[idx] }))
+      .filter(({ row }) => row.fullName.trim() || row.email.trim() || row.rollNo.trim() || row.password)
+
+    if (activeEntries.length === 0) {
+      toast.error('Please fill in at least one account row.')
+      return
+    }
+
+    const firstInvalid = activeEntries.find((item) => item.err !== null)
+    if (firstInvalid) {
+      toast.error(`Fix row errors before submitting (${firstInvalid.err})`)
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const payload = activeEntries.map(({ row }) => ({
+        full_name: row.fullName.trim(),
+        email: row.email.trim().toLowerCase(),
+        roll_no: row.rollNo.trim(),
+        password: row.password,
+        system_role: row.systemRole,
+        section: row.section === 'none' ? null : row.section,
+        club_id: row.clubId || null,
+        avatar_url: null,
+      }))
+
+      const { data, error } = await supabase.rpc('admin_create_accounts_batch', {
+        p_accounts: payload,
+      })
+
+      if (error) {
+        toast.error(error.message || 'Bulk account creation failed.')
+        return
+      }
+
+      const results = (Array.isArray(data) ? data : []) as unknown as BatchRpcResultItem[]
+      const succeededCount = results.filter((r) => r.success).length
+      const failedItems = results.filter((r) => !r.success)
+
+      await onCompleted()
+
+      if (failedItems.length === 0) {
+        toast.success(
+          `Successfully created ${succeededCount} account${succeededCount === 1 ? '' : 's'}!`
+        )
+        onOpenChange(false)
+      } else {
+        const failedByIndex = new Map(failedItems.map((f) => [f.index, f.error || 'Failed']))
+        const remainingRows = activeEntries
+          .filter((_, idx) => failedByIndex.has(idx))
+          .map((entry, filteredIdx) => {
+            const origIdx = activeEntries.findIndex((a) => a.row.rowKey === entry.row.rowKey)
+            return {
+              ...entry.row,
+              serverError: failedByIndex.get(origIdx) || `Failed row ${filteredIdx + 1}`,
+            }
+          })
+        setCreateRows(remainingRows)
+        if (succeededCount > 0) {
+          toast.warning(
+            `Created ${succeededCount} account(s), but ${failedItems.length} failed. Review highlighted rows.`
+          )
+        } else {
+          toast.error(`All ${failedItems.length} row(s) failed. Check highlighted errors.`)
+        }
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Unexpected error during bulk creation.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSubmitEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (editRows.length === 0) {
+      toast.error('Select at least one account to update.')
+      return
+    }
+
+    const firstInvalid = editValidation.find((err) => err !== null)
+    if (firstInvalid) {
+      toast.error(`Fix row errors before saving (${firstInvalid})`)
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const payload = editRows.map((row) => ({
+        user_id: row.userId,
+        full_name: row.fullName.trim(),
+        roll_no: row.rollNo.trim() || null,
+        section: row.section === 'none' ? null : row.section,
+        system_role: row.systemRole,
+        new_email: row.email.trim() || null,
+        new_password: row.newPassword ? row.newPassword : null,
+        club_id:
+          row.systemRole === 'president' || row.systemRole === 'vice_president'
+            ? row.clubId || null
+            : null,
+        avatar_url: null,
+      }))
+
+      const { data, error } = await supabase.rpc('admin_update_accounts_batch', {
+        p_updates: payload,
+      })
+
+      if (error) {
+        toast.error(error.message || 'Bulk account update failed.')
+        return
+      }
+
+      const results = (Array.isArray(data) ? data : []) as unknown as BatchRpcResultItem[]
+      const succeededCount = results.filter((r) => r.success).length
+      const failedItems = results.filter((r) => !r.success)
+
+      await onCompleted()
+
+      if (failedItems.length === 0) {
+        toast.success(
+          `Successfully updated ${succeededCount} account${succeededCount === 1 ? '' : 's'}!`
+        )
+        onOpenChange(false)
+      } else {
+        const failedByIndex = new Map(failedItems.map((f) => [f.index, f.error || 'Update failed']))
+        setEditRows((prev) =>
+          prev
+            .map((row, idx) =>
+              failedByIndex.has(idx) ? { ...row, serverError: failedByIndex.get(idx) } : null
+            )
+            .filter(Boolean) as BulkEditRow[]
+        )
+        if (succeededCount > 0) {
+          toast.warning(
+            `Updated ${succeededCount} account(s), but ${failedItems.length} failed. Review highlighted rows.`
+          )
+        } else {
+          toast.error(`Failed to update ${failedItems.length} account(s). Check row errors.`)
+        }
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Unexpected error during bulk update.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !isSubmitting && onOpenChange(next)}>
+      <DialogContent className="max-w-6xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="px-6 pt-5 pb-4 border-b border-outline-variant/30 shrink-0">
+          <div className="flex flex-wrap items-start justify-between gap-3 pr-6">
+            <div>
+              <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
+                {mode === 'create' ? (
+                  <>
+                    <UserPlus className="w-5 h-5 text-primary" />
+                    <span>Bulk Create Accounts</span>
+                  </>
+                ) : (
+                  <>
+                    <Users className="w-5 h-5 text-primary" />
+                    <span>Bulk Edit Multiple Accounts</span>
+                  </>
+                )}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-on-surface-variant mt-1">
+                {mode === 'create'
+                  ? 'Add multiple accounts at once or paste rows directly from Sheets/CSV. NIAT ID is mandatory for every account.'
+                  : `Editing ${editRows.length} selected account${editRows.length === 1 ? '' : 's'} — modify fields inline or apply batch values below.`}
+              </DialogDescription>
+            </div>
+            <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-surface-container text-on-surface font-semibold">
+              {mode === 'create' ? `${createRows.length} queued` : `${editRows.length} selected`}
+            </span>
+          </div>
+        </DialogHeader>
+
+        <form
+          onSubmit={mode === 'create' ? handleSubmitCreate : handleSubmitEdit}
+          className="flex flex-col flex-1 min-h-0 overflow-hidden"
+        >
+          {/* Top Controls Strip */}
+          <div className="px-6 py-3 bg-surface-container-low/60 border-b border-outline-variant/30 space-y-3 shrink-0">
+            {mode === 'create' ? (
+              <>
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <div className="space-y-1 min-w-[130px]">
+                    <Label className="text-[11px] font-semibold text-on-surface-variant">
+                      Default Role
+                    </Label>
+                    <Select
+                      value={batchDefaultRole}
+                      onValueChange={(v) => setBatchDefaultRole(v as SystemRole)}
+                    >
+                      <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {assignableRoles.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1 min-w-[115px]">
+                    <Label className="text-[11px] font-semibold text-on-surface-variant">
+                      Default Section
+                    </Label>
+                    <Select
+                      value={batchDefaultSection}
+                      onValueChange={(v) => setBatchDefaultSection(v as 'A' | 'B' | 'none')}
+                    >
+                      <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        <SelectItem value="A">Section A</SelectItem>
+                        <SelectItem value="B">Section B</SelectItem>
+                        <SelectItem value="none">None</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1 min-w-[160px] flex-1 max-w-[220px]">
+                    <Label className="text-[11px] font-semibold text-on-surface-variant">
+                      Default Password (Optional)
+                    </Label>
+                    <Input
+                      type="text"
+                      value={batchDefaultPassword}
+                      onChange={(e) => setBatchDefaultPassword(e.target.value)}
+                      placeholder="Fill empty rows..."
+                      className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest"
+                    />
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleApplyCreateDefaults}
+                    className="h-8 rounded-xl text-xs border-outline-variant gap-1.5"
+                  >
+                    <Wand2 className="w-3.5 h-3.5 text-primary" />
+                    Apply Defaults
+                  </Button>
+
+                  <div className="flex items-center gap-2 ml-auto">
+                    <Button
+                      type="button"
+                      variant={showPasteBox ? 'secondary' : 'outline'}
+                      size="sm"
+                      onClick={() => setShowPasteBox((v) => !v)}
+                      className="h-8 rounded-xl text-xs border-outline-variant gap-1.5"
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5 text-primary" />
+                      Paste CSV / Sheets
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setCreateRows((prev) => [
+                          ...prev,
+                          makeEmptyCreateRow(
+                            batchDefaultRole,
+                            batchDefaultSection,
+                            batchDefaultPassword
+                          ),
+                        ])
+                      }
+                      className="h-8 rounded-xl text-xs border-outline-variant gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Row
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setCreateRows((prev) => [
+                          ...prev,
+                          ...Array.from({ length: 5 }, () =>
+                            makeEmptyCreateRow(
+                              batchDefaultRole,
+                              batchDefaultSection,
+                              batchDefaultPassword
+                            )
+                          ),
+                        ])
+                      }
+                      className="h-8 rounded-xl text-xs border-outline-variant gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />5 Rows
+                    </Button>
+                  </div>
+                </div>
+
+                {showPasteBox && (
+                  <div className="p-3 rounded-xl bg-surface-container-lowest border border-outline-variant/60 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono text-on-surface-variant">
+                        Columns (comma, tab, or pipe):{' '}
+                        <strong className="text-on-surface">
+                          Full Name, Institutional Email, NIAT ID, Password, Role, Section, Club
+                        </strong>
+                      </span>
+                    </div>
+                    <Textarea
+                      value={pasteText}
+                      onChange={(e) => setPasteText(e.target.value)}
+                      rows={4}
+                      placeholder={
+                        'Arun Kumar\tarun@snsct.org\t24NIAT001\tPass@123\tstudent\tA\nPriya Nair\tpriya@snsct.org\t24NIAT002\tPass@123\tstudent\tB'
+                      }
+                      className="text-xs font-mono rounded-xl border-outline-variant"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowPasteBox(false)}
+                        className="h-7 text-xs rounded-lg"
+                      >
+                        Close
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleParsePaste}
+                        className="h-7 text-xs rounded-lg bg-primary text-on-primary"
+                      >
+                        <Sparkles className="w-3 h-3 mr-1" />
+                        Parse into Rows
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-wrap items-end gap-2.5">
+                <div className="space-y-1 min-w-[130px]">
+                  <Label className="text-[11px] font-semibold text-on-surface-variant">
+                    Set Role (All)
+                  </Label>
+                  <Select value={bulkApplyRole} onValueChange={setBulkApplyRole}>
+                    <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                      <SelectItem value="keep">Keep per row</SelectItem>
+                      {assignableRoles.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1 min-w-[125px]">
+                  <Label className="text-[11px] font-semibold text-on-surface-variant">
+                    Set Section (All)
+                  </Label>
+                  <Select value={bulkApplySection} onValueChange={setBulkApplySection}>
+                    <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                      <SelectItem value="keep">Keep per row</SelectItem>
+                      <SelectItem value="A">Section A</SelectItem>
+                      <SelectItem value="B">Section B</SelectItem>
+                      <SelectItem value="none">No Specific Section</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1 min-w-[160px]">
+                  <Label className="text-[11px] font-semibold text-on-surface-variant">
+                    Set Club (President/VP)
+                  </Label>
+                  <Select value={bulkApplyClubId} onValueChange={setBulkApplyClubId}>
+                    <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                      <SelectItem value="keep">Keep per row</SelectItem>
+                      <SelectItem value="clear">Clear Club</SelectItem>
+                      {clubsList.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1 min-w-[155px] flex-1 max-w-[200px]">
+                  <Label className="text-[11px] font-semibold text-on-surface-variant">
+                    Reset Password (All)
+                  </Label>
+                  <Input
+                    type="text"
+                    value={bulkApplyPassword}
+                    onChange={(e) => setBulkApplyPassword(e.target.value)}
+                    placeholder="Min 6 chars (optional)"
+                    className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest"
+                  />
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleApplyEditToAll}
+                  className="h-8 rounded-xl text-xs border-outline-variant gap-1.5"
+                >
+                  <Wand2 className="w-3.5 h-3.5 text-primary" />
+                  Apply to All ({editRows.length})
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Scrollable Editable Table */}
+          <div className="flex-1 overflow-auto p-4">
+            {mode === 'create' ? (
+              <div className="overflow-x-auto border border-outline-variant/40 rounded-xl">
+                <table className="w-full text-left border-collapse min-w-[920px]">
+                  <thead>
+                    <tr className="bg-surface-container-low border-b border-outline-variant/40 text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">
+                      <th className="py-2.5 px-2.5 w-8">#</th>
+                      <th className="py-2.5 px-2">Full Name *</th>
+                      <th className="py-2.5 px-2">Institutional Email *</th>
+                      <th className="py-2.5 px-2">NIAT ID *</th>
+                      <th className="py-2.5 px-2">Password *</th>
+                      <th className="py-2.5 px-2 w-[140px]">Role</th>
+                      <th className="py-2.5 px-2 w-[100px]">Section</th>
+                      <th className="py-2.5 px-2 w-[160px]">Club</th>
+                      <th className="py-2.5 px-2 w-10 text-center">Del</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant/30 text-xs">
+                    {createRows.map((row, idx) => {
+                      const hasContent = Boolean(
+                        row.fullName.trim() ||
+                          row.email.trim() ||
+                          row.rollNo.trim() ||
+                          row.password
+                      )
+                      const clientErr = hasContent ? createValidation[idx] : null
+                      const rowErr = row.serverError || clientErr
+
+                      return (
+                        <React.Fragment key={row.rowKey}>
+                          <tr className={rowErr ? 'bg-rose-500/[0.04]' : 'hover:bg-surface-container-low/40'}>
+                            <td className="py-2 px-2.5 font-mono text-[11px] text-on-surface-variant">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                value={row.fullName}
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, fullName: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="Arun Kumar"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                type="email"
+                                value={row.email}
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, email: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="arun@snsct.org"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                value={row.rollNo}
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, rollNo: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="24NIAT001"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                type="text"
+                                value={row.password}
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, password: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="Min 6 chars"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <select
+                                value={row.systemRole}
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? {
+                                            ...r,
+                                            systemRole: e.target.value as SystemRole,
+                                            serverError: null,
+                                          }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
+                              >
+                                {assignableRoles.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <select
+                                value={row.section}
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? {
+                                            ...r,
+                                            section: e.target.value as 'A' | 'B' | 'none',
+                                            serverError: null,
+                                          }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
+                              >
+                                <option value="A">Sec A</option>
+                                <option value="B">Sec B</option>
+                                {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
+                                  <option value="none">None</option>
+                                )}
+                              </select>
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <select
+                                value={row.clubId}
+                                disabled={
+                                  row.systemRole === 'faculty' || row.systemRole === 'developer'
+                                }
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, clubId: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-50"
+                              >
+                                <option value="">
+                                  {row.systemRole === 'president'
+                                    ? 'Required...'
+                                    : 'Optional club...'}
+                                </option>
+                                {clubsList.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2 px-1.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCreateRows((prev) =>
+                                    prev.length > 1
+                                      ? prev.filter((r) => r.rowKey !== row.rowKey)
+                                      : prev
+                                  )
+                                }
+                                disabled={createRows.length <= 1 || isSubmitting}
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 disabled:opacity-30"
+                                title="Remove row"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                          {rowErr && (
+                            <tr className="bg-rose-500/[0.05]">
+                              <td colSpan={9} className="px-3 py-1 text-[11px] text-rose-600 dark:text-rose-400">
+                                <span className="inline-flex items-center gap-1.5 font-medium">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  Row {idx + 1}: {rowErr}
+                                </span>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : editRows.length === 0 ? (
+              <div className="py-12 text-center border border-dashed border-outline-variant/60 rounded-xl text-on-surface-variant text-xs">
+                No accounts selected. Select rows from the Account Directory table first, then click{' '}
+                <strong>Bulk Edit Selected</strong>.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-outline-variant/40 rounded-xl">
+                <table className="w-full text-left border-collapse min-w-[920px]">
+                  <thead>
+                    <tr className="bg-surface-container-low border-b border-outline-variant/40 text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">
+                      <th className="py-2.5 px-2.5 w-8">#</th>
+                      <th className="py-2.5 px-2">Full Name *</th>
+                      <th className="py-2.5 px-2">NIAT ID</th>
+                      <th className="py-2.5 px-2">Institutional Email</th>
+                      <th className="py-2.5 px-2 w-[140px]">Role</th>
+                      <th className="py-2.5 px-2 w-[105px]">Section</th>
+                      <th className="py-2.5 px-2 w-[165px]">Club (Leader)</th>
+                      <th className="py-2.5 px-2">New Password</th>
+                      <th className="py-2.5 px-2 w-10 text-center">Drop</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant/30 text-xs">
+                    {editRows.map((row, idx) => {
+                      const rowErr = row.serverError || editValidation[idx]
+                      return (
+                        <React.Fragment key={row.rowKey}>
+                          <tr className={rowErr ? 'bg-rose-500/[0.04]' : 'hover:bg-surface-container-low/40'}>
+                            <td className="py-2 px-2.5 font-mono text-[11px] text-on-surface-variant">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                value={row.fullName}
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, fullName: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="h-8 text-xs rounded-lg border-outline-variant/70"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                value={row.rollNo}
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, rollNo: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="NIAT ID"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                type="email"
+                                value={row.email}
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, email: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <select
+                                value={row.systemRole}
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? {
+                                            ...r,
+                                            systemRole: e.target.value as SystemRole,
+                                            serverError: null,
+                                          }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
+                              >
+                                {assignableRoles.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <select
+                                value={row.section}
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? {
+                                            ...r,
+                                            section: e.target.value as 'A' | 'B' | 'none',
+                                            serverError: null,
+                                          }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
+                              >
+                                <option value="A">Sec A</option>
+                                <option value="B">Sec B</option>
+                                {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
+                                  <option value="none">None</option>
+                                )}
+                              </select>
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <select
+                                value={row.clubId}
+                                disabled={
+                                  row.systemRole !== 'president' &&
+                                  row.systemRole !== 'vice_president'
+                                }
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, clubId: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-45"
+                              >
+                                <option value="">
+                                  {row.systemRole === 'president' ? 'Required...' : 'None'}
+                                </option>
+                                {clubsList.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
+                                type="text"
+                                value={row.newPassword}
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, newPassword: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="Unchanged"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditRows((prev) =>
+                                    prev.length > 1
+                                      ? prev.filter((r) => r.rowKey !== row.rowKey)
+                                      : prev
+                                  )
+                                }
+                                disabled={editRows.length <= 1 || isSubmitting}
+                                className="p-1.5 rounded-lg text-on-surface-variant hover:text-rose-500 hover:bg-rose-500/10 disabled:opacity-30"
+                                title="Remove from selection"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                          {rowErr && (
+                            <tr className="bg-rose-500/[0.05]">
+                              <td colSpan={9} className="px-3 py-1 text-[11px] text-rose-600 dark:text-rose-400">
+                                <span className="inline-flex items-center gap-1.5 font-medium">
+                                  <AlertCircle className="w-3 h-3 shrink-0" />
+                                  {row.fullName || `Row ${idx + 1}`}: {rowErr}
+                                </span>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="px-6 py-4 border-t border-outline-variant/30 bg-surface-container-low/40 shrink-0 flex items-center justify-between gap-3">
+            <div className="text-[11px] text-on-surface-variant flex items-center gap-1.5 mr-auto">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>
+                {mode === 'create'
+                  ? 'Valid accounts are provisioned cleanly even if another row has an error.'
+                  : 'Club leadership & system roles sync automatically when saving.'}
+              </span>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={isSubmitting}
+              className="rounded-xl text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting || (mode === 'edit' && editRows.length === 0)}
+              className="rounded-xl text-xs bg-primary text-on-primary hover:bg-primary/90 gap-1.5"
+            >
+              {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {mode === 'create'
+                ? 'Create All Queued Accounts'
+                : `Save Changes (${editRows.length})`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -47,7 +47,10 @@ export interface ClassFilterOption {
 
 export interface StudentSelectDropdownProps {
   value?: string;
-  onChange: (studentId: string, student?: StudentOption) => void;
+  onChange?: (studentId: string, student?: StudentOption) => void;
+  multiple?: boolean;
+  values?: string[];
+  onChangeMultiple?: (studentIds: string[], students: StudentOption[]) => void;
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
@@ -85,6 +88,9 @@ let activeFetchPromise: Promise<{ students: StudentOption[]; classes: ClassFilte
 export function StudentSelectDropdown({
   value,
   onChange,
+  multiple = false,
+  values = [],
+  onChangeMultiple,
   placeholder = 'Select a student...',
   disabled = false,
   required = false,
@@ -215,11 +221,22 @@ export function StudentSelectDropdown({
     return externalStudents && externalStudents.length > 0 ? externalStudents : internalStudents;
   }, [externalStudents, internalStudents]);
 
-  // Selected student object
+  // Selected student object(s)
+  const selectedIdSet = useMemo(() => {
+    if (multiple) return new Set(values);
+    return value ? new Set([value]) : new Set<string>();
+  }, [multiple, values, value]);
+
   const selectedStudent = useMemo(() => {
-    if (!value) return null;
+    if (multiple || !value) return null;
     return allStudents.find((s) => s.id === value) || null;
-  }, [allStudents, value]);
+  }, [allStudents, multiple, value]);
+
+  const selectedStudents = useMemo(() => {
+    if (!multiple || values.length === 0) return [];
+    const lookup = new Map(allStudents.map((s) => [s.id, s]));
+    return values.map((id) => lookup.get(id)).filter(Boolean) as StudentOption[];
+  }, [allStudents, multiple, values]);
 
   // DYNAMIC FILTER DERIVATION: Show only years that actually exist in available data
   const dynamicYears = useMemo(() => {
@@ -375,13 +392,50 @@ export function StudentSelectDropdown({
       onSelectOtherClubMember(student, existingMembership);
       return;
     }
-    onChange(student.id, student);
+
+    if (multiple) {
+      const exists = selectedIdSet.has(student.id);
+      const nextIds = exists
+        ? values.filter((id) => id !== student.id)
+        : [...values, student.id];
+      const nextSet = new Set(nextIds);
+      const nextStudents = allStudents.filter((s) => nextSet.has(s.id));
+      onChangeMultiple?.(nextIds, nextStudents);
+      return;
+    }
+
+    onChange?.(student.id, student);
     setIsOpen(false);
   };
 
-  const handleClearSelection = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onChange('');
+  const selectableFilteredStudents = useMemo(() => {
+    return filteredStudents.filter((student) => {
+      const existingMembership = occupiedMemberships?.[student.id];
+      return !(
+        existingMembership &&
+        existingMembership.clubId !== currentClubId &&
+        onSelectOtherClubMember
+      );
+    });
+  }, [filteredStudents, occupiedMemberships, currentClubId, onSelectOtherClubMember]);
+
+  const handleSelectAllFiltered = () => {
+    if (!multiple) return;
+    const nextIds = Array.from(
+      new Set([...values, ...selectableFilteredStudents.map((s) => s.id)])
+    );
+    const nextSet = new Set(nextIds);
+    const nextStudents = allStudents.filter((s) => nextSet.has(s.id));
+    onChangeMultiple?.(nextIds, nextStudents);
+  };
+
+  const handleClearSelection = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (multiple) {
+      onChangeMultiple?.([], []);
+    } else {
+      onChange?.('');
+    }
   };
 
   return (
@@ -406,7 +460,20 @@ export function StudentSelectDropdown({
         )}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          {selectedStudent ? (
+          {multiple && selectedStudents.length > 0 ? (
+            <div className="flex items-center gap-1.5 min-w-0 truncate">
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-primary text-on-primary shrink-0">
+                {selectedStudents.length}
+              </span>
+              <span className="font-semibold text-xs text-on-surface truncate">
+                {selectedStudents
+                  .slice(0, 2)
+                  .map((s) => s.full_name)
+                  .join(', ')}
+                {selectedStudents.length > 2 ? ` +${selectedStudents.length - 2} more` : ''}
+              </span>
+            </div>
+          ) : selectedStudent ? (
             <>
               <UserAvatar
                 name={selectedStudent.full_name}
@@ -442,7 +509,7 @@ export function StudentSelectDropdown({
         </div>
 
         <div className="flex items-center gap-1 shrink-0 text-on-surface-variant">
-          {selectedStudent && !disabled && (
+          {(selectedStudent || (multiple && selectedStudents.length > 0)) && !disabled && (
             <span
               role="button"
               tabIndex={0}
@@ -450,7 +517,7 @@ export function StudentSelectDropdown({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.stopPropagation();
-                  onChange('');
+                  handleClearSelection();
                 }
               }}
               title="Clear selection"
@@ -708,7 +775,7 @@ export function StudentSelectDropdown({
               </div>
             ) : (
               filteredStudents.map((student) => {
-                const isSelected = student.id === value;
+                const isSelected = selectedIdSet.has(student.id);
                 const existingMembership = occupiedMemberships?.[student.id];
                 const isInOtherClub = Boolean(
                   existingMembership && existingMembership.clubId !== currentClubId
@@ -845,21 +912,43 @@ export function StudentSelectDropdown({
             )}
           </div>
 
-          {/* Footer Bar: Student Count & Quick Clear */}
-          <div className="pt-1.5 border-t border-surface-container flex items-center justify-between text-[10px] text-on-surface-variant font-mono">
+          {/* Footer Bar: Student Count, Multi-Select Quick Actions & Clear */}
+          <div className="pt-1.5 border-t border-surface-container flex items-center justify-between gap-2 text-[10px] text-on-surface-variant font-mono">
             <span>
               {filteredStudents.length} of {allStudents.length} students
             </span>
 
-            {value && (
-              <button
-                type="button"
-                onClick={() => onChange('')}
-                className="text-rose-600 dark:text-rose-400 hover:underline font-sans font-medium"
-              >
-                Clear
-              </button>
-            )}
+            <div className="flex items-center gap-2.5">
+              {multiple && selectableFilteredStudents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSelectAllFiltered}
+                  className="text-primary hover:underline font-sans font-semibold"
+                >
+                  Select all ({selectableFilteredStudents.length})
+                </button>
+              )}
+
+              {(value || (multiple && values.length > 0)) && (
+                <button
+                  type="button"
+                  onClick={() => handleClearSelection()}
+                  className="text-rose-600 dark:text-rose-400 hover:underline font-sans font-medium"
+                >
+                  Clear
+                </button>
+              )}
+
+              {multiple && (
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  className="px-2 py-0.5 rounded-md bg-primary text-on-primary font-sans font-semibold"
+                >
+                  Done
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

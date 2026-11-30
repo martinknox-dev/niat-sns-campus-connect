@@ -24,6 +24,7 @@ import {
   EyeOff,
   Image as ImageIcon,
   SlidersHorizontal,
+  Pencil,
 } from 'lucide-react'
 import { UserAvatar } from '@/components/ui/user-avatar'
 import { createClient } from '@/lib/supabase/client'
@@ -32,9 +33,11 @@ import { ROLE_METADATA } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
+import { BulkAccountsDialog } from './BulkAccountsDialog'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
 import { AvatarCropDialog } from '@/components/modals/AvatarCropDialog'
+import { Checkbox } from '@/components/ui/checkbox'
 
 export type AccountSortOption = 'name-asc' | 'name-desc' | 'roll-asc' | 'newest' | 'oldest'
 
@@ -141,6 +144,11 @@ export function AccountManagementView() {
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
   const [selectedAccount, setSelectedAccount] = useState<ManagedAccount | null>(null)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkDialogState, setBulkDialogState] = useState<{ open: boolean; mode: 'create' | 'edit' }>({
+    open: false,
+    mode: 'create',
+  })
 
   // Form states
   const [actionLoading, setActionLoading] = useState(false)
@@ -353,7 +361,7 @@ export function AccountManagementView() {
         p_email: formEmail.trim(),
         p_password: formPassword,
         p_full_name: formName.trim(),
-        p_roll_no: formRollNo.trim() || null,
+        p_roll_no: formRollNo.trim(),
         p_section: formSection === 'none' ? null : formSection,
         p_system_role: formRole,
         p_club_id: formClubId || null,
@@ -515,14 +523,25 @@ export function AccountManagementView() {
           </Button>
 
           {canManageAccounts && assignableRoles.length > 0 ? (
-            <Button
-              onClick={handleOpenCreate}
-              size="sm"
-              className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
-            >
-              <UserPlus className="w-4 h-4 mr-1.5" />
-              Create Account
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBulkDialogState({ open: true, mode: 'create' })}
+                className="rounded-xl border-outline-variant gap-1.5"
+              >
+                <Users className="w-4 h-4 text-primary" />
+                Bulk Add
+              </Button>
+              <Button
+                onClick={handleOpenCreate}
+                size="sm"
+                className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
+              >
+                <UserPlus className="w-4 h-4 mr-1.5" />
+                Create Account
+              </Button>
+            </>
           ) : (
             <span className="inline-flex items-center gap-1.5 font-mono text-xs px-3 py-1.5 rounded-xl bg-surface-container text-on-surface-variant border border-outline-variant/60">
               <Shield className="w-3.5 h-3.5 text-secondary" />
@@ -612,6 +631,40 @@ export function AccountManagementView() {
         </div>
       </div>
 
+      {/* Bulk Selection Bar */}
+      {canManageAccounts && assignableRoles.length > 0 && selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-primary/[0.06] border border-primary/25 text-xs">
+          <div className="flex items-center gap-2 font-medium text-on-surface">
+            <span className="font-mono font-bold px-2 py-0.5 rounded-md bg-primary text-on-primary">
+              {selectedIds.length}
+            </span>
+            <span>
+              account{selectedIds.length === 1 ? '' : 's'} selected for batch actions
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedIds([])}
+              className="h-7 text-xs rounded-lg text-on-surface-variant"
+            >
+              Clear
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setBulkDialogState({ open: true, mode: 'edit' })}
+              className="h-7 text-xs rounded-lg bg-primary text-on-primary hover:bg-primary/90 gap-1.5"
+            >
+              <Pencil className="w-3 h-3" />
+              Bulk Edit Selected ({selectedIds.length})
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Accounts List / Table */}
       <div className="bg-surface-container-lowest rounded-2xl border border-outline-variant/60 shadow-xs overflow-hidden">
         {isLoading ? (
@@ -626,9 +679,39 @@ export function AccountManagementView() {
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="border-b border-surface-container bg-surface-container-low text-on-surface-variant font-medium text-xs">
+                  {canManageAccounts && assignableRoles.length > 0 && (
+                    <th className="py-3 pl-4 pr-2 w-10">
+                      <Checkbox
+                        aria-label="Select all editable accounts"
+                        checked={(() => {
+                          const editable = filteredAccounts.filter((a) =>
+                            canModifyTargetRole(a.system_role)
+                          )
+                          return (
+                            editable.length > 0 &&
+                            editable.every((a) => selectedIds.includes(a.id))
+                          )
+                        })()}
+                        onCheckedChange={(checked) => {
+                          const editableIds = filteredAccounts
+                            .filter((a) => canModifyTargetRole(a.system_role))
+                            .map((a) => a.id)
+                          if (checked) {
+                            setSelectedIds((prev) =>
+                              Array.from(new Set([...prev, ...editableIds]))
+                            )
+                          } else {
+                            const dropSet = new Set(editableIds)
+                            setSelectedIds((prev) => prev.filter((id) => !dropSet.has(id)))
+                          }
+                        }}
+                        className="border-outline-variant"
+                      />
+                    </th>
+                  )}
                   <th className="py-3 px-4">User</th>
                   <th className="py-3 px-4">Role &amp; Assignment</th>
-                  <th className="py-3 px-4">Roll Number</th>
+                  <th className="py-3 px-4">NIAT ID / Roll No</th>
                   <th className="py-3 px-4">Section</th>
                   <th className="py-3 px-4">Created</th>
                   <th className="py-3 px-4 text-right">Actions</th>
@@ -637,12 +720,38 @@ export function AccountManagementView() {
               <tbody className="divide-y divide-surface-container">
                 {filteredAccounts.map((acc) => {
                   const isCurrent = acc.id === authUser?.id || acc.id === currentProfile?.id
+                  const isEditable = canModifyTargetRole(acc.system_role)
+                  const isRowChecked = selectedIds.includes(acc.id)
                   return (
                     <tr
                       key={acc.id}
                       id={`account-${acc.id}`}
-                      className="hover:bg-surface-container-low/60 transition-colors"
+                      className={cn(
+                        'transition-colors',
+                        isRowChecked
+                          ? 'bg-primary/[0.04] hover:bg-primary/[0.07]'
+                          : 'hover:bg-surface-container-low/60'
+                      )}
                     >
+                      {canManageAccounts && assignableRoles.length > 0 && (
+                        <td className="py-3 pl-4 pr-2">
+                          <Checkbox
+                            aria-label={`Select ${acc.full_name}`}
+                            checked={isRowChecked}
+                            disabled={!isEditable}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setSelectedIds((prev) =>
+                                  prev.includes(acc.id) ? prev : [...prev, acc.id]
+                                )
+                              } else {
+                                setSelectedIds((prev) => prev.filter((id) => id !== acc.id))
+                              }
+                            }}
+                            className="border-outline-variant"
+                          />
+                        </td>
+                      )}
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <UserAvatar
@@ -899,37 +1008,20 @@ export function AccountManagementView() {
               </div>
             </div>
 
-            {/* Roll Number (Mandatory for Student, President, Vice President) */}
+            {/* NIAT ID / Roll Number (Mandatory for All Accounts) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-semibold text-on-surface">
-                  Roll Number{' '}
-                  {(formRole === 'student' ||
-                    formRole === 'president' ||
-                    formRole === 'vice_president') && <span className="text-rose-500">*</span>}
+                  NIAT ID (Roll Number) <span className="text-rose-500">*</span>
                 </Label>
-                {formRole !== 'student' &&
-                  formRole !== 'president' &&
-                  formRole !== 'vice_president' && (
-                    <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
-                  )}
+                <span className="text-[11px] text-on-surface-variant font-mono">Mandatory</span>
               </div>
               <Input
                 value={formRollNo}
                 onChange={(e) => setFormRollNo(e.target.value)}
-                placeholder={
-                  formRole === 'student' ||
-                  formRole === 'president' ||
-                  formRole === 'vice_president'
-                    ? 'e.g. 21CS042'
-                    : 'Optional staff / dev code'
-                }
-                required={
-                  formRole === 'student' ||
-                  formRole === 'president' ||
-                  formRole === 'vice_president'
-                }
-                className="rounded-xl border-outline-variant"
+                placeholder="e.g. 24NIAT042 or STAFF01"
+                required
+                className="rounded-xl border-outline-variant font-mono"
               />
             </div>
 
@@ -1255,6 +1347,25 @@ export function AccountManagementView() {
           const handler = cropState?.onDone
           setCropState(null)
           if (handler) await handler(croppedFile)
+        }}
+      />
+
+      {/* BULK CREATE / EDIT MULTIPLE ACCOUNTS DIALOG */}
+      <BulkAccountsDialog
+        open={bulkDialogState.open}
+        mode={bulkDialogState.mode}
+        onOpenChange={(open) => setBulkDialogState((prev) => ({ ...prev, open }))}
+        assignableRoles={assignableRoles}
+        clubsList={clubsList}
+        existingAccounts={accounts}
+        initialEditAccounts={accounts.filter(
+          (a) => selectedIds.includes(a.id) && canModifyTargetRole(a.system_role)
+        )}
+        onCompleted={async () => {
+          await fetchAccounts()
+          if (bulkDialogState.mode === 'edit') {
+            setSelectedIds([])
+          }
         }}
       />
     </div>

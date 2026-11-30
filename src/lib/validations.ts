@@ -128,7 +128,10 @@ export const accountCreateSchema = z
         message: 'Please select a valid system role.',
       }
     ),
-    rollNo: z.string().trim().optional().nullable(),
+    rollNo: z
+      .string()
+      .trim()
+      .min(1, 'NIAT ID (Roll Number) is mandatory for account creation.'),
     section: z.enum(['A', 'B', 'none']).default('none'),
     clubId: z.string().trim().optional().nullable(),
     avatarUrl: z
@@ -140,22 +143,6 @@ export const accountCreateSchema = z
         message: 'Avatar URL must begin with http:// or https://',
       }),
   })
-  .refine(
-    (data) => {
-      const isStudentOrLeader =
-        data.systemRole === 'student' ||
-        data.systemRole === 'president' ||
-        data.systemRole === 'vice_president'
-      if (isStudentOrLeader) {
-        return Boolean(data.rollNo && data.rollNo.trim().length > 0)
-      }
-      return true
-    },
-    {
-      message: 'Roll number is mandatory for students and club leaders.',
-      path: ['rollNo'],
-    }
-  )
   .refine(
     (data) => {
       if (data.systemRole === 'president') {
@@ -223,7 +210,7 @@ export const accountUpdateSchema = z
       return true
     },
     {
-      message: 'Roll number is mandatory for students and club leaders.',
+      message: 'NIAT ID (Roll Number) is mandatory for students and club leaders.',
       path: ['rollNo'],
     }
   )

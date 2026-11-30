@@ -1928,11 +1928,15 @@ export type Database = {
           p_email: string
           p_full_name: string
           p_password: string
-          p_roll_no?: string | null
+          p_roll_no: string
           p_section?: string | null
           p_system_role: string
         }
         Returns: string
+      }
+      admin_create_accounts_batch: {
+        Args: { p_accounts: Json }
+        Returns: Json
       }
       admin_delete_account: { Args: { p_user_id: string }; Returns: boolean }
       admin_get_accounts: {
@@ -1963,6 +1967,10 @@ export type Database = {
           p_user_id: string
         }
         Returns: boolean
+      }
+      admin_update_accounts_batch: {
+        Args: { p_updates: Json }
+        Returns: Json
       }
       authenticate_roll_no: {
         Args: { p_password: string; p_roll_no: string }

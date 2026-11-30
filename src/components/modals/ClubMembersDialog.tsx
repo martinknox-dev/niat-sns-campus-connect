@@ -11,6 +11,7 @@ import {
   Award,
   User,
   ArrowRightLeft,
+  X,
 } from 'lucide-react';
 import {
   Dialog,
@@ -114,9 +115,9 @@ export function ClubMembersDialog({
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Add student state
-  const [selectedStudentId, setSelectedStudentId] = useState('');
-  const [selectedStudentObj, setSelectedStudentObj] = useState<StudentOption | undefined>(undefined);
+  // Add student(s) state
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [selectedStudents, setSelectedStudents] = useState<StudentOption[]>([]);
   const [selectedRole, setSelectedRole] = useState<ClubRole>('member');
   const [isAdding, setIsAdding] = useState(false);
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
@@ -237,8 +238,8 @@ export function ClubMembersDialog({
   useEffect(() => {
     if (isOpen && club?.id) {
       setSearchTerm('');
-      setSelectedStudentId('');
-      setSelectedStudentObj(undefined);
+      setSelectedStudentIds([]);
+      setSelectedStudents([]);
       setSelectedRole('member');
       fetchMembers();
     }
@@ -274,52 +275,63 @@ export function ClubMembersDialog({
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!club || !selectedStudentId || !canManage) return;
+    if (!club || selectedStudentIds.length === 0 || !canManage) return;
 
-    const alreadyInClub = existingMemberIds.has(selectedStudentId);
+    const effectiveRole: ClubRole = selectedStudentIds.length > 1 ? 'member' : selectedRole;
+    const isSingle = selectedStudentIds.length === 1;
+    const singleExisting = isSingle && existingMemberIds.has(selectedStudentIds[0]);
     setIsAdding(true);
 
     try {
-      const { error } = await supabase.from('club_memberships').upsert(
-        {
-          club_id: club.id,
-          user_id: selectedStudentId,
-          role: selectedRole,
-        },
-        { onConflict: 'club_id,user_id' }
-      );
+      const payload = selectedStudentIds.map((userId) => ({
+        club_id: club.id,
+        user_id: userId,
+        role: effectiveRole,
+      }));
+
+      const { error } = await supabase
+        .from('club_memberships')
+        .upsert(payload, { onConflict: 'club_id,user_id' });
 
       if (error) {
-        toast.error(error.message || 'Could not add student to club.');
+        toast.error(error.message || 'Could not add selected student(s) to club.');
         return;
       }
 
-      if (selectedRole === 'president' || selectedRole === 'vice_president') {
-        await syncClubLeadershipColumn(club.id, selectedStudentId, selectedRole);
+      if (isSingle && (effectiveRole === 'president' || effectiveRole === 'vice_president')) {
+        await syncClubLeadershipColumn(club.id, selectedStudentIds[0], effectiveRole);
       }
 
-      const studentLabel = selectedStudentObj?.full_name || 'Student';
+      const nameList = selectedStudents.map((s) => s.full_name).filter(Boolean);
+      const summaryNames =
+        nameList.length <= 2
+          ? nameList.join(' and ') || `${selectedStudentIds.length} students`
+          : `${nameList[0]}, ${nameList[1]} +${nameList.length - 2} more`;
+
       await logClientAction(supabase, {
-        actionType: alreadyInClub ? 'club.member_role_update' : 'club.member_add',
+        actionType: singleExisting ? 'club.member_role_update' : 'club.member_add',
         category: 'club',
-        description: alreadyInClub
-          ? `Updated ${studentLabel} role to ${ROLE_LABELS[selectedRole]} in ${club.name}`
-          : `Added ${studentLabel} to ${club.name} as ${ROLE_LABELS[selectedRole]}`,
+        description: singleExisting
+          ? `Updated ${summaryNames} role to ${ROLE_LABELS[effectiveRole]} in ${club.name}`
+          : `Added ${summaryNames} (${selectedStudentIds.length}) to ${club.name} as ${ROLE_LABELS[effectiveRole]}`,
         metadata: {
           club_id: club.id,
-          user_id: selectedStudentId,
-          role: selectedRole,
+          user_ids: selectedStudentIds,
+          role: effectiveRole,
+          count: selectedStudentIds.length,
         },
       });
 
       toast.success(
-        alreadyInClub
-          ? `Updated ${studentLabel}'s role to ${ROLE_LABELS[selectedRole]}`
-          : `Added ${studentLabel} to ${club.name}`
+        singleExisting
+          ? `Updated ${summaryNames}'s role to ${ROLE_LABELS[effectiveRole]}`
+          : isSingle
+            ? `Added ${summaryNames} to ${club.name}`
+            : `Added ${selectedStudentIds.length} members to ${club.name}`
       );
 
-      setSelectedStudentId('');
-      setSelectedStudentObj(undefined);
+      setSelectedStudentIds([]);
+      setSelectedStudents([]);
       setSelectedRole('member');
       await fetchMembers();
       await refreshProfile();
@@ -370,9 +382,8 @@ export function ClubMembersDialog({
         `Switched ${switchTarget.student.full_name} from ${switchTarget.fromClubName} to ${club.name}`
       );
       setSwitchTarget(null);
-      setSelectedStudentId('');
-      setSelectedStudentObj(undefined);
-      setSelectedRole('member');
+      setSelectedStudentIds((prev) => prev.filter((id) => id !== switchTarget.student.id));
+      setSelectedStudents((prev) => prev.filter((s) => s.id !== switchTarget.student.id));
       await fetchMembers();
       await refreshProfile();
       onMembershipChanged?.();
@@ -501,24 +512,32 @@ export function ClubMembersDialog({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
                     <UserPlus className="w-3.5 h-3.5 text-primary" />
-                    Add Student to Club
+                    Add Students to Club
                   </span>
-                  {selectedStudentId && existingMemberIds.has(selectedStudentId) && (
+                  {selectedStudentIds.length === 1 && existingMemberIds.has(selectedStudentIds[0]) ? (
                     <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
                       Already a member · will update role
                     </span>
-                  )}
+                  ) : selectedStudentIds.length > 1 ? (
+                    <span className="text-[11px] font-mono text-primary">
+                      {selectedStudentIds.length} students queued as Member
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                   <div className="flex-1 min-w-0">
                     <StudentSelectDropdown
-                      value={selectedStudentId}
-                      onChange={(id, student) => {
-                        setSelectedStudentId(id);
-                        setSelectedStudentObj(student);
+                      multiple
+                      values={selectedStudentIds}
+                      onChangeMultiple={(ids, students) => {
+                        setSelectedStudentIds(ids);
+                        setSelectedStudents(students);
+                        if (ids.length > 1 && selectedRole !== 'member') {
+                          setSelectedRole('member');
+                        }
                       }}
-                      placeholder="Select student by name or roll no..."
+                      placeholder="Select one or multiple students..."
                       disabled={isAdding}
                       occupiedMemberships={occupiedMemberships}
                       currentClubId={club?.id}
@@ -528,16 +547,16 @@ export function ClubMembersDialog({
                           fromClubId: info.clubId,
                           fromClubName: info.clubName,
                           fromRole: info.role,
-                          nextRole: selectedRole,
+                          nextRole: selectedStudentIds.length > 1 ? 'member' : selectedRole,
                         });
                       }}
                     />
                   </div>
 
                   <Select
-                    value={selectedRole}
+                    value={selectedStudentIds.length > 1 ? 'member' : selectedRole}
                     onValueChange={(val) => setSelectedRole(val as ClubRole)}
-                    disabled={isAdding}
+                    disabled={isAdding || selectedStudentIds.length > 1}
                   >
                     <SelectTrigger className="w-full sm:w-40 h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs">
                       <SelectValue placeholder="Role" />
@@ -551,7 +570,7 @@ export function ClubMembersDialog({
 
                   <Button
                     type="submit"
-                    disabled={!selectedStudentId || isAdding}
+                    disabled={selectedStudentIds.length === 0 || isAdding}
                     className="h-10 rounded-xl bg-primary text-on-primary hover:bg-primary/90 text-xs font-medium px-4 shrink-0"
                   >
                     {isAdding ? (
@@ -559,11 +578,44 @@ export function ClubMembersDialog({
                     ) : (
                       <UserPlus className="w-3.5 h-3.5 mr-1.5" />
                     )}
-                    {selectedStudentId && existingMemberIds.has(selectedStudentId)
+                    {selectedStudentIds.length === 1 && existingMemberIds.has(selectedStudentIds[0])
                       ? 'Update Role'
-                      : 'Add'}
+                      : selectedStudentIds.length > 1
+                        ? `Add (${selectedStudentIds.length})`
+                        : 'Add'}
                   </Button>
                 </div>
+
+                {selectedStudents.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {selectedStudents.map((student) => (
+                      <span
+                        key={student.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-container-lowest border border-outline-variant/60 text-[11px] text-on-surface"
+                      >
+                        <span className="truncate max-w-[140px] font-medium">
+                          {student.full_name}
+                        </span>
+                        {student.roll_no && (
+                          <span className="font-mono text-[10px] text-primary">
+                            {student.roll_no}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentIds((prev) => prev.filter((id) => id !== student.id));
+                            setSelectedStudents((prev) => prev.filter((s) => s.id !== student.id));
+                          }}
+                          className="text-on-surface-variant hover:text-rose-500 ml-0.5"
+                          title={`Remove ${student.full_name}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </form>
             )}
 
