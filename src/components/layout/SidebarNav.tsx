@@ -47,6 +47,7 @@ export function SidebarNav({
   const canAccessReportsView = canAccessView('reports');
   const canAccessClasses = canAccessView('classes');
   const canAccessReviews = canAccessView('reviews');
+  const canAccessAccounts = isDeveloper || canAccessView('dev-accounts');
   const canAccessAccessControl = isDeveloper || canAccessView('access-control');
 
   const canSeeFeed = canAccessView('feed');
@@ -107,7 +108,8 @@ export function SidebarNav({
     if (canSeeClubs) routesToPreload.push('/clubs');
     if (canSeeVault) routesToPreload.push('/vault');
     if (canSeeTeams) routesToPreload.push('/teams');
-    if (isDeveloper) routesToPreload.push('/dev/accounts', '/dev/clubs', '/dev/logs');
+    if (canAccessAccounts) routesToPreload.push('/dev/accounts');
+    if (isDeveloper) routesToPreload.push('/dev/clubs', '/dev/logs');
 
     routesToPreload.forEach((r) => {
       try {
@@ -123,6 +125,7 @@ export function SidebarNav({
     canAccessReportsView,
     canAccessClasses,
     canAccessReviews,
+    canAccessAccounts,
     canAccessAccessControl,
     canSeeForms,
     canSeeOpportunities,
@@ -413,6 +416,25 @@ export function SidebarNav({
                   {pendingReviewsCount}
                 </span>
               )}
+            </button>
+          )}
+
+          {/* Account Management (Granted via Access Control to non-developers) */}
+          {!isDeveloper && canAccessAccounts && (
+            <button
+              type="button"
+              onMouseEnter={() => handleWarmup('dev-accounts')}
+              onClick={() => onSelectView('dev-accounts')}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150 ${
+                currentView === 'dev-accounts'
+                  ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                  : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">
+                <UserCheck className="w-5 h-5 shrink-0" />
+                <span className="font-sans text-sm truncate font-medium">Account Management</span>
+              </div>
             </button>
           )}
 

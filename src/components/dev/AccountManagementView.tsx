@@ -28,6 +28,7 @@ import {
 import { UserAvatar } from '@/components/ui/user-avatar'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
+import { ROLE_METADATA } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
@@ -89,7 +90,33 @@ interface ClubOption {
 
 export function AccountManagementView() {
   const [supabase] = useState(() => createClient())
-  const { user: currentProfile, authUser } = useAuth()
+  const { user: currentProfile, authUser, isDeveloper, hasPermission, callerMinPriority } = useAuth()
+  const canManageAccounts = isDeveloper || hasPermission('action.accounts.manage')
+
+  const canModifyTargetRole = useCallback(
+    (targetRole: SystemRole): boolean => {
+      if (isDeveloper) return true
+      if (!canManageAccounts) return false
+      if (targetRole === 'developer') return false
+      const targetPriority = ROLE_METADATA[targetRole]?.priority ?? 999
+      return targetPriority > callerMinPriority
+    },
+    [isDeveloper, canManageAccounts, callerMinPriority]
+  )
+
+  const assignableRoles = useMemo(
+    () =>
+      (
+        [
+          { value: 'student', label: 'Student' },
+          { value: 'vice_president', label: 'Vice President' },
+          { value: 'president', label: 'President' },
+          { value: 'faculty', label: 'Faculty' },
+          { value: 'developer', label: 'Developer' },
+        ] as { value: SystemRole; label: string }[]
+      ).filter((item) => canModifyTargetRole(item.value)),
+    [canModifyTargetRole]
+  )
 
   const [accounts, setAccounts] = useState<ManagedAccount[]>([])
   const [clubsList, setClubsList] = useState<ClubOption[]>([])
@@ -487,14 +514,21 @@ export function AccountManagementView() {
             Refresh
           </Button>
 
-          <Button
-            onClick={handleOpenCreate}
-            size="sm"
-            className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
-          >
-            <UserPlus className="w-4 h-4 mr-1.5" />
-            Create Account
-          </Button>
+          {canManageAccounts && assignableRoles.length > 0 ? (
+            <Button
+              onClick={handleOpenCreate}
+              size="sm"
+              className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
+            >
+              <UserPlus className="w-4 h-4 mr-1.5" />
+              Create Account
+            </Button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs px-3 py-1.5 rounded-xl bg-surface-container text-on-surface-variant border border-outline-variant/60">
+              <Shield className="w-3.5 h-3.5 text-secondary" />
+              Read-Only Access
+            </span>
+          )}
         </div>
       </div>
 
@@ -696,26 +730,42 @@ export function AccountManagementView() {
 
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenEdit(acc)}
-                            className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
-                            title="Edit Account Details"
-                          >
-                            <Settings2 className="w-4 h-4" />
-                          </Button>
+                          {canModifyTargetRole(acc.system_role) ? (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleOpenEdit(acc)}
+                                className="h-8 w-8 p-0 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
+                                title="Edit Account Details"
+                              >
+                                <Settings2 className="w-4 h-4" />
+                              </Button>
 
-                          {!isCurrent && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleOpenDelete(acc)}
-                              className="h-8 w-8 p-0 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                              title="Delete Account"
+                              {!isCurrent && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleOpenDelete(acc)}
+                                  className="h-8 w-8 p-0 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                                  title="Delete Account"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              )}
+                            </>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded-md text-on-surface-variant/80"
+                              title={
+                                canManageAccounts
+                                  ? 'Protected: equal or higher tier account'
+                                  : 'Read-only access'
+                              }
                             >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                              <Shield className="w-3 h-3" />
+                              Protected
+                            </span>
                           )}
                         </div>
                       </td>
@@ -754,11 +804,11 @@ export function AccountManagementView() {
                   <SelectValue placeholder="Select system role" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
-                  <SelectItem value="student">Student</SelectItem>
-                  <SelectItem value="president">President</SelectItem>
-                  <SelectItem value="vice_president">Vice President</SelectItem>
-                  <SelectItem value="faculty">Faculty</SelectItem>
-                  <SelectItem value="developer">Developer</SelectItem>
+                  {assignableRoles.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -991,11 +1041,11 @@ export function AccountManagementView() {
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
-                  <SelectItem value="student">Student</SelectItem>
-                  <SelectItem value="president">President</SelectItem>
-                  <SelectItem value="vice_president">Vice President</SelectItem>
-                  <SelectItem value="faculty">Faculty</SelectItem>
-                  <SelectItem value="developer">Developer</SelectItem>
+                  {assignableRoles.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

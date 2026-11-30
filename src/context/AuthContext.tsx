@@ -546,7 +546,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const canAccessView = useCallback(
     (view: DashboardView): boolean => {
-      if (view === 'dev-accounts' || view === 'dev-clubs' || view === 'dev-logs') {
+      if (view === 'dev-accounts') {
+        return user?.system_role === 'developer' || hasPermission('page.accounts')
+      }
+      if (view === 'dev-clubs' || view === 'dev-logs') {
         return user?.system_role === 'developer'
       }
       if (view === 'access-control') {

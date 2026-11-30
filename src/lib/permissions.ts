@@ -23,6 +23,7 @@ export type PagePermissionKey =
   | 'page.reports'
   | 'page.classes'
   | 'page.reviews'
+  | 'page.accounts'
   | 'page.access_control';
 
 export type ActionPermissionKey =
@@ -37,7 +38,8 @@ export type ActionPermissionKey =
   | 'action.media.season_toggle'
   | 'action.reports.manage'
   | 'action.reviews.moderate'
-  | 'action.classes.manage';
+  | 'action.classes.manage'
+  | 'action.accounts.manage';
 
 export type PermissionKey = PagePermissionKey | ActionPermissionKey;
 
@@ -168,6 +170,15 @@ export const MODULE_ACCESS_CATALOG: ModuleAccessDefinition[] = [
     actionKey: 'action.reviews.moderate',
     readSummary: 'View pending submission queue',
     writeSummary: 'Approve, edit & delete submissions',
+  },
+  {
+    id: 'accounts',
+    label: 'Account Management',
+    group: 'Governance',
+    pageKey: 'page.accounts',
+    actionKey: 'action.accounts.manage',
+    readSummary: 'Browse accounts & leadership roster directory',
+    writeSummary: 'Create, edit, reset credentials & delete accounts',
   },
   {
     id: 'access_control',
@@ -406,6 +417,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     module: 'Governance',
   },
   {
+    key: 'page.accounts',
+    label: 'Account Management',
+    description: 'Open the campus Account Management directory and leadership assignments.',
+    category: 'pages',
+    module: 'Governance',
+  },
+  {
     key: 'page.access_control',
     label: 'Role Access Control',
     description: 'Open Role Access Control to configure lower-tier roles within your own permission limits.',
@@ -498,6 +516,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     category: 'actions',
     module: 'Classes',
   },
+  {
+    key: 'action.accounts.manage',
+    label: 'Create, Edit & Delete Accounts',
+    description: 'Provision accounts, edit roles/club links, reset credentials, and remove lower-tier accounts.',
+    category: 'actions',
+    module: 'Accounts',
+  },
 ];
 
 const FULL_PERMISSIONS: RolePermissionsMap = {
@@ -513,6 +538,7 @@ const FULL_PERMISSIONS: RolePermissionsMap = {
   'page.reports': true,
   'page.classes': true,
   'page.reviews': true,
+  'page.accounts': true,
   'page.access_control': true,
   'action.notices.publish': true,
   'action.advisories.manage': true,
@@ -526,6 +552,7 @@ const FULL_PERMISSIONS: RolePermissionsMap = {
   'action.reports.manage': true,
   'action.reviews.moderate': true,
   'action.classes.manage': true,
+  'action.accounts.manage': true,
 };
 
 export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
@@ -542,6 +569,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': false,
     'page.classes': false,
     'page.reviews': false,
+    'page.accounts': false,
     'page.access_control': false,
     'action.notices.publish': false,
     'action.advisories.manage': false,
@@ -555,6 +583,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reports.manage': false,
     'action.reviews.moderate': false,
     'action.classes.manage': false,
+    'action.accounts.manage': false,
   },
   class_rep: {
     'page.feed': true,
@@ -569,6 +598,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': false,
     'page.classes': true,
     'page.reviews': false,
+    'page.accounts': false,
     'page.access_control': false,
     'action.notices.publish': false,
     'action.advisories.manage': false,
@@ -582,6 +612,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reports.manage': false,
     'action.reviews.moderate': false,
     'action.classes.manage': false,
+    'action.accounts.manage': false,
   },
   vice_president: {
     'page.feed': true,
@@ -596,6 +627,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': true,
     'page.classes': true,
     'page.reviews': true,
+    'page.accounts': false,
     'page.access_control': false,
     'action.notices.publish': false,
     'action.advisories.manage': false,
@@ -609,6 +641,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reports.manage': true,
     'action.reviews.moderate': true,
     'action.classes.manage': false,
+    'action.accounts.manage': false,
   },
   president: {
     'page.feed': true,
@@ -623,6 +656,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reports': true,
     'page.classes': true,
     'page.reviews': true,
+    'page.accounts': false,
     'page.access_control': true,
     'action.notices.publish': false,
     'action.advisories.manage': false,
@@ -636,8 +670,13 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reports.manage': true,
     'action.reviews.moderate': true,
     'action.classes.manage': false,
+    'action.accounts.manage': false,
   },
-  faculty: { ...FULL_PERMISSIONS },
+  faculty: {
+    ...FULL_PERMISSIONS,
+    'page.accounts': false,
+    'action.accounts.manage': false,
+  },
   developer: { ...FULL_PERMISSIONS },
 };
 
@@ -654,6 +693,7 @@ export const VIEW_PERMISSION_MAP: Partial<Record<DashboardView, PagePermissionKe
   reports: 'page.reports',
   classes: 'page.classes',
   reviews: 'page.reviews',
+  'dev-accounts': 'page.accounts',
   'access-control': 'page.access_control',
 };
 
@@ -668,6 +708,7 @@ export const ROUTE_PERMISSION_MAP: Record<string, PagePermissionKey> = {
   '/reports': 'page.reports',
   '/classes': 'page.classes',
   '/reviews': 'page.reviews',
+  '/dev/accounts': 'page.accounts',
 };
 
 /**

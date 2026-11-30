@@ -30,9 +30,11 @@ export function CampusAppShell({
   const { user, authUser, isLoading, isDeveloper, canAccessReports, canAccessView } = useAuth();
   const canAccessClasses = isDeveloper || canAccessView('classes');
   const canAccessReviews = isDeveloper || canAccessView('reviews');
+  const canAccessAccounts = isDeveloper || canAccessView('dev-accounts');
 
   const isLoginPage = pathname === '/login';
-  const isDevRoute = pathname?.startsWith('/dev') || requireDeveloper;
+  const isAccountsRoute = pathname?.startsWith('/dev/accounts');
+  const isDevRoute = (pathname?.startsWith('/dev') && !isAccountsRoute) || requireDeveloper;
   const isReportsRoute = pathname?.startsWith('/reports') || requireReportsAccess;
   const isClassesRoute = pathname?.startsWith('/classes') || requireClassesAccess;
   const isReviewsRoute = pathname?.startsWith('/reviews') || requireReviewsAccess;
@@ -42,6 +44,11 @@ export function CampusAppShell({
 
     if (!authUser && !user) {
       router.replace('/login');
+      return;
+    }
+
+    if (isAccountsRoute && !canAccessAccounts) {
+      router.replace('/?error=unauthorized&msg=Access+denied.+Account+Management+permission+required.');
       return;
     }
 
@@ -64,7 +71,7 @@ export function CampusAppShell({
       router.replace('/?error=unauthorized&msg=Access+denied.+Review+management+is+restricted+to+campus+authorities.');
       return;
     }
-  }, [isLoading, authUser, user, isDevRoute, isReportsRoute, isClassesRoute, isReviewsRoute, isDeveloper, canAccessReports, canAccessClasses, canAccessReviews, isLoginPage, router]);
+  }, [isLoading, authUser, user, isAccountsRoute, isDevRoute, isReportsRoute, isClassesRoute, isReviewsRoute, isDeveloper, canAccessAccounts, canAccessReports, canAccessClasses, canAccessReviews, isLoginPage, router]);
 
   // Automatically register and heartbeat the active device
   useEffect(() => {
@@ -85,6 +92,10 @@ export function CampusAppShell({
   }
 
   if (!authUser && !user) {
+    return null;
+  }
+
+  if (isAccountsRoute && !canAccessAccounts) {
     return null;
   }
 
