@@ -457,4 +457,94 @@ export const campusAdvisorySchema = z.object({
 
 export type CampusAdvisoryInput = z.infer<typeof campusAdvisorySchema>
 
+// ---------------------------------------------------------------------------
+// Student Unified Profile Schema
+// ---------------------------------------------------------------------------
+const optionalHttpUrl = z
+  .string()
+  .trim()
+  .max(300, 'URL cannot exceed 300 characters.')
+  .optional()
+  .nullable()
+  .transform((val) => val || '')
+  .refine((val) => !val || /^https?:\/\//i.test(val), {
+    message: 'Link must begin with http:// or https://',
+  })
+
+export const studentProfileSchema = z.object({
+  full_name: z
+    .string()
+    .trim()
+    .min(2, 'Full name must be at least 2 characters.')
+    .max(120, 'Full name cannot exceed 120 characters.'),
+  roll_no: z
+    .string()
+    .trim()
+    .max(40, 'Roll number cannot exceed 40 characters.')
+    .optional()
+    .nullable(),
+  register_no: z
+    .string()
+    .trim()
+    .max(40, 'Register number cannot exceed 40 characters.')
+    .optional()
+    .nullable(),
+  section: z.enum(['A', 'B']).nullable().default('A'),
+  email: z
+    .string()
+    .trim()
+    .email('Please enter a valid college email address.')
+    .optional()
+    .or(z.literal('')),
+  personal_email: z
+    .string()
+    .trim()
+    .email('Please enter a valid personal email address.')
+    .optional()
+    .or(z.literal('')),
+  phone: z
+    .string()
+    .trim()
+    .max(24, 'Phone number cannot exceed 24 characters.')
+    .optional()
+    .nullable(),
+  dob: z
+    .string()
+    .trim()
+    .max(20)
+    .optional()
+    .nullable(),
+  gender: z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .nullable(),
+  department: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .nullable(),
+  batch_year: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .nullable(),
+  college_name: z
+    .string()
+    .trim()
+    .min(2, 'College name is required.')
+    .max(160, 'College name cannot exceed 160 characters.')
+    .default('SNS College of Technology'),
+  github_url: optionalHttpUrl,
+  linkedin_url: optionalHttpUrl,
+  portfolio_url: optionalHttpUrl,
+  skills: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+})
+
+export type StudentProfileInput = z.infer<typeof studentProfileSchema>
+
+
 

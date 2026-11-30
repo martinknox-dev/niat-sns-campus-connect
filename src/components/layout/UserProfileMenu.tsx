@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, User, Smartphone, Sliders, LogOut } from 'lucide-react';
+import { ChevronDown, User, Smartphone, Sliders, LogOut, Sparkles } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -138,11 +138,19 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
           </div>
 
           <DropdownMenuItem
+            onClick={() => router.push('/profile')}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
+          >
+            <Sparkles className="w-4 h-4 text-primary shrink-0" />
+            <span className="font-medium">Student Profile &amp; Autofill</span>
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
             onClick={() => setIsEditProfileOpen(true)}
             className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
           >
             <User className="w-4 h-4 text-secondary shrink-0" />
-            <span className="font-medium">Edit Profile</span>
+            <span className="font-medium">Quick Avatar &amp; Name</span>
           </DropdownMenuItem>
 
           <DropdownMenuItem

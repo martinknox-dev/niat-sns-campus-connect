@@ -24,9 +24,21 @@ export interface StudentProfile {
   id: string;
   fullName: string;
   rollNo: string;
+  registerNo?: string;
   section: Section;
   email: string;
+  personalEmail?: string;
+  phone?: string;
+  dob?: string;
+  gender?: string;
+  department?: string;
+  batchYear?: string;
+  collegeName?: string;
   githubHandle?: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
+  portfolioUrl?: string;
+  skills?: string[];
   avatarUrl?: string;
   activeDevicesCount?: number;
 }

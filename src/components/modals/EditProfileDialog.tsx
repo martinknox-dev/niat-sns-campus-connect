@@ -361,14 +361,24 @@ export function EditProfileDialog({ isOpen, onClose }: EditProfileDialogProps) {
                 </p>
               </div>
 
-              <div className="col-span-2 space-y-0.5 min-w-0 pt-1 border-t border-outline-variant/30">
-                <span className="text-[10px] font-mono uppercase text-on-surface-variant flex items-center gap-1">
-                  <Mail className="w-3 h-3" />
-                  Campus Email
-                </span>
-                <p className="font-mono text-[11px] text-on-surface truncate">
-                  {authUser?.email || user?.email || '—'}
-                </p>
+              <div className="col-span-2 space-y-0.5 min-w-0 pt-1 border-t border-outline-variant/30 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-mono uppercase text-on-surface-variant flex items-center gap-1">
+                    <Mail className="w-3 h-3" />
+                    Campus Email
+                  </span>
+                  <p className="font-mono text-[11px] text-on-surface truncate">
+                    {authUser?.email || user?.email || '—'}
+                  </p>
+                </div>
+                <a
+                  href="/profile"
+                  onClick={handleCancel}
+                  className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 shrink-0"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Full Autofill Profile</span>
+                </a>
               </div>
             </div>
 

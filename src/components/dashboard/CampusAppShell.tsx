@@ -114,19 +114,31 @@ export function CampusAppShell({
       user?.roll_no ||
       (authUser?.user_metadata?.roll_no as string) ||
       '',
+    registerNo: user?.register_no || '',
     section:
       user?.section ||
       (authUser?.user_metadata?.section as any) ||
       'A',
     email:
-      authUser?.email ||
       user?.email ||
+      authUser?.email ||
       (user?.roll_no
-        ? `${user.roll_no.toLowerCase()}@snsct.org`
-        : 'student@snsct.org'),
-    githubHandle: user?.roll_no
-      ? `github.com/${user.roll_no.toLowerCase()}`
-      : undefined,
+        ? `${user.roll_no.toLowerCase()}@snsct.edu.in`
+        : 'student@snsct.edu.in'),
+    personalEmail: user?.personal_email || '',
+    phone: user?.phone || '',
+    dob: user?.dob || '',
+    gender: user?.gender || '',
+    department: user?.department || '',
+    batchYear: user?.batch_year || '',
+    collegeName: user?.college_name || 'SNS College of Technology',
+    githubUrl: user?.github_url || '',
+    linkedinUrl: user?.linkedin_url || '',
+    portfolioUrl: user?.portfolio_url || '',
+    skills: Array.isArray(user?.skills) ? user.skills : [],
+    githubHandle:
+      user?.github_url ||
+      (user?.roll_no ? `github.com/${user.roll_no.toLowerCase()}` : undefined),
     avatarUrl:
       user?.avatar_url ||
       (authUser?.user_metadata?.avatar_url as string) ||

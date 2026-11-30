@@ -25,7 +25,7 @@ import {
 } from '@/lib/permissions'
 
 export type UserProfile = Profile & {
-  email?: string
+  email?: string | null
 }
 
 export interface AuthContextType {
@@ -67,7 +67,20 @@ const fallbackDefaultProfile: Profile = {
   id: '',
   full_name: 'Campus User',
   roll_no: null,
+  register_no: null,
   section: null,
+  email: null,
+  personal_email: null,
+  phone: null,
+  dob: null,
+  gender: null,
+  department: null,
+  batch_year: null,
+  college_name: 'SNS College of Technology',
+  github_url: null,
+  linkedin_url: null,
+  portfolio_url: null,
+  skills: [],
   system_role: 'student',
   avatar_url: null,
   class_id: null,
@@ -159,11 +172,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (profileData && !profileError) {
         setUser({
           ...profileData,
-          email: sessionUser.email || undefined,
+          email: profileData.email || sessionUser.email || null,
         })
       } else {
         // Fallback to metadata if profile record hasn't completed triggering
         setUser({
+          ...fallbackDefaultProfile,
           id: sessionUser.id,
           full_name:
             (sessionUser.user_metadata?.full_name as string) ||
@@ -186,7 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             (sessionUser.user_metadata?.class_id as string) ||
             fallbackDefaultProfile.class_id,
           created_at: sessionUser.created_at || new Date().toISOString(),
-          email: sessionUser.email || undefined,
+          email: sessionUser.email || null,
         })
       }
 

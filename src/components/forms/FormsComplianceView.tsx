@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   FileText,
   Clock,
@@ -21,6 +22,7 @@ import {
   AlertCircle,
   Plus,
   Pin,
+  Sparkles,
 } from 'lucide-react';
 import {
   Dialog,
@@ -51,6 +53,18 @@ import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
 import { usePostViews } from '@/hooks/usePostViews';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
+import { GoogleFormPrefillBuilder } from '@/components/forms/GoogleFormPrefillBuilder';
+import {
+  MissingProfileFieldsModal,
+  QuickCopyPocketModal,
+} from '@/components/forms/FormRegistrationDialogs';
+import {
+  formatSectionLabel,
+  getMissingProfileFieldsForUrl,
+  isGoogleFormUrl,
+  resolvePrefillTemplateUrl,
+  type ProfileFieldMeta,
+} from '@/lib/formPrefill';
 
 export type FormSortOption = 'deadline-asc' | 'deadline-desc' | 'title-asc' | 'newest';
 
@@ -80,6 +94,7 @@ export function FormsComplianceView({
   onUndoComplete,
   isLoading = false,
 }: FormsComplianceViewProps) {
+  const router = useRouter();
   const { user, canAccessReports, hasPermission, hasNonRepPermission, isClassRep, repSections } = useAuth();
   const isDeveloper = user?.system_role === 'developer';
   const isFaculty = user?.system_role === 'faculty';
@@ -232,8 +247,20 @@ export function FormsComplianceView({
     }
   }, [activeCategories, activeTab]);
 
-  // Default student TSV line
-  const defaultTsv = `${student.rollNo}\t${student.fullName}\tSec-${student.section}\t${student.githubHandle || 'github.com/arun-k'}`;
+  // Dynamic Registration Resolver & Quick-Copy Pocket modals state
+  const [pendingFormLaunch, setPendingFormLaunch] = useState<{
+    title: string;
+    url: string;
+    formType?: string;
+    missingFields: ProfileFieldMeta[];
+  } | null>(null);
+  const [pocketDialogState, setPocketDialogState] = useState<{
+    title: string;
+    url: string;
+  } | null>(null);
+
+  // Default student TSV line built from unified profile
+  const defaultTsv = `${student.rollNo}\t${student.fullName}\t${formatSectionLabel(student.section) || student.section}\t${student.email}\t${student.phone || ''}\t${student.githubUrl || student.githubHandle || ''}`;
 
   // Handle Quick Tool TSV copy
   const handleCopyQuickTsv = () => {
@@ -256,21 +283,42 @@ export function FormsComplianceView({
     }
   };
 
-  // Google Form Prefill URL constructor
-  const constructPrefillUrl = (baseUrl: string) => {
-    const params = new URLSearchParams({
-      'entry.rollNo': student.rollNo,
-      'entry.name': student.fullName,
-      'entry.section': student.section,
-      'entry.email': student.email,
-    });
-    return `${baseUrl}?${params.toString()}`;
+  const launchResolvedForm = (
+    title: string,
+    rawUrl: string,
+    formType: string | undefined,
+    resolvedStudent: StudentProfile
+  ) => {
+    const targetUrl = rawUrl.trim();
+    if (!targetUrl) {
+      toast.error('No registration URL is configured for this form.');
+      return;
+    }
+
+    const resolvedUrl = resolvePrefillTemplateUrl(targetUrl, resolvedStudent);
+    window.open(resolvedUrl, '_blank', 'noopener,noreferrer');
+
+    const googleForm = isGoogleFormUrl(targetUrl) || formType === 'google-form';
+    if (!googleForm) {
+      setPocketDialogState({ title, url: resolvedUrl });
+    }
   };
 
-  // Open Form / Spreadsheet in new tab
-  const handleOpenLink = (url: string, isGoogleForm: boolean) => {
-    const targetUrl = isGoogleForm ? constructPrefillUrl(url) : url;
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  // Student "Register Now" resolver: checks missing {{key}} tokens -> resolves Google Forms OR opens external Quick-Copy Pocket
+  const handleRegisterClick = (title: string, rawUrl: string, formType?: string) => {
+    const targetUrl = rawUrl.trim();
+    if (!targetUrl) {
+      toast.error('No registration URL is configured for this form.');
+      return;
+    }
+
+    const missingFields = getMissingProfileFieldsForUrl(targetUrl, student);
+    if (missingFields.length > 0) {
+      setPendingFormLaunch({ title, url: targetUrl, formType, missingFields });
+      return;
+    }
+
+    launchResolvedForm(title, targetUrl, formType, student);
   };
 
   const isValidUuid = (id?: string) =>
@@ -757,7 +805,17 @@ export function FormsComplianceView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => router.push('/profile')}
+            className="px-3.5 py-2.5 bg-surface-container-lowest hover:bg-surface-container text-primary border border-outline-variant/60 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0"
+            title="Edit your Student Profile details for form auto-prefill & TSV copy"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-secondary" />
+            <span>My Autofill Profile</span>
+          </button>
+
           {isDeveloper && localForms.length > 0 && (
             <button
               type="button"
@@ -1121,7 +1179,7 @@ export function FormsComplianceView({
                           type="button"
                           onClick={() => {
                             recordFormView(form.id);
-                            handleOpenLink(form.prefillBaseUrl, !isSpreadsheet);
+                            handleRegisterClick(form.title, form.prefillBaseUrl, form.formType);
                           }}
                           className="px-4 py-2 bg-primary text-on-primary hover:bg-primary-container font-sans text-xs rounded-full transition-all flex items-center gap-1.5 font-medium shadow-xs active:scale-95 whitespace-nowrap"
                         >
@@ -1342,10 +1400,11 @@ export function FormsComplianceView({
                       <button
                         type="button"
                         onClick={() =>
-                          handleOpenLink(
+                          handleRegisterClick(
+                            selectedHistoryForm.title,
                             selectedHistoryForm.prefillBaseUrl ||
                               'https://docs.google.com/spreadsheets',
-                            false
+                            'spreadsheet'
                           )
                         }
                         className="px-4 py-2 bg-primary text-on-primary hover:bg-primary-container font-sans text-xs rounded-full transition-all flex items-center gap-1.5 font-medium shadow-xs whitespace-nowrap active:scale-95"
@@ -1383,10 +1442,11 @@ export function FormsComplianceView({
                     <button
                       type="button"
                       onClick={() =>
-                        handleOpenLink(
+                        handleRegisterClick(
+                          selectedHistoryForm.title,
                           selectedHistoryForm.prefillBaseUrl ||
                             'https://docs.google.com/forms',
-                          true
+                          selectedHistoryForm.formType
                         )
                       }
                       className="px-4 py-2 bg-primary text-on-primary hover:bg-primary-container font-sans text-xs rounded-full transition-all flex items-center gap-1.5 font-medium shadow-xs whitespace-nowrap active:scale-95"
@@ -1557,6 +1617,14 @@ export function FormsComplianceView({
                 />
               </div>
             )}
+
+            <GoogleFormPrefillBuilder
+              currentUrl={createPrefillUrl}
+              onApplyUrl={(url) => setCreatePrefillUrl(url)}
+              onSuggestTitle={(suggested) => {
+                if (!createTitle.trim()) setCreateTitle(suggested);
+              }}
+            />
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
@@ -1754,6 +1822,14 @@ export function FormsComplianceView({
               </div>
             )}
 
+            <GoogleFormPrefillBuilder
+              currentUrl={editPrefillUrl}
+              onApplyUrl={(url) => setEditPrefillUrl(url)}
+              onSuggestTitle={(suggested) => {
+                if (!editTitle.trim()) setEditTitle(suggested);
+              }}
+            />
+
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
               <Input
@@ -1869,6 +1945,33 @@ export function FormsComplianceView({
           onSubmitSuccess={(msg) => {
             toast.success(msg);
           }}
+        />
+      )}
+
+      {/* Missing Profile Fields Inline Prompt before Registering */}
+      {pendingFormLaunch && (
+        <MissingProfileFieldsModal
+          isOpen={Boolean(pendingFormLaunch)}
+          formTitle={pendingFormLaunch.title}
+          student={student}
+          missingFields={pendingFormLaunch.missingFields}
+          onClose={() => setPendingFormLaunch(null)}
+          onSavedAndProceed={(updatedStudent) => {
+            const next = pendingFormLaunch;
+            setPendingFormLaunch(null);
+            launchResolvedForm(next.title, next.url, next.formType, updatedStudent);
+          }}
+        />
+      )}
+
+      {/* 1-Tap Quick-Copy Pocket for External Portals & Spreadsheets */}
+      {pocketDialogState && (
+        <QuickCopyPocketModal
+          isOpen={Boolean(pocketDialogState)}
+          formTitle={pocketDialogState.title}
+          targetUrl={pocketDialogState.url}
+          student={student}
+          onClose={() => setPocketDialogState(null)}
         />
       )}
     </div>

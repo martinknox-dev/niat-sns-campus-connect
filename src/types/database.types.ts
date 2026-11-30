@@ -1123,32 +1123,71 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null
+          batch_year: string | null
           class_id: string | null
+          college_name: string
           created_at: string
+          department: string | null
+          dob: string | null
+          email: string | null
           full_name: string
+          gender: string | null
+          github_url: string | null
           id: string
+          linkedin_url: string | null
+          personal_email: string | null
+          phone: string | null
+          portfolio_url: string | null
+          register_no: string | null
           roll_no: string | null
           section: Database["public"]["Enums"]["user_section"] | null
+          skills: string[]
           system_role: Database["public"]["Enums"]["system_role"]
         }
         Insert: {
           avatar_url?: string | null
+          batch_year?: string | null
           class_id?: string | null
+          college_name?: string
           created_at?: string
+          department?: string | null
+          dob?: string | null
+          email?: string | null
           full_name: string
+          gender?: string | null
+          github_url?: string | null
           id: string
+          linkedin_url?: string | null
+          personal_email?: string | null
+          phone?: string | null
+          portfolio_url?: string | null
+          register_no?: string | null
           roll_no?: string | null
           section?: Database["public"]["Enums"]["user_section"] | null
+          skills?: string[]
           system_role?: Database["public"]["Enums"]["system_role"]
         }
         Update: {
           avatar_url?: string | null
+          batch_year?: string | null
           class_id?: string | null
+          college_name?: string
           created_at?: string
+          department?: string | null
+          dob?: string | null
+          email?: string | null
           full_name?: string
+          gender?: string | null
+          github_url?: string | null
           id?: string
+          linkedin_url?: string | null
+          personal_email?: string | null
+          phone?: string | null
+          portfolio_url?: string | null
+          register_no?: string | null
           roll_no?: string | null
           section?: Database["public"]["Enums"]["user_section"] | null
+          skills?: string[]
           system_role?: Database["public"]["Enums"]["system_role"]
         }
         Relationships: [
