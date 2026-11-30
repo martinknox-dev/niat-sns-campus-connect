@@ -2,40 +2,291 @@ import type { StudentProfile } from '@/types';
 
 export type ProfileFieldKey =
   | 'full_name'
-  | 'roll_no'
-  | 'register_no'
-  | 'section'
+  | 'student_first_name'
+  | 'student_last_name'
+  | 'mother_full_name'
+  | 'mother_first_name'
+  | 'mother_last_name'
+  | 'mother_name'
+  | 'father_full_name'
+  | 'father_first_name'
+  | 'father_last_name'
+  | 'father_name'
+  | 'branch'
+  | 'phone'
+  | 'mother_phone'
+  | 'father_phone'
   | 'email'
   | 'personal_email'
-  | 'phone'
+  | 'mother_email'
+  | 'father_email'
   | 'dob'
+  | 'qualifying_exam'
+  | 'aadhar_number'
+  | 'communication_address'
+  | 'state'
+  | 'district'
+  | 'taluk'
+  | 'communication_pincode'
+  | 'native_district'
+  | 'permanent_address'
+  | 'civic_status'
   | 'gender'
-  | 'department'
-  | 'batch_year'
-  | 'college_name'
-  | 'github_url'
-  | 'linkedin_url'
-  | 'portfolio_url'
-  | 'skills';
+  | 'mother_tongue'
+  | 'nationality'
+  | 'nativity'
+  | 'religion'
+  | 'community_name'
+  | 'caste_name'
+  | 'community_certificate_no'
+  | 'profile_pic_drive_url'
+  | 'sign_pic_drive_url'
+  | 'parent_occupation'
+  | 'parent_annual_income'
+  | 'pmss_scholarship_eligible'
+  | 'planning_educational_loan'
+  | 'school_category'
+  | 'school_civic_status'
+  | 'studied_8_to_12_in_tn'
+  | 'studied_rte_6_to_8_govt_9_to_12'
+  | 'grade7_school_name'
+  | 'grade7_year_of_passing'
+  | 'grade7_state'
+  | 'grade7_district'
+  | 'grade7_block'
+  | 'grade8_school_name'
+  | 'grade8_year_of_passing'
+  | 'grade8_state'
+  | 'grade8_district'
+  | 'grade8_block'
+  | 'grade9_school_name'
+  | 'grade9_year_of_passing'
+  | 'grade9_district'
+  | 'grade9_state'
+  | 'grade9_block'
+  | 'grade10_school_name'
+  | 'grade10_year_of_passing'
+  | 'grade10_state'
+  | 'grade10_district'
+  | 'grade10_block'
+  | 'grade11_school_name'
+  | 'grade11_year_of_passing'
+  | 'grade11_state'
+  | 'grade11_district'
+  | 'grade11_block'
+  | 'grade12_school_name'
+  | 'grade12_year_of_passing'
+  | 'grade12_state'
+  | 'grade12_district'
+  | 'grade12_block'
+  | 'roll_no'
+  | 'section';
 
 export interface ProfileFieldMeta {
   key: ProfileFieldKey;
   label: string;
   shortLabel: string;
   placeholder: string;
-  inputType: 'text' | 'email' | 'tel' | 'date' | 'url' | 'select';
+  inputType: 'text' | 'email' | 'tel' | 'date' | 'url' | 'select' | 'textarea';
   options?: string[];
-  category: 'identity' | 'contact' | 'academic' | 'links';
+  category: 'student' | 'parents' | 'address' | 'community' | 'documents' | 'schooling';
 }
+
+export interface SchoolGradeConfig {
+  grade: '7th' | '8th' | '9th' | '10th' | '11th' | '12th';
+  title: string;
+  hasBlock: boolean;
+  schoolKey: keyof StudentProfile;
+  yearKey: keyof StudentProfile;
+  stateKey: keyof StudentProfile;
+  districtKey: keyof StudentProfile;
+  blockKey?: keyof StudentProfile;
+  prefillKeys: {
+    school: ProfileFieldKey;
+    year: ProfileFieldKey;
+    state: ProfileFieldKey;
+    district: ProfileFieldKey;
+    block?: ProfileFieldKey;
+  };
+}
+
+export const SCHOOL_HISTORY_GRADES: SchoolGradeConfig[] = [
+  {
+    grade: '7th',
+    title: '7th Standard',
+    hasBlock: true,
+    schoolKey: 'grade7SchoolName',
+    yearKey: 'grade7YearOfPassing',
+    stateKey: 'grade7State',
+    districtKey: 'grade7District',
+    blockKey: 'grade7Block',
+    prefillKeys: {
+      school: 'grade7_school_name',
+      year: 'grade7_year_of_passing',
+      state: 'grade7_state',
+      district: 'grade7_district',
+      block: 'grade7_block',
+    },
+  },
+  {
+    grade: '8th',
+    title: '8th Standard',
+    hasBlock: true,
+    schoolKey: 'grade8SchoolName',
+    yearKey: 'grade8YearOfPassing',
+    stateKey: 'grade8State',
+    districtKey: 'grade8District',
+    blockKey: 'grade8Block',
+    prefillKeys: {
+      school: 'grade8_school_name',
+      year: 'grade8_year_of_passing',
+      state: 'grade8_state',
+      district: 'grade8_district',
+      block: 'grade8_block',
+    },
+  },
+  {
+    grade: '9th',
+    title: '9th Standard',
+    hasBlock: true,
+    schoolKey: 'grade9SchoolName',
+    yearKey: 'grade9YearOfPassing',
+    stateKey: 'grade9State',
+    districtKey: 'grade9District',
+    blockKey: 'grade9Block',
+    prefillKeys: {
+      school: 'grade9_school_name',
+      year: 'grade9_year_of_passing',
+      state: 'grade9_state',
+      district: 'grade9_district',
+      block: 'grade9_block',
+    },
+  },
+  {
+    grade: '10th',
+    title: '10th Standard',
+    hasBlock: true,
+    schoolKey: 'grade10SchoolName',
+    yearKey: 'grade10YearOfPassing',
+    stateKey: 'grade10State',
+    districtKey: 'grade10District',
+    blockKey: 'grade10Block',
+    prefillKeys: {
+      school: 'grade10_school_name',
+      year: 'grade10_year_of_passing',
+      state: 'grade10_state',
+      district: 'grade10_district',
+      block: 'grade10_block',
+    },
+  },
+  {
+    grade: '11th',
+    title: '11th Standard',
+    hasBlock: true,
+    schoolKey: 'grade11SchoolName',
+    yearKey: 'grade11YearOfPassing',
+    stateKey: 'grade11State',
+    districtKey: 'grade11District',
+    blockKey: 'grade11Block',
+    prefillKeys: {
+      school: 'grade11_school_name',
+      year: 'grade11_year_of_passing',
+      state: 'grade11_state',
+      district: 'grade11_district',
+      block: 'grade11_block',
+    },
+  },
+  {
+    grade: '12th',
+    title: '12th Standard',
+    hasBlock: true,
+    schoolKey: 'grade12SchoolName',
+    yearKey: 'grade12YearOfPassing',
+    stateKey: 'grade12State',
+    districtKey: 'grade12District',
+    blockKey: 'grade12Block',
+    prefillKeys: {
+      school: 'grade12_school_name',
+      year: 'grade12_year_of_passing',
+      state: 'grade12_state',
+      district: 'grade12_district',
+      block: 'grade12_block',
+    },
+  },
+];
+
+const SCHOOL_GRADE_PREFILL_FIELDS: ProfileFieldMeta[] = SCHOOL_HISTORY_GRADES.flatMap((g) => {
+  const base: ProfileFieldMeta[] = [
+    {
+      key: g.prefillKeys.school,
+      label: `${g.grade} Std — Name of the School`,
+      shortLabel: `${g.grade} School`,
+      placeholder: `School name for ${g.grade} standard`,
+      inputType: 'text',
+      category: 'schooling',
+    },
+    {
+      key: g.prefillKeys.year,
+      label: `${g.grade} Std — Year of Passing`,
+      shortLabel: `${g.grade} Year`,
+      placeholder: 'e.g. 2021',
+      inputType: 'text',
+      category: 'schooling',
+    },
+    {
+      key: g.prefillKeys.state,
+      label: `${g.grade} Std — State`,
+      shortLabel: `${g.grade} State`,
+      placeholder: 'e.g. Tamil Nadu',
+      inputType: 'text',
+      category: 'schooling',
+    },
+    {
+      key: g.prefillKeys.district,
+      label: `${g.grade} Std — District`,
+      shortLabel: `${g.grade} District`,
+      placeholder: 'e.g. Coimbatore',
+      inputType: 'text',
+      category: 'schooling',
+    },
+  ];
+  if (g.hasBlock && g.prefillKeys.block) {
+    base.push({
+      key: g.prefillKeys.block,
+      label: `${g.grade} Std — Block`,
+      shortLabel: `${g.grade} Block`,
+      placeholder: 'e.g. Sarkar Samakulam',
+      inputType: 'text',
+      category: 'schooling',
+    });
+  }
+  return base;
+});
 
 export const PROFILE_PREFILL_FIELDS: ProfileFieldMeta[] = [
   {
     key: 'full_name',
-    label: 'Full Name',
-    shortLabel: 'Name',
+    label: 'Full Name of Student',
+    shortLabel: 'Student Full Name',
     placeholder: 'e.g. Arun Kumar S',
     inputType: 'text',
-    category: 'identity',
+    category: 'student',
+  },
+  {
+    key: 'student_first_name',
+    label: 'First Name of Student',
+    shortLabel: 'Student First Name',
+    placeholder: 'e.g. Arun',
+    inputType: 'text',
+    category: 'student',
+  },
+  {
+    key: 'student_last_name',
+    label: 'Last Name of Student',
+    shortLabel: 'Student Last Name',
+    placeholder: 'e.g. Kumar S',
+    inputType: 'text',
+    category: 'student',
   },
   {
     key: 'roll_no',
@@ -43,15 +294,7 @@ export const PROFILE_PREFILL_FIELDS: ProfileFieldMeta[] = [
     shortLabel: 'Roll No',
     placeholder: 'e.g. 23CS104',
     inputType: 'text',
-    category: 'identity',
-  },
-  {
-    key: 'register_no',
-    label: 'University Register Number',
-    shortLabel: 'Register No',
-    placeholder: 'e.g. 713523104056',
-    inputType: 'text',
-    category: 'identity',
+    category: 'student',
   },
   {
     key: 'section',
@@ -60,105 +303,383 @@ export const PROFILE_PREFILL_FIELDS: ProfileFieldMeta[] = [
     placeholder: 'Section A',
     inputType: 'select',
     options: ['Section A', 'Section B'],
-    category: 'academic',
+    category: 'student',
   },
   {
-    key: 'email',
-    label: 'College Email',
-    shortLabel: 'College Email',
-    placeholder: 'e.g. 23cs104@snsct.edu.in',
-    inputType: 'email',
-    category: 'contact',
-  },
-  {
-    key: 'personal_email',
-    label: 'Personal Gmail',
-    shortLabel: 'Personal Email',
-    placeholder: 'e.g. arunkumar@gmail.com',
-    inputType: 'email',
-    category: 'contact',
+    key: 'branch',
+    label: 'Branch',
+    shortLabel: 'Branch',
+    placeholder: 'e.g. B.E. CSE',
+    inputType: 'text',
+    category: 'student',
   },
   {
     key: 'phone',
-    label: 'WhatsApp / Mobile Number',
-    shortLabel: 'Phone',
-    placeholder: 'e.g. +91 98765 43210',
+    label: "Student's Mobile Number",
+    shortLabel: 'Student Mobile',
+    placeholder: 'e.g. 9876543210',
     inputType: 'tel',
-    category: 'contact',
+    category: 'student',
+  },
+  {
+    key: 'email',
+    label: 'Institutional Mail',
+    shortLabel: 'Institutional Mail',
+    placeholder: 'e.g. student@snsct.edu.in',
+    inputType: 'email',
+    category: 'student',
+  },
+  {
+    key: 'personal_email',
+    label: 'Personal Mail',
+    shortLabel: 'Personal Mail',
+    placeholder: 'e.g. student@gmail.com',
+    inputType: 'email',
+    category: 'student',
   },
   {
     key: 'dob',
-    label: 'Date of Birth',
+    label: 'D-O-B',
     shortLabel: 'DOB',
     placeholder: 'YYYY-MM-DD',
     inputType: 'date',
-    category: 'identity',
+    category: 'student',
   },
   {
     key: 'gender',
     label: 'Gender',
     shortLabel: 'Gender',
-    placeholder: 'Select gender',
+    placeholder: 'Select Gender',
     inputType: 'select',
-    options: ['Male', 'Female', 'Non-binary', 'Prefer not to say'],
-    category: 'identity',
+    options: ['Male', 'Female', 'Other'],
+    category: 'student',
   },
   {
-    key: 'department',
-    label: 'Department',
-    shortLabel: 'Department',
-    placeholder: 'e.g. B.E. CSE - NIAT Cohort',
+    key: 'qualifying_exam',
+    label: 'Qualifying Exam (Matric / CBSE)',
+    shortLabel: 'Qualifying Exam',
+    placeholder: 'Select Qualifying Exam',
+    inputType: 'select',
+    options: ['Matric', 'CBSE', 'State Board', 'ICSE / ISC', 'Other'],
+    category: 'student',
+  },
+  {
+    key: 'aadhar_number',
+    label: 'Aadhar Number',
+    shortLabel: 'Aadhar Number',
+    placeholder: '12-digit Aadhar number',
     inputType: 'text',
-    category: 'academic',
+    category: 'student',
   },
+  // Parent Details
   {
-    key: 'batch_year',
-    label: 'Batch Year',
-    shortLabel: 'Batch',
-    placeholder: 'e.g. 2023-2027',
+    key: 'father_full_name',
+    label: 'Full Name of Father',
+    shortLabel: 'Father Full Name',
+    placeholder: 'e.g. Senthil Kumar R',
     inputType: 'text',
-    category: 'academic',
+    category: 'parents',
   },
   {
-    key: 'college_name',
-    label: 'College Name',
-    shortLabel: 'College',
-    placeholder: 'SNS College of Technology',
+    key: 'father_first_name',
+    label: 'First Name of Father',
+    shortLabel: 'Father First Name',
+    placeholder: 'e.g. Senthil',
     inputType: 'text',
-    category: 'academic',
+    category: 'parents',
   },
   {
-    key: 'github_url',
-    label: 'GitHub URL',
-    shortLabel: 'GitHub',
-    placeholder: 'https://github.com/username',
+    key: 'father_last_name',
+    label: 'Last Name of Father',
+    shortLabel: 'Father Last Name',
+    placeholder: 'e.g. Kumar R',
+    inputType: 'text',
+    category: 'parents',
+  },
+  {
+    key: 'father_name',
+    label: "Father's Name",
+    shortLabel: "Father's Name",
+    placeholder: 'e.g. R Senthil Kumar',
+    inputType: 'text',
+    category: 'parents',
+  },
+  {
+    key: 'father_phone',
+    label: 'Father Mobile Number',
+    shortLabel: 'Father Mobile',
+    placeholder: 'e.g. 9876543211',
+    inputType: 'tel',
+    category: 'parents',
+  },
+  {
+    key: 'father_email',
+    label: 'Father Email',
+    shortLabel: 'Father Email',
+    placeholder: 'e.g. father@gmail.com',
+    inputType: 'email',
+    category: 'parents',
+  },
+  {
+    key: 'mother_full_name',
+    label: 'Full Name of Mother',
+    shortLabel: 'Mother Full Name',
+    placeholder: 'e.g. Lakshmi Senthil',
+    inputType: 'text',
+    category: 'parents',
+  },
+  {
+    key: 'mother_first_name',
+    label: 'First Name of Mother',
+    shortLabel: 'Mother First Name',
+    placeholder: 'e.g. Lakshmi',
+    inputType: 'text',
+    category: 'parents',
+  },
+  {
+    key: 'mother_last_name',
+    label: 'Last Name of Mother',
+    shortLabel: 'Mother Last Name',
+    placeholder: 'e.g. Senthil',
+    inputType: 'text',
+    category: 'parents',
+  },
+  {
+    key: 'mother_name',
+    label: "Mother's Name",
+    shortLabel: "Mother's Name",
+    placeholder: 'e.g. Lakshmi S',
+    inputType: 'text',
+    category: 'parents',
+  },
+  {
+    key: 'mother_phone',
+    label: 'Mother Mobile Number',
+    shortLabel: 'Mother Mobile',
+    placeholder: 'e.g. 9876543212',
+    inputType: 'tel',
+    category: 'parents',
+  },
+  {
+    key: 'mother_email',
+    label: 'Mother Email',
+    shortLabel: 'Mother Email',
+    placeholder: 'e.g. mother@gmail.com',
+    inputType: 'email',
+    category: 'parents',
+  },
+  {
+    key: 'parent_occupation',
+    label: 'Parent Occupation',
+    shortLabel: 'Parent Occupation',
+    placeholder: 'e.g. Agriculture / Business / Engineer',
+    inputType: 'text',
+    category: 'parents',
+  },
+  {
+    key: 'parent_annual_income',
+    label: 'Parent Annual Income',
+    shortLabel: 'Annual Income',
+    placeholder: 'e.g. 250000',
+    inputType: 'text',
+    category: 'parents',
+  },
+  // Address & Civic
+  {
+    key: 'communication_address',
+    label: 'Communication Address',
+    shortLabel: 'Communication Address',
+    placeholder: 'Door No, Street, Area / Village',
+    inputType: 'textarea',
+    category: 'address',
+  },
+  {
+    key: 'communication_pincode',
+    label: 'Communication Address Pin Code',
+    shortLabel: 'Pin Code',
+    placeholder: 'e.g. 641035',
+    inputType: 'text',
+    category: 'address',
+  },
+  {
+    key: 'permanent_address',
+    label: 'Permanent Address',
+    shortLabel: 'Permanent Address',
+    placeholder: 'Permanent residential address',
+    inputType: 'textarea',
+    category: 'address',
+  },
+  {
+    key: 'state',
+    label: 'State',
+    shortLabel: 'State',
+    placeholder: 'e.g. Tamil Nadu',
+    inputType: 'text',
+    category: 'address',
+  },
+  {
+    key: 'district',
+    label: 'District',
+    shortLabel: 'District',
+    placeholder: 'e.g. Coimbatore',
+    inputType: 'text',
+    category: 'address',
+  },
+  {
+    key: 'taluk',
+    label: 'Taluk',
+    shortLabel: 'Taluk',
+    placeholder: 'e.g. Coimbatore North',
+    inputType: 'text',
+    category: 'address',
+  },
+  {
+    key: 'native_district',
+    label: 'Native District',
+    shortLabel: 'Native District',
+    placeholder: 'e.g. Coimbatore',
+    inputType: 'text',
+    category: 'address',
+  },
+  {
+    key: 'civic_status',
+    label: 'Civic Status (Urban / Rural)',
+    shortLabel: 'Civic Status',
+    placeholder: 'Select Civic Status',
+    inputType: 'select',
+    options: ['Urban', 'Rural'],
+    category: 'address',
+  },
+  // Community & Demographics
+  {
+    key: 'mother_tongue',
+    label: 'Mother Tongue',
+    shortLabel: 'Mother Tongue',
+    placeholder: 'e.g. Tamil',
+    inputType: 'text',
+    category: 'community',
+  },
+  {
+    key: 'nationality',
+    label: 'Nationality',
+    shortLabel: 'Nationality',
+    placeholder: 'e.g. Indian',
+    inputType: 'text',
+    category: 'community',
+  },
+  {
+    key: 'nativity',
+    label: 'Nativity',
+    shortLabel: 'Nativity',
+    placeholder: 'e.g. Tamil Nadu',
+    inputType: 'text',
+    category: 'community',
+  },
+  {
+    key: 'religion',
+    label: 'Religion',
+    shortLabel: 'Religion',
+    placeholder: 'e.g. Hindu',
+    inputType: 'text',
+    category: 'community',
+  },
+  {
+    key: 'community_name',
+    label: 'Name of the Community',
+    shortLabel: 'Community',
+    placeholder: 'e.g. BC / MBC / OC / SC / ST',
+    inputType: 'text',
+    category: 'community',
+  },
+  {
+    key: 'caste_name',
+    label: 'Name of the Caste',
+    shortLabel: 'Caste',
+    placeholder: 'Enter caste name',
+    inputType: 'text',
+    category: 'community',
+  },
+  {
+    key: 'community_certificate_no',
+    label: 'Community Certificate Number',
+    shortLabel: 'Community Cert No',
+    placeholder: 'e.g. TN-520231040987',
+    inputType: 'text',
+    category: 'community',
+  },
+  // Drive Links
+  {
+    key: 'profile_pic_drive_url',
+    label: 'Student Profile Pic (Drive Link)',
+    shortLabel: 'Profile Pic Drive',
+    placeholder: 'https://drive.google.com/file/d/...',
     inputType: 'url',
-    category: 'links',
+    category: 'documents',
   },
   {
-    key: 'linkedin_url',
-    label: 'LinkedIn URL',
-    shortLabel: 'LinkedIn',
-    placeholder: 'https://linkedin.com/in/username',
+    key: 'sign_pic_drive_url',
+    label: 'Student Sign Pic (Drive Link)',
+    shortLabel: 'Sign Pic Drive',
+    placeholder: 'https://drive.google.com/file/d/...',
     inputType: 'url',
-    category: 'links',
+    category: 'documents',
+  },
+  // Scholarship, Loan & Schooling Overview
+  {
+    key: 'pmss_scholarship_eligible',
+    label: 'PMSS Scholarship Eligible',
+    shortLabel: 'PMSS Eligible',
+    placeholder: 'Select Yes or No',
+    inputType: 'select',
+    options: ['Yes', 'No'],
+    category: 'schooling',
   },
   {
-    key: 'portfolio_url',
-    label: 'Portfolio URL',
-    shortLabel: 'Portfolio',
-    placeholder: 'https://portfolio.dev',
-    inputType: 'url',
-    category: 'links',
+    key: 'planning_educational_loan',
+    label: 'Planning to Avail Educational Loan',
+    shortLabel: 'Education Loan',
+    placeholder: 'Select Yes or No',
+    inputType: 'select',
+    options: ['Yes', 'No'],
+    category: 'schooling',
   },
   {
-    key: 'skills',
-    label: 'Technical Skills',
-    shortLabel: 'Skills',
-    placeholder: 'React, Next.js, Python',
-    inputType: 'text',
-    category: 'links',
+    key: 'school_category',
+    label: 'Category of School',
+    shortLabel: 'School Category',
+    placeholder: 'Select Category',
+    inputType: 'select',
+    options: ['Govt', 'Govt. Aided', 'Private'],
+    category: 'schooling',
   },
+  {
+    key: 'school_civic_status',
+    label: 'Civic Status of School Location',
+    shortLabel: 'School Civic Status',
+    placeholder: 'Select Location Type',
+    inputType: 'select',
+    options: ['Corporation', 'Municipality', 'Town Panchayat', 'Village Panchayat'],
+    category: 'schooling',
+  },
+  {
+    key: 'studied_8_to_12_in_tn',
+    label: 'Studied VIII to XII Std. in Tamil Nadu',
+    shortLabel: 'VIII–XII in TN',
+    placeholder: 'Select Yes or No',
+    inputType: 'select',
+    options: ['Yes', 'No'],
+    category: 'schooling',
+  },
+  {
+    key: 'studied_rte_6_to_8_govt_9_to_12',
+    label: 'Studied VI–VIII in Private (RTE) & IX–XII in Govt. School',
+    shortLabel: 'RTE VI–VIII / Govt IX–XII',
+    placeholder: 'Select Yes or No',
+    inputType: 'select',
+    options: ['Yes', 'No'],
+    category: 'schooling',
+  },
+  ...SCHOOL_GRADE_PREFILL_FIELDS,
 ];
 
 export const PROFILE_FIELD_MAP: Record<ProfileFieldKey, ProfileFieldMeta> =
@@ -185,60 +706,112 @@ export function normalizeSectionDbValue(value?: string | null): 'A' | 'B' | null
   return null;
 }
 
+const SNAKE_TO_STUDENT_PROP: Record<Exclude<ProfileFieldKey, 'section'>, keyof StudentProfile> = {
+  full_name: 'fullName',
+  student_first_name: 'studentFirstName',
+  student_last_name: 'studentLastName',
+  mother_full_name: 'motherFullName',
+  mother_first_name: 'motherFirstName',
+  mother_last_name: 'motherLastName',
+  mother_name: 'motherName',
+  father_full_name: 'fatherFullName',
+  father_first_name: 'fatherFirstName',
+  father_last_name: 'fatherLastName',
+  father_name: 'fatherName',
+  branch: 'branch',
+  phone: 'phone',
+  mother_phone: 'motherPhone',
+  father_phone: 'fatherPhone',
+  email: 'email',
+  personal_email: 'personalEmail',
+  mother_email: 'motherEmail',
+  father_email: 'fatherEmail',
+  dob: 'dob',
+  qualifying_exam: 'qualifyingExam',
+  aadhar_number: 'aadharNumber',
+  communication_address: 'communicationAddress',
+  state: 'state',
+  district: 'district',
+  taluk: 'taluk',
+  communication_pincode: 'communicationPincode',
+  native_district: 'nativeDistrict',
+  permanent_address: 'permanentAddress',
+  civic_status: 'civicStatus',
+  gender: 'gender',
+  mother_tongue: 'motherTongue',
+  nationality: 'nationality',
+  nativity: 'nativity',
+  religion: 'religion',
+  community_name: 'communityName',
+  caste_name: 'casteName',
+  community_certificate_no: 'communityCertificateNo',
+  profile_pic_drive_url: 'profilePicDriveUrl',
+  sign_pic_drive_url: 'signPicDriveUrl',
+  parent_occupation: 'parentOccupation',
+  parent_annual_income: 'parentAnnualIncome',
+  pmss_scholarship_eligible: 'pmssScholarshipEligible',
+  planning_educational_loan: 'planningEducationalLoan',
+  school_category: 'schoolCategory',
+  school_civic_status: 'schoolCivicStatus',
+  studied_8_to_12_in_tn: 'studied8To12InTn',
+  studied_rte_6_to_8_govt_9_to_12: 'studiedRte6To8Govt9To12',
+  grade7_school_name: 'grade7SchoolName',
+  grade7_year_of_passing: 'grade7YearOfPassing',
+  grade7_state: 'grade7State',
+  grade7_district: 'grade7District',
+  grade7_block: 'grade7Block',
+  grade8_school_name: 'grade8SchoolName',
+  grade8_year_of_passing: 'grade8YearOfPassing',
+  grade8_state: 'grade8State',
+  grade8_district: 'grade8District',
+  grade8_block: 'grade8Block',
+  grade9_school_name: 'grade9SchoolName',
+  grade9_year_of_passing: 'grade9YearOfPassing',
+  grade9_district: 'grade9District',
+  grade9_state: 'grade9State',
+  grade9_block: 'grade9Block',
+  grade10_school_name: 'grade10SchoolName',
+  grade10_year_of_passing: 'grade10YearOfPassing',
+  grade10_state: 'grade10State',
+  grade10_district: 'grade10District',
+  grade10_block: 'grade10Block',
+  grade11_school_name: 'grade11SchoolName',
+  grade11_year_of_passing: 'grade11YearOfPassing',
+  grade11_state: 'grade11State',
+  grade11_district: 'grade11District',
+  grade11_block: 'grade11Block',
+  grade12_school_name: 'grade12SchoolName',
+  grade12_year_of_passing: 'grade12YearOfPassing',
+  grade12_state: 'grade12State',
+  grade12_district: 'grade12District',
+  grade12_block: 'grade12Block',
+  roll_no: 'rollNo',
+};
+
 export function getProfileFieldValue(
   student: Partial<StudentProfile> | null | undefined,
   key: ProfileFieldKey
 ): string {
   if (!student) return '';
-  switch (key) {
-    case 'full_name':
-      return student.fullName?.trim() || '';
-    case 'roll_no':
-      return student.rollNo?.trim() || '';
-    case 'register_no':
-      return student.registerNo?.trim() || '';
-    case 'section':
-      return formatSectionLabel(student.section);
-    case 'email':
-      return student.email?.trim() || '';
-    case 'personal_email':
-      return student.personalEmail?.trim() || '';
-    case 'phone':
-      return student.phone?.trim() || '';
-    case 'dob':
-      return student.dob?.trim() || '';
-    case 'gender':
-      return student.gender?.trim() || '';
-    case 'department':
-      return student.department?.trim() || '';
-    case 'batch_year':
-      return student.batchYear?.trim() || '';
-    case 'college_name':
-      return student.collegeName?.trim() || 'SNS College of Technology';
-    case 'github_url':
-      return student.githubUrl?.trim() || '';
-    case 'linkedin_url':
-      return student.linkedinUrl?.trim() || '';
-    case 'portfolio_url':
-      return student.portfolioUrl?.trim() || '';
-    case 'skills':
-      return Array.isArray(student.skills) ? student.skills.join(', ') : '';
-    default:
-      return '';
-  }
+  if (key === 'section') return formatSectionLabel(student.section);
+  const prop = SNAKE_TO_STUDENT_PROP[key];
+  const raw = prop ? student[prop] : undefined;
+  return typeof raw === 'string' ? raw.trim() : '';
 }
 
-/**
- * Bookmarklet script executed inside an open Google Form viewform tab.
- * Extracts window.FB_PUBLIC_LOAD_DATA_ & page metadata and copies JSON to clipboard.
- */
+export function getStudentPropForKey(
+  key: Exclude<ProfileFieldKey, 'section'>
+): keyof StudentProfile {
+  return SNAKE_TO_STUDENT_PROP[key];
+}
+
 export function buildExtractFieldsBookmarkletHref(): string {
   const code = `(function(){try{var d=window.FB_PUBLIC_LOAD_DATA_;if(!d){alert('Open a live Google Form (/viewform) tab first — FB_PUBLIC_LOAD_DATA_ was not found on this page.');return;}var payload=JSON.stringify({__niatBookmarklet:1,url:location.href.split('?')[0],title:document.title,fbData:d});if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(payload).then(function(){alert('Extracted Google Form fields! Switch back to NIAT x SNSCT and paste into the Auto-Prefill box.');}).catch(function(){fallbackCopy(payload);});}else{fallbackCopy(payload);}function fallbackCopy(t){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');document.body.removeChild(a);alert('Extracted Google Form fields! Switch back to NIAT x SNSCT and paste into the Auto-Prefill box.');}}catch(e){alert('Could not extract form fields: '+e.message);}})();`;
   return `javascript:${encodeURIComponent(code)}`;
 }
 
 export interface ParsedGoogleFormField {
-  entryId: string; // e.g. 'emailAddress' or 'entry.2092238618'
+  entryId: string;
   label: string;
   fieldType: string;
   options: string[];
@@ -266,61 +839,214 @@ const GOOGLE_FIELD_TYPES: Record<number, string> = {
   13: 'File Upload',
 };
 
+function matchGradeScopedField(label: string): ProfileFieldKey | null {
+  const gradePatterns: { cfg: SchoolGradeConfig; regex: RegExp }[] = [
+    { cfg: SCHOOL_HISTORY_GRADES[5], regex: /\b(12th|class\s*12|std\.?\s*12|xii|hsc)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[4], regex: /\b(11th|class\s*11|std\.?\s*11|xi)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[3], regex: /\b(10th|class\s*10|std\.?\s*10|sslc|x)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[2], regex: /\b(9th|class\s*9|std\.?\s*9|ix)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[1], regex: /\b(8th|class\s*8|std\.?\s*8|viii)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[0], regex: /\b(7th|class\s*7|std\.?\s*7|vii)\b/i },
+  ];
+
+  // Skip matching combined multi-grade survey questions as single-grade fields
+  if (/viii\s*to\s*xii|8th?\s*to\s*12th?|vi\s*to\s*viii|ix\s*to\s*xii/i.test(label)) {
+    return null;
+  }
+
+  for (const { cfg, regex } of gradePatterns) {
+    if (!regex.test(label)) continue;
+    if (/year.*pass|passing\s*year|\byop\b/.test(label)) return cfg.prefillKeys.year;
+    if (/\bblock\b/.test(label) && cfg.prefillKeys.block) return cfg.prefillKeys.block;
+    if (/\bdistrict\b/.test(label)) return cfg.prefillKeys.district;
+    if (/\bstate\b/.test(label)) return cfg.prefillKeys.state;
+    if (/school/.test(label)) return cfg.prefillKeys.school;
+  }
+  return null;
+}
+
 /**
- * Keyword matcher for question labels and spreadsheet column headers.
+ * Specific-before-general keyword matcher for Google Form labels and spreadsheet headers.
  */
 export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null {
   const label = rawLabel.trim().toLowerCase();
   if (!label) return null;
 
-  if (/personal\s*e?-?mail|\bgmail\b|alternate\s*e?-?mail|secondary\s*e?-?mail/.test(label)) {
+  // Grade-specific school history fields (7th - 12th)
+  const gradeMatch = matchGradeScopedField(label);
+  if (gradeMatch) return gradeMatch;
+
+  // Scholarship, Loan & General School Compliance
+  if (/pmss|post\s*matric\s*scholarship/.test(label)) {
+    return 'pmss_scholarship_eligible';
+  }
+  if (/educational?\s*loan|education\s*loan|avail.*loan/.test(label)) {
+    return 'planning_educational_loan';
+  }
+  if (/rte|vi\s*to\s*viii.*ix\s*to\s*xii|private.*rte/.test(label)) {
+    return 'studied_rte_6_to_8_govt_9_to_12';
+  }
+  if (/viii\s*to\s*xii.*tamil\s*nadu|8th?\s*to\s*12th?.*tamil\s*nadu/.test(label)) {
+    return 'studied_8_to_12_in_tn';
+  }
+  if (/civic\s*status.*school|school.*civic\s*status|corporation.*municipality|town\s*panchayat/.test(label)) {
+    return 'school_civic_status';
+  }
+  if (/category\s*of\s*school|school\s*category|govt\.?\s*aided/.test(label)) {
+    return 'school_category';
+  }
+
+  // Parent Occupation & Income
+  if (/annual\s*income|family\s*income|parent.*income/.test(label)) {
+    return 'parent_annual_income';
+  }
+  if (/parent.*occupation|father.*occupation|\boccupation\b/.test(label)) {
+    return 'parent_occupation';
+  }
+
+  // Drive pic links (check before profile / name)
+  if (/(sign|signature).*(pic|photo|image|drive|link|url)|student\s*sign/.test(label)) {
+    return 'sign_pic_drive_url';
+  }
+  if (/(profile|student|passport).*(pic|photo|image|drive|link|url)/.test(label)) {
+    return 'profile_pic_drive_url';
+  }
+
+  // Mother Tongue MUST match before mother rules
+  if (/mother\s*tongue|native\s*language|first\s*language/.test(label)) {
+    return 'mother_tongue';
+  }
+
+  // Parent Mobile Numbers (match before student phone / name)
+  if (/mother.*(mobile|phone|number|contact|whatsapp|cell)/.test(label)) {
+    return 'mother_phone';
+  }
+  if (/father.*(mobile|phone|number|contact|whatsapp|cell)/.test(label)) {
+    return 'father_phone';
+  }
+  if (/(student|your|applicant|candidate)?\s*(mobile|phone|whatsapp|contact)\s*(no|num|number)?|cell\s*(no|number)?/.test(label)) {
+    return 'phone';
+  }
+
+  // Community Certificate Number MUST match before Community Name
+  if (/community\s*cert(ificate)?\s*(no|num|number)|cert(ificate)?\s*(no|num|number)/.test(label)) {
+    return 'community_certificate_no';
+  }
+  if (/\bcommunity\b/.test(label)) {
+    return 'community_name';
+  }
+  if (/\bcaste\b/.test(label)) {
+    return 'caste_name';
+  }
+  if (/\breligion\b/.test(label)) {
+    return 'religion';
+  }
+  if (/\bnationality\b/.test(label)) {
+    return 'nationality';
+  }
+  if (/\bnativity\b/.test(label)) {
+    return 'nativity';
+  }
+
+  // Address, Pin Code & Geography
+  if (/pin\s*code|pincode|postal\s*code|zip\s*code/.test(label)) {
+    return 'communication_pincode';
+  }
+  if (/native\s*district|home\s*district/.test(label)) {
+    return 'native_district';
+  }
+  if (/permanent\s*address/.test(label)) {
+    return 'permanent_address';
+  }
+  if (/communication\s*address|correspondence\s*address|present\s*address|address/.test(label)) {
+    return 'communication_address';
+  }
+  if (/civic\s*status|urban\s*\/?\s*rural|rural\s*\/?\s*urban|locality\s*type/.test(label)) {
+    return 'civic_status';
+  }
+  if (/\btaluk\b|\btaluka\b/.test(label)) {
+    return 'taluk';
+  }
+  if (/\bdistrict\b/.test(label)) {
+    return 'district';
+  }
+  if (/\bstate\b/.test(label)) {
+    return 'state';
+  }
+
+  // Documents & Academics
+  if (/aadhar|aadhaar|uidai/.test(label)) {
+    return 'aadhar_number';
+  }
+  if (/qualifying\s*exam|matric|cbse|board\s*exam|10th\s*board/.test(label)) {
+    return 'qualifying_exam';
+  }
+  if (/branch|department|\bdept\b|degree|course|programme/.test(label)) {
+    return 'branch';
+  }
+  if (/mother.*(e?-?mail|mail\s*id)/.test(label)) {
+    return 'mother_email';
+  }
+  if (/father.*(e?-?mail|mail\s*id)/.test(label)) {
+    return 'father_email';
+  }
+  if (/personal.*(e?-?mail|mail)|\bgmail\b|alternate\s*e?-?mail|secondary\s*e?-?mail/.test(label)) {
     return 'personal_email';
   }
-  if (/e?-?mail|mail\s*id|snsct\.edu/.test(label)) {
+  if (/institutional|college\s*(e?-?mail|mail)|e?-?mail|mail\s*id/.test(label)) {
     return 'email';
   }
-  if (/register\s*(no|num|number)|reg\.?\s*(no|num|number)|univ(ersity)?\s*(reg|no|number)|regd/.test(label)) {
-    return 'register_no';
-  }
-  if (/roll\s*(no|num|number)|student\s*id|college\s*id|campus\s*id/.test(label)) {
-    return 'roll_no';
-  }
-  if (/^dob$|\bdob\b|date\s*of\s*birth|birth\s*date/.test(label)) {
+  if (/^dob$|\bdob\b|d[\s.-]*o[\s.-]*b|date\s*of\s*birth|birth\s*date/.test(label)) {
     return 'dob';
   }
   if (/\bgender\b|\bsex\b/.test(label)) {
     return 'gender';
   }
-  if (/whatsapp|phone|mobile|contact\s*(no|num|number)|cell/.test(label)) {
-    return 'phone';
+  if (/roll\s*(no|num|number)|student\s*id/.test(label)) {
+    return 'roll_no';
   }
   if (/\bsection\b|\bsec\b/.test(label)) {
     return 'section';
   }
-  if (/department|\bdept\b|branch|degree|programme|\bprogram\b|\bcourse\b/.test(label)) {
-    return 'department';
+
+  // Names (First, Last & Full for Mother, Father, Student)
+  if (/mother.*first\s*name|first\s*name.*mother/.test(label)) {
+    return 'mother_first_name';
   }
-  if (/batch|graduation\s*year|pass\s*out|academic\s*year/.test(label)) {
-    return 'batch_year';
+  if (/mother.*last\s*name|last\s*name.*mother/.test(label)) {
+    return 'mother_last_name';
   }
-  if (/college|institution|university|institute/.test(label)) {
-    return 'college_name';
+  if (/mother.*full\s*name|full\s*name.*mother/.test(label)) {
+    return 'mother_full_name';
   }
-  if (/github|git\s*hub/.test(label)) {
-    return 'github_url';
+  if (/mother'?s?\s*name/.test(label)) {
+    return 'mother_name';
   }
-  if (/linkedin|linked\s*in/.test(label)) {
-    return 'linkedin_url';
+
+  if (/father.*first\s*name|first\s*name.*father/.test(label)) {
+    return 'father_first_name';
   }
-  if (/portfolio|personal\s*(website|site)|website\s*url/.test(label)) {
-    return 'portfolio_url';
+  if (/father.*last\s*name|last\s*name.*father/.test(label)) {
+    return 'father_last_name';
   }
-  if (/\bskills?\b|tech\s*stack|technologies/.test(label)) {
-    return 'skills';
+  if (/father.*full\s*name|full\s*name.*father/.test(label)) {
+    return 'father_full_name';
+  }
+  if (/father'?s?\s*name/.test(label)) {
+    return 'father_name';
+  }
+
+  if (/(student'?s?|your|candidate'?s?)?\s*first\s*name/.test(label)) {
+    return 'student_first_name';
+  }
+  if (/(student'?s?|your|candidate'?s?)?\s*last\s*name/.test(label)) {
+    return 'student_last_name';
   }
   if (
     /name/.test(label) &&
-    !/club|team|college|company|father|mother|parent|mentor|coordinator|project|event|form/.test(label)
+    !/club|team|college|company|mentor|coordinator|project|event|form|community|caste|school/.test(
+      label
+    )
   ) {
     return 'full_name';
   }
@@ -328,9 +1054,6 @@ export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null
   return null;
 }
 
-/**
- * Normalize a Google Form URL to its canonical `/viewform` form URL when possible.
- */
 export function normalizeGoogleFormBaseUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
@@ -349,7 +1072,9 @@ export function buildTemplatedPrefillUrl(
   baseUrl: string,
   fields: ParsedGoogleFormField[]
 ): string {
-  const cleanBase = normalizeGoogleFormBaseUrl(baseUrl) || 'https://docs.google.com/forms/d/e/YOUR_FORM_ID/viewform';
+  const cleanBase =
+    normalizeGoogleFormBaseUrl(baseUrl) ||
+    'https://docs.google.com/forms/d/e/YOUR_FORM_ID/viewform';
   const params: string[] = ['usp=pp_url'];
 
   for (const field of fields) {
@@ -402,10 +1127,6 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&#39;/g, "'");
 }
 
-/**
- * Parse either pasted Bookmarklet JSON, raw `FB_PUBLIC_LOAD_DATA_` array,
- * or full Google Form HTML (`Ctrl+U` View Page Source).
- */
 export function parseGoogleFormInput(
   rawInput: string,
   fallbackUrl = ''
@@ -420,7 +1141,6 @@ export function parseGoogleFormInput(
   let detectedUrl = fallbackUrl.trim();
   let htmlSignalsEmail = false;
 
-  // 1. Attempt Bookmarklet / Raw JSON parsing first
   if (input.startsWith('{') || input.startsWith('[')) {
     try {
       const parsed = JSON.parse(input);
@@ -432,11 +1152,10 @@ export function parseGoogleFormInput(
         if (typeof parsed.title === 'string') detectedTitle = parsed.title;
       }
     } catch {
-      // Continue to HTML / JS assignment extraction
+      // Continue to HTML extraction
     }
   }
 
-  // 2. HTML or `FB_PUBLIC_LOAD_DATA_ = [...]` extraction
   if (!fbData) {
     const markerMatch = input.match(/FB_PUBLIC_LOAD_DATA_\s*=\s*\[/);
     if (markerMatch && typeof markerMatch.index === 'number') {
@@ -453,7 +1172,6 @@ export function parseGoogleFormInput(
       }
     }
 
-    // Extract form URL from HTML meta / canonical / form action
     if (!detectedUrl) {
       const formActionMatch = input.match(
         /https:\/\/docs\.google\.com\/forms\/d\/(?:e\/)?[a-zA-Z0-9_-]+\/(?:viewform|formResponse)/i
@@ -463,7 +1181,6 @@ export function parseGoogleFormInput(
       }
     }
 
-    // Extract HTML <title>
     if (!detectedTitle) {
       const titleMatch = input.match(/<title>([^<]+)<\/title>/i);
       if (titleMatch?.[1]) {
@@ -493,8 +1210,7 @@ export function parseGoogleFormInput(
 
   const emailCollectionFlag = formMeta?.[10]?.[6];
   const collectsEmail = Boolean(
-    htmlSignalsEmail ||
-      (typeof emailCollectionFlag === 'number' && emailCollectionFlag > 0)
+    htmlSignalsEmail || (typeof emailCollectionFlag === 'number' && emailCollectionFlag > 0)
   );
 
   const fields: ParsedGoogleFormField[] = [];
@@ -513,7 +1229,6 @@ export function parseGoogleFormInput(
   for (const item of items) {
     if (!Array.isArray(item)) continue;
     const typeCode = typeof item[3] === 'number' ? item[3] : -1;
-    // Type 8 = Section header, Type 11 = Image, Type 6 = Title/Description banner
     if (typeCode === 6 || typeCode === 8 || typeCode === 11) continue;
 
     const label = typeof item[1] === 'string' ? item[1].trim() : '';
@@ -546,7 +1261,9 @@ export function parseGoogleFormInput(
     };
   }
 
-  const finalBaseUrl = normalizeGoogleFormBaseUrl(detectedUrl) || 'https://docs.google.com/forms/d/e/YOUR_FORM_ID/viewform';
+  const finalBaseUrl =
+    normalizeGoogleFormBaseUrl(detectedUrl) ||
+    'https://docs.google.com/forms/d/e/YOUR_FORM_ID/viewform';
 
   return {
     ok: true,
@@ -565,9 +1282,6 @@ export function isGoogleFormUrl(url: string): boolean {
   return /docs\.google\.com\/forms|forms\.gle/i.test(url);
 }
 
-/**
- * Extracts all unique `{{profile_key}}` placeholders present inside a URL template.
- */
 export function extractTemplateTokens(urlTemplate: string): ProfileFieldKey[] {
   if (!urlTemplate) return [];
   const regex = /\{\{([a-z0-9_]+)\}\}/gi;

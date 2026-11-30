@@ -260,7 +260,7 @@ export function FormsComplianceView({
   } | null>(null);
 
   // Default student TSV line built from unified profile
-  const defaultTsv = `${student.rollNo}\t${student.fullName}\t${formatSectionLabel(student.section) || student.section}\t${student.email}\t${student.phone || ''}\t${student.githubUrl || student.githubHandle || ''}`;
+  const defaultTsv = `${student.rollNo}\t${student.fullName}\t${student.branch || ''}\t${formatSectionLabel(student.section) || student.section}\t${student.phone || ''}\t${student.email}\t${student.dob || ''}`;
 
   // Handle Quick Tool TSV copy
   const handleCopyQuickTsv = () => {
@@ -890,23 +890,39 @@ export function FormsComplianceView({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCopyQuickTsv}
-            className="w-full py-2.5 px-4 bg-primary text-on-primary hover:bg-primary-container font-mono text-xs rounded-full transition-all flex items-center justify-center gap-2 shadow-xs active:scale-95 font-medium whitespace-nowrap"
-          >
-            {copiedTsvQuick ? (
-              <>
-                <Check className="w-4 h-4 text-emerald-300" />
-                <span className="text-white font-semibold">Copied to Clipboard!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-4 h-4" />
-                <span>Copy My TSV Row for Faculty Sheets</span>
-              </>
-            )}
-          </button>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <button
+              type="button"
+              onClick={handleCopyQuickTsv}
+              className="flex-1 py-2.5 px-4 bg-primary text-on-primary hover:bg-primary-container font-mono text-xs rounded-full transition-all flex items-center justify-center gap-2 shadow-xs active:scale-95 font-medium whitespace-nowrap"
+            >
+              {copiedTsvQuick ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-300" />
+                  <span className="text-white font-semibold">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>Copy TSV Row</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setPocketDialogState({
+                  title: 'Faculty Spreadsheets & Portals',
+                  url: 'https://docs.google.com/spreadsheets',
+                })
+              }
+              className="py-2.5 px-3.5 bg-surface-container-high hover:bg-surface-variant text-primary font-sans text-xs rounded-full transition-all flex items-center justify-center gap-1.5 font-semibold whitespace-nowrap active:scale-95"
+              title="Open Custom Header TSV & 1-Tap Quick-Copy Pocket"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-secondary" />
+              <span>Custom Headers &amp; Pocket</span>
+            </button>
+          </div>
         </div>
       </div>
 

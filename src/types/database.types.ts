@@ -1122,73 +1122,289 @@ export type Database = {
       }
       profiles: {
         Row: {
+          aadhar_number: string | null
           avatar_url: string | null
           batch_year: string | null
+          branch: string | null
+          caste_name: string | null
+          civic_status: string | null
           class_id: string | null
           college_name: string
+          communication_address: string | null
+          communication_pincode: string | null
+          community_certificate_no: string | null
+          community_name: string | null
           created_at: string
           department: string | null
+          district: string | null
           dob: string | null
           email: string | null
+          father_email: string | null
+          father_first_name: string | null
+          father_full_name: string | null
+          father_last_name: string | null
+          father_name: string | null
+          father_phone: string | null
           full_name: string
           gender: string | null
           github_url: string | null
+          grade10_block: string | null
+          grade10_district: string | null
+          grade10_school_name: string | null
+          grade10_state: string | null
+          grade10_year_of_passing: string | null
+          grade11_block: string | null
+          grade11_district: string | null
+          grade11_school_name: string | null
+          grade11_state: string | null
+          grade11_year_of_passing: string | null
+          grade12_block: string | null
+          grade12_district: string | null
+          grade12_school_name: string | null
+          grade12_state: string | null
+          grade12_year_of_passing: string | null
+          grade7_block: string | null
+          grade7_district: string | null
+          grade7_school_name: string | null
+          grade7_state: string | null
+          grade7_year_of_passing: string | null
+          grade8_block: string | null
+          grade8_district: string | null
+          grade8_school_name: string | null
+          grade8_state: string | null
+          grade8_year_of_passing: string | null
+          grade9_block: string | null
+          grade9_district: string | null
+          grade9_school_name: string | null
+          grade9_state: string | null
+          grade9_year_of_passing: string | null
           id: string
           linkedin_url: string | null
+          mother_email: string | null
+          mother_first_name: string | null
+          mother_full_name: string | null
+          mother_last_name: string | null
+          mother_name: string | null
+          mother_phone: string | null
+          mother_tongue: string | null
+          nationality: string | null
+          native_district: string | null
+          nativity: string | null
+          parent_annual_income: string | null
+          parent_occupation: string | null
+          permanent_address: string | null
           personal_email: string | null
           phone: string | null
+          planning_educational_loan: string | null
+          pmss_scholarship_eligible: string | null
           portfolio_url: string | null
+          profile_pic_drive_url: string | null
+          qualifying_exam: string | null
           register_no: string | null
+          religion: string | null
           roll_no: string | null
+          school_category: string | null
+          school_civic_status: string | null
           section: Database["public"]["Enums"]["user_section"] | null
+          sign_pic_drive_url: string | null
           skills: string[]
+          state: string | null
+          student_first_name: string | null
+          student_last_name: string | null
+          studied_8_to_12_in_tn: string | null
+          studied_rte_6_to_8_govt_9_to_12: string | null
           system_role: Database["public"]["Enums"]["system_role"]
+          taluk: string | null
         }
         Insert: {
+          aadhar_number?: string | null
           avatar_url?: string | null
           batch_year?: string | null
+          branch?: string | null
+          caste_name?: string | null
+          civic_status?: string | null
           class_id?: string | null
           college_name?: string
+          communication_address?: string | null
+          communication_pincode?: string | null
+          community_certificate_no?: string | null
+          community_name?: string | null
           created_at?: string
           department?: string | null
+          district?: string | null
           dob?: string | null
           email?: string | null
+          father_email?: string | null
+          father_first_name?: string | null
+          father_full_name?: string | null
+          father_last_name?: string | null
+          father_name?: string | null
+          father_phone?: string | null
           full_name: string
           gender?: string | null
           github_url?: string | null
+          grade10_block?: string | null
+          grade10_district?: string | null
+          grade10_school_name?: string | null
+          grade10_state?: string | null
+          grade10_year_of_passing?: string | null
+          grade11_block?: string | null
+          grade11_district?: string | null
+          grade11_school_name?: string | null
+          grade11_state?: string | null
+          grade11_year_of_passing?: string | null
+          grade12_block?: string | null
+          grade12_district?: string | null
+          grade12_school_name?: string | null
+          grade12_state?: string | null
+          grade12_year_of_passing?: string | null
+          grade7_block?: string | null
+          grade7_district?: string | null
+          grade7_school_name?: string | null
+          grade7_state?: string | null
+          grade7_year_of_passing?: string | null
+          grade8_block?: string | null
+          grade8_district?: string | null
+          grade8_school_name?: string | null
+          grade8_state?: string | null
+          grade8_year_of_passing?: string | null
+          grade9_block?: string | null
+          grade9_district?: string | null
+          grade9_school_name?: string | null
+          grade9_state?: string | null
+          grade9_year_of_passing?: string | null
           id: string
           linkedin_url?: string | null
+          mother_email?: string | null
+          mother_first_name?: string | null
+          mother_full_name?: string | null
+          mother_last_name?: string | null
+          mother_name?: string | null
+          mother_phone?: string | null
+          mother_tongue?: string | null
+          nationality?: string | null
+          native_district?: string | null
+          nativity?: string | null
+          parent_annual_income?: string | null
+          parent_occupation?: string | null
+          permanent_address?: string | null
           personal_email?: string | null
           phone?: string | null
+          planning_educational_loan?: string | null
+          pmss_scholarship_eligible?: string | null
           portfolio_url?: string | null
+          profile_pic_drive_url?: string | null
+          qualifying_exam?: string | null
           register_no?: string | null
+          religion?: string | null
           roll_no?: string | null
+          school_category?: string | null
+          school_civic_status?: string | null
           section?: Database["public"]["Enums"]["user_section"] | null
+          sign_pic_drive_url?: string | null
           skills?: string[]
+          state?: string | null
+          student_first_name?: string | null
+          student_last_name?: string | null
+          studied_8_to_12_in_tn?: string | null
+          studied_rte_6_to_8_govt_9_to_12?: string | null
           system_role?: Database["public"]["Enums"]["system_role"]
+          taluk?: string | null
         }
         Update: {
+          aadhar_number?: string | null
           avatar_url?: string | null
           batch_year?: string | null
+          branch?: string | null
+          caste_name?: string | null
+          civic_status?: string | null
           class_id?: string | null
           college_name?: string
+          communication_address?: string | null
+          communication_pincode?: string | null
+          community_certificate_no?: string | null
+          community_name?: string | null
           created_at?: string
           department?: string | null
+          district?: string | null
           dob?: string | null
           email?: string | null
+          father_email?: string | null
+          father_first_name?: string | null
+          father_full_name?: string | null
+          father_last_name?: string | null
+          father_name?: string | null
+          father_phone?: string | null
           full_name?: string
           gender?: string | null
           github_url?: string | null
+          grade10_block?: string | null
+          grade10_district?: string | null
+          grade10_school_name?: string | null
+          grade10_state?: string | null
+          grade10_year_of_passing?: string | null
+          grade11_block?: string | null
+          grade11_district?: string | null
+          grade11_school_name?: string | null
+          grade11_state?: string | null
+          grade11_year_of_passing?: string | null
+          grade12_block?: string | null
+          grade12_district?: string | null
+          grade12_school_name?: string | null
+          grade12_state?: string | null
+          grade12_year_of_passing?: string | null
+          grade7_block?: string | null
+          grade7_district?: string | null
+          grade7_school_name?: string | null
+          grade7_state?: string | null
+          grade7_year_of_passing?: string | null
+          grade8_block?: string | null
+          grade8_district?: string | null
+          grade8_school_name?: string | null
+          grade8_state?: string | null
+          grade8_year_of_passing?: string | null
+          grade9_block?: string | null
+          grade9_district?: string | null
+          grade9_school_name?: string | null
+          grade9_state?: string | null
+          grade9_year_of_passing?: string | null
           id?: string
           linkedin_url?: string | null
+          mother_email?: string | null
+          mother_first_name?: string | null
+          mother_full_name?: string | null
+          mother_last_name?: string | null
+          mother_name?: string | null
+          mother_phone?: string | null
+          mother_tongue?: string | null
+          nationality?: string | null
+          native_district?: string | null
+          nativity?: string | null
+          parent_annual_income?: string | null
+          parent_occupation?: string | null
+          permanent_address?: string | null
           personal_email?: string | null
           phone?: string | null
+          planning_educational_loan?: string | null
+          pmss_scholarship_eligible?: string | null
           portfolio_url?: string | null
+          profile_pic_drive_url?: string | null
+          qualifying_exam?: string | null
           register_no?: string | null
+          religion?: string | null
           roll_no?: string | null
+          school_category?: string | null
+          school_civic_status?: string | null
           section?: Database["public"]["Enums"]["user_section"] | null
+          sign_pic_drive_url?: string | null
           skills?: string[]
+          state?: string | null
+          student_first_name?: string | null
+          student_last_name?: string | null
+          studied_8_to_12_in_tn?: string | null
+          studied_rte_6_to_8_govt_9_to_12?: string | null
           system_role?: Database["public"]["Enums"]["system_role"]
+          taluk?: string | null
         }
         Relationships: [
           {

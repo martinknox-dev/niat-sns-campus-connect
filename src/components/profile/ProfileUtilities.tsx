@@ -13,15 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Check,
-  Copy,
-  FileSpreadsheet,
-  Sparkles,
-  UserCheck,
-  X,
-  Plus,
-} from 'lucide-react';
+import { Check, Copy, FileSpreadsheet, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
@@ -29,8 +21,10 @@ import {
   PROFILE_PREFILL_FIELDS,
   generateTsvFromHeaderRow,
   getProfileFieldValue,
+  getStudentPropForKey,
   normalizeSectionDbValue,
   type ProfileFieldKey,
+  type ProfileFieldMeta,
 } from '@/lib/formPrefill';
 import type { StudentProfile } from '@/types';
 import type { ProfileUpdate } from '@/types/database.types';
@@ -39,16 +33,16 @@ import { toast } from 'sonner';
 
 const PRESET_SHEET_HEADERS = [
   {
-    label: 'Roll | Name | Section | DOB | Email',
-    value: 'Roll No | Name | Section | DOB | Email',
+    label: 'Name | Branch | Mobile | Email | DOB | Gender',
+    value: "Full Name | Branch | Student's Mobile Number | E-Mail | D-O-B | Gender",
   },
   {
-    label: 'Reg No | Name | Dept | Batch | Phone',
-    value: 'Register No | Full Name | Department | Batch | Phone',
+    label: 'Father | Mother | Community | Caste | Aadhar',
+    value: "Father's Name | Mother's Name | Name of the community | Name of the Caste | Aadhar Number",
   },
   {
-    label: 'Name | Roll No | GitHub | LinkedIn',
-    value: 'Name | Roll No | GitHub | LinkedIn',
+    label: 'Address | State | District | Taluk | Pin Code',
+    value: 'Communication Address | State | District | Taluk | Pin Code',
   },
 ];
 
@@ -58,10 +52,12 @@ interface SpreadsheetTsvUtilityProps {
 }
 
 /**
- * Reusable Spreadsheet (TSV) Row Generator shared across Profile page and Form Pocket dialog.
+ * Reusable Spreadsheet (TSV) Row Generator used on Forms & Compliance page modals.
  */
 export function SpreadsheetTsvUtility({ student, compact = false }: SpreadsheetTsvUtilityProps) {
-  const [headerInput, setHeaderInput] = useState('Roll No | Name | Section | DOB | Email');
+  const [headerInput, setHeaderInput] = useState(
+    "Full Name | Branch | Student's Mobile Number | E-Mail | D-O-B | Gender"
+  );
   const [copied, setCopied] = useState(false);
 
   const { columns, tsvLine } = useMemo(
@@ -85,17 +81,21 @@ export function SpreadsheetTsvUtility({ student, compact = false }: SpreadsheetT
   };
 
   return (
-    <div className={cn('space-y-3', !compact && 'p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xs')}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="space-y-0.5">
-          <h3 className="font-sans text-sm font-semibold text-on-surface flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Copy Row for Spreadsheet (TSV)</span>
-          </h3>
-          <p className="text-xs text-on-surface-variant">
-            Paste a faculty spreadsheet&apos;s header row (tab, pipe, or comma separated) and paste the result directly into Google Sheets with Ctrl+V.
-          </p>
-        </div>
+    <div
+      className={cn(
+        'space-y-3',
+        !compact &&
+          'p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xs'
+      )}
+    >
+      <div className="space-y-0.5">
+        <h3 className="font-sans text-sm font-semibold text-on-surface flex items-center gap-2">
+          <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>Copy Row for Spreadsheet (TSV)</span>
+        </h3>
+        <p className="text-xs text-on-surface-variant">
+          Paste a faculty spreadsheet&apos;s header row (tab, pipe, or comma separated) and paste the result directly into Google Sheets with Ctrl+V.
+        </p>
       </div>
 
       {/* Quick preset header chips */}
@@ -113,13 +113,11 @@ export function SpreadsheetTsvUtility({ student, compact = false }: SpreadsheetT
       </div>
 
       <div className="space-y-1.5">
-        <Label className="text-xs font-medium text-on-surface">
-          Spreadsheet Header Row
-        </Label>
+        <Label className="text-xs font-medium text-on-surface">Spreadsheet Header Row</Label>
         <Textarea
           value={headerInput}
           onChange={(e) => setHeaderInput(e.target.value)}
-          placeholder="e.g. Roll No | Name | Section | DOB | Email"
+          placeholder="Paste tab, pipe, or comma separated column headers..."
           rows={2}
           className="rounded-xl text-xs font-mono border-outline-variant"
         />
@@ -173,7 +171,7 @@ interface QuickCopyPocketGridProps {
 }
 
 /**
- * 1-Tap Quick-Copy Pocket buttons shared by Student Profile page and External Form Pocket Modal.
+ * 1-Tap Quick-Copy Pocket buttons for External Portals on Forms & Compliance page.
  */
 export function QuickCopyPocketGrid({ student }: QuickCopyPocketGridProps) {
   const [copiedKey, setCopiedKey] = useState<ProfileFieldKey | null>(null);
@@ -201,7 +199,7 @@ export function QuickCopyPocketGrid({ student }: QuickCopyPocketGridProps) {
   if (populatedFields.length === 0) {
     return (
       <div className="p-4 rounded-xl bg-surface-container/50 border border-dashed border-outline-variant text-xs text-on-surface-variant text-center">
-        Fill out your profile fields to unlock 1-Tap Quick Copy buttons.
+        Fill out your Student Profile fields to unlock 1-Tap Quick Copy buttons.
       </div>
     );
   }
@@ -226,9 +224,7 @@ export function QuickCopyPocketGrid({ student }: QuickCopyPocketGridProps) {
               <span className="block text-[10px] font-mono uppercase tracking-wider text-on-surface-variant">
                 {meta.shortLabel}
               </span>
-              <span className="block text-xs font-medium text-on-surface truncate">
-                {value}
-              </span>
+              <span className="block text-xs font-medium text-on-surface truncate">{value}</span>
             </div>
             <span className="p-1.5 rounded-lg bg-surface-container-high/80 text-secondary shrink-0">
               {isCopied ? (
@@ -246,7 +242,7 @@ export function QuickCopyPocketGrid({ student }: QuickCopyPocketGridProps) {
 
 interface MissingProfileFieldsEditorProps {
   student: StudentProfile;
-  missingFields: { key: ProfileFieldKey; label: string; placeholder: string; inputType: string; options?: string[] }[];
+  missingFields: ProfileFieldMeta[];
   onSaved: (updatedStudent: StudentProfile) => void;
   onCancel?: () => void;
   submitLabel?: string;
@@ -294,78 +290,14 @@ export function MissingProfileFieldsEditor({
 
       for (const field of missingFields) {
         const rawVal = values[field.key].trim();
-        switch (field.key) {
-          case 'full_name':
-            dbUpdates.full_name = rawVal;
-            nextStudent.fullName = rawVal;
-            break;
-          case 'roll_no':
-            dbUpdates.roll_no = rawVal;
-            nextStudent.rollNo = rawVal;
-            break;
-          case 'register_no':
-            dbUpdates.register_no = rawVal;
-            nextStudent.registerNo = rawVal;
-            break;
-          case 'section': {
-            const norm = normalizeSectionDbValue(rawVal);
-            dbUpdates.section = norm;
-            if (norm) nextStudent.section = norm;
-            break;
-          }
-          case 'email':
-            dbUpdates.email = rawVal;
-            nextStudent.email = rawVal;
-            break;
-          case 'personal_email':
-            dbUpdates.personal_email = rawVal;
-            nextStudent.personalEmail = rawVal;
-            break;
-          case 'phone':
-            dbUpdates.phone = rawVal;
-            nextStudent.phone = rawVal;
-            break;
-          case 'dob':
-            dbUpdates.dob = rawVal;
-            nextStudent.dob = rawVal;
-            break;
-          case 'gender':
-            dbUpdates.gender = rawVal;
-            nextStudent.gender = rawVal;
-            break;
-          case 'department':
-            dbUpdates.department = rawVal;
-            nextStudent.department = rawVal;
-            break;
-          case 'batch_year':
-            dbUpdates.batch_year = rawVal;
-            nextStudent.batchYear = rawVal;
-            break;
-          case 'college_name':
-            dbUpdates.college_name = rawVal;
-            nextStudent.collegeName = rawVal;
-            break;
-          case 'github_url':
-            dbUpdates.github_url = rawVal;
-            nextStudent.githubUrl = rawVal;
-            break;
-          case 'linkedin_url':
-            dbUpdates.linkedin_url = rawVal;
-            nextStudent.linkedinUrl = rawVal;
-            break;
-          case 'portfolio_url':
-            dbUpdates.portfolio_url = rawVal;
-            nextStudent.portfolioUrl = rawVal;
-            break;
-          case 'skills': {
-            const list = rawVal
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean);
-            dbUpdates.skills = list;
-            nextStudent.skills = list;
-            break;
-          }
+        if (field.key === 'section') {
+          const norm = normalizeSectionDbValue(rawVal);
+          dbUpdates.section = norm;
+          if (norm) nextStudent.section = norm;
+        } else {
+          (dbUpdates as Record<string, string>)[field.key] = rawVal;
+          const prop = getStudentPropForKey(field.key);
+          (nextStudent as unknown as Record<string, string>)[prop as string] = rawVal;
         }
       }
 
@@ -418,9 +350,28 @@ export function MissingProfileFieldsEditor({
                   ))}
                 </SelectContent>
               </Select>
+            ) : field.inputType === 'textarea' ? (
+              <Textarea
+                value={values[field.key] || ''}
+                onChange={(e) =>
+                  setValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                }
+                placeholder={field.placeholder}
+                rows={2}
+                className="rounded-xl border-outline-variant text-xs"
+                required
+              />
             ) : (
               <Input
-                type={field.inputType === 'date' ? 'date' : field.inputType === 'email' ? 'email' : field.inputType === 'url' ? 'url' : 'text'}
+                type={
+                  field.inputType === 'date'
+                    ? 'date'
+                    : field.inputType === 'email'
+                      ? 'email'
+                      : field.inputType === 'url'
+                        ? 'url'
+                        : 'text'
+                }
                 value={values[field.key] || ''}
                 onChange={(e) =>
                   setValues((prev) => ({ ...prev, [field.key]: e.target.value }))
@@ -456,100 +407,5 @@ export function MissingProfileFieldsEditor({
         </Button>
       </div>
     </form>
-  );
-}
-
-/**
- * Helper hook-friendly tag chip input for technical skills.
- */
-export function SkillsTagEditor({
-  skills,
-  onChange,
-}: {
-  skills: string[];
-  onChange: (next: string[]) => void;
-}) {
-  const [draft, setDraft] = useState('');
-  const SUGGESTED = ['React', 'Next.js', 'TypeScript', 'Python', 'Tailwind CSS', 'Supabase', 'Node.js', 'AI / ML', 'UI / UX'];
-
-  const addSkill = (raw: string) => {
-    const clean = raw.trim();
-    if (!clean) return;
-    if (skills.some((s) => s.toLowerCase() === clean.toLowerCase())) {
-      setDraft('');
-      return;
-    }
-    if (skills.length >= 30) {
-      toast.error('Maximum 30 skills supported.');
-      return;
-    }
-    onChange([...skills, clean]);
-    setDraft('');
-  };
-
-  return (
-    <div className="space-y-2.5">
-      <div className="flex gap-2">
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ',') {
-              e.preventDefault();
-              addSkill(draft);
-            }
-          }}
-          placeholder="Add skill (e.g. Next.js, Python) and press Enter"
-          className="rounded-xl border-outline-variant text-xs"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => addSkill(draft)}
-          className="rounded-xl text-xs shrink-0 gap-1"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add</span>
-        </Button>
-      </div>
-
-      {skills.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {skills.map((skill) => (
-            <Badge
-              key={skill}
-              variant="secondary"
-              className="rounded-full pl-3 pr-1.5 py-1 text-xs font-medium gap-1 bg-primary/10 text-primary border border-primary/20"
-            >
-              <span>{skill}</span>
-              <button
-                type="button"
-                onClick={() => onChange(skills.filter((s) => s !== skill))}
-                className="p-0.5 rounded-full hover:bg-primary/20 transition-colors"
-                aria-label={`Remove ${skill}`}
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </Badge>
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] text-on-surface-variant mr-1">Quick add:</span>
-        {SUGGESTED.filter((s) => !skills.some((k) => k.toLowerCase() === s.toLowerCase()))
-          .slice(0, 6)
-          .map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => addSkill(preset)}
-              className="text-[11px] px-2 py-0.5 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface-variant transition-colors"
-            >
-              + {preset}
-            </button>
-          ))}
-      </div>
-    </div>
   );
 }

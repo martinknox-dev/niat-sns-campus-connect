@@ -475,73 +475,143 @@ export const studentProfileSchema = z.object({
   full_name: z
     .string()
     .trim()
-    .min(2, 'Full name must be at least 2 characters.')
-    .max(120, 'Full name cannot exceed 120 characters.'),
-  roll_no: z
-    .string()
-    .trim()
-    .max(40, 'Roll number cannot exceed 40 characters.')
+    .max(120, 'Full name cannot exceed 120 characters.')
     .optional()
     .nullable(),
-  register_no: z
+  student_first_name: z.string().trim().max(80).optional().nullable(),
+  student_last_name: z.string().trim().max(80).optional().nullable(),
+  mother_full_name: z.string().trim().max(120).optional().nullable(),
+  mother_first_name: z.string().trim().max(80).optional().nullable(),
+  mother_last_name: z.string().trim().max(80).optional().nullable(),
+  mother_name: z.string().trim().max(120).optional().nullable(),
+  mother_phone: z
     .string()
     .trim()
-    .max(40, 'Register number cannot exceed 40 characters.')
+    .max(24, 'Mother mobile number cannot exceed 24 characters.')
     .optional()
     .nullable(),
-  section: z.enum(['A', 'B']).nullable().default('A'),
+  mother_email: z
+    .string()
+    .trim()
+    .email('Please enter a valid Mother email address.')
+    .optional()
+    .nullable()
+    .or(z.literal('')),
+  father_full_name: z.string().trim().max(120).optional().nullable(),
+  father_first_name: z.string().trim().max(80).optional().nullable(),
+  father_last_name: z.string().trim().max(80).optional().nullable(),
+  father_name: z.string().trim().max(120).optional().nullable(),
+  father_phone: z
+    .string()
+    .trim()
+    .max(24, 'Father mobile number cannot exceed 24 characters.')
+    .optional()
+    .nullable(),
+  father_email: z
+    .string()
+    .trim()
+    .email('Please enter a valid Father email address.')
+    .optional()
+    .nullable()
+    .or(z.literal('')),
+  branch: z.string().trim().max(120).optional().nullable(),
+  phone: z
+    .string()
+    .trim()
+    .max(24, 'Student mobile number cannot exceed 24 characters.')
+    .optional()
+    .nullable(),
   email: z
     .string()
     .trim()
-    .email('Please enter a valid college email address.')
+    .email('Please enter a valid Institutional mail address.')
     .optional()
+    .nullable()
     .or(z.literal('')),
   personal_email: z
     .string()
     .trim()
-    .email('Please enter a valid personal email address.')
+    .email('Please enter a valid Personal mail address.')
     .optional()
+    .nullable()
     .or(z.literal('')),
-  phone: z
+  dob: z.string().trim().max(20).optional().nullable(),
+  qualifying_exam: z.string().trim().max(60).optional().nullable(),
+  aadhar_number: z
     .string()
     .trim()
-    .max(24, 'Phone number cannot exceed 24 characters.')
+    .optional()
+    .nullable()
+    .refine(
+      (val) => !val || /^\d{12}$/.test(val.replace(/[\s-]/g, '')),
+      { message: 'Aadhar number must contain 12 digits.' }
+    ),
+  communication_address: z.string().trim().max(400).optional().nullable(),
+  state: z.string().trim().max(80).optional().nullable(),
+  district: z.string().trim().max(80).optional().nullable(),
+  taluk: z.string().trim().max(80).optional().nullable(),
+  communication_pincode: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || /^\d{6}$/.test(val.replace(/\s+/g, '')), {
+      message: 'Pin code must be 6 digits.',
+    }),
+  native_district: z.string().trim().max(80).optional().nullable(),
+  permanent_address: z.string().trim().max(400).optional().nullable(),
+  civic_status: z.enum(['Urban', 'Rural', '']).optional().nullable(),
+  gender: z.string().trim().max(40).optional().nullable(),
+  mother_tongue: z.string().trim().max(60).optional().nullable(),
+  nationality: z.string().trim().max(60).optional().nullable(),
+  nativity: z.string().trim().max(80).optional().nullable(),
+  religion: z.string().trim().max(60).optional().nullable(),
+  community_name: z.string().trim().max(60).optional().nullable(),
+  caste_name: z.string().trim().max(100).optional().nullable(),
+  community_certificate_no: z.string().trim().max(80).optional().nullable(),
+  profile_pic_drive_url: optionalHttpUrl,
+  sign_pic_drive_url: optionalHttpUrl,
+  parent_occupation: z.string().trim().max(120).optional().nullable(),
+  parent_annual_income: z.string().trim().max(60).optional().nullable(),
+  pmss_scholarship_eligible: z.enum(['Yes', 'No', '']).optional().nullable(),
+  planning_educational_loan: z.enum(['Yes', 'No', '']).optional().nullable(),
+  school_category: z.enum(['Govt', 'Govt. Aided', 'Private', '']).optional().nullable(),
+  school_civic_status: z
+    .enum(['Corporation', 'Municipality', 'Town Panchayat', 'Village Panchayat', ''])
     .optional()
     .nullable(),
-  dob: z
-    .string()
-    .trim()
-    .max(20)
-    .optional()
-    .nullable(),
-  gender: z
-    .string()
-    .trim()
-    .max(40)
-    .optional()
-    .nullable(),
-  department: z
-    .string()
-    .trim()
-    .max(120)
-    .optional()
-    .nullable(),
-  batch_year: z
-    .string()
-    .trim()
-    .max(30)
-    .optional()
-    .nullable(),
-  college_name: z
-    .string()
-    .trim()
-    .min(2, 'College name is required.')
-    .max(160, 'College name cannot exceed 160 characters.')
-    .default('SNS College of Technology'),
-  github_url: optionalHttpUrl,
-  linkedin_url: optionalHttpUrl,
-  portfolio_url: optionalHttpUrl,
-  skills: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+  studied_8_to_12_in_tn: z.enum(['Yes', 'No', '']).optional().nullable(),
+  studied_rte_6_to_8_govt_9_to_12: z.enum(['Yes', 'No', '']).optional().nullable(),
+  grade7_school_name: z.string().trim().max(200).optional().nullable(),
+  grade7_year_of_passing: z.string().trim().max(10).optional().nullable(),
+  grade7_state: z.string().trim().max(80).optional().nullable(),
+  grade7_district: z.string().trim().max(80).optional().nullable(),
+  grade7_block: z.string().trim().max(80).optional().nullable(),
+  grade8_school_name: z.string().trim().max(200).optional().nullable(),
+  grade8_year_of_passing: z.string().trim().max(10).optional().nullable(),
+  grade8_state: z.string().trim().max(80).optional().nullable(),
+  grade8_district: z.string().trim().max(80).optional().nullable(),
+  grade8_block: z.string().trim().max(80).optional().nullable(),
+  grade9_school_name: z.string().trim().max(200).optional().nullable(),
+  grade9_year_of_passing: z.string().trim().max(10).optional().nullable(),
+  grade9_district: z.string().trim().max(80).optional().nullable(),
+  grade9_state: z.string().trim().max(80).optional().nullable(),
+  grade9_block: z.string().trim().max(80).optional().nullable(),
+  grade10_school_name: z.string().trim().max(200).optional().nullable(),
+  grade10_year_of_passing: z.string().trim().max(10).optional().nullable(),
+  grade10_state: z.string().trim().max(80).optional().nullable(),
+  grade10_district: z.string().trim().max(80).optional().nullable(),
+  grade10_block: z.string().trim().max(80).optional().nullable(),
+  grade11_school_name: z.string().trim().max(200).optional().nullable(),
+  grade11_year_of_passing: z.string().trim().max(10).optional().nullable(),
+  grade11_state: z.string().trim().max(80).optional().nullable(),
+  grade11_district: z.string().trim().max(80).optional().nullable(),
+  grade11_block: z.string().trim().max(80).optional().nullable(),
+  grade12_school_name: z.string().trim().max(200).optional().nullable(),
+  grade12_year_of_passing: z.string().trim().max(10).optional().nullable(),
+  grade12_state: z.string().trim().max(80).optional().nullable(),
+  grade12_district: z.string().trim().max(80).optional().nullable(),
+  grade12_block: z.string().trim().max(80).optional().nullable(),
 })
 
 export type StudentProfileInput = z.infer<typeof studentProfileSchema>
