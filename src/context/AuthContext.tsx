@@ -9,6 +9,8 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_ROLE_CATALOG,
   VIEW_PERMISSION_MAP,
+  type ClubPresidentPermissionsMap,
+  type ClubRolePermissionsByClub,
   type ConfigurableRoleKey,
   type PermissionKey,
   type RoleCatalogEntry,
@@ -16,8 +18,9 @@ import {
   resolveEffectiveRoles,
   normalizeRoleCatalog,
   normalizePermissionsMatrix,
-  hasEffectivePermission,
-  hasNonRepEffectivePermission,
+  normalizeClubRolePermissions,
+  normalizeClubPresidentPermissions,
+  resolveUserEffectivePermissionsMap,
   getUserMinPriority,
 } from '@/lib/permissions'
 
@@ -44,6 +47,11 @@ export interface AuthContextType {
   canManageClub: (clubId: string) => boolean
   roleCatalog: RoleCatalogEntry[]
   rolePermissionsMatrix: RolePermissionsMatrix
+  clubPresidentPermissions: ClubPresidentPermissionsMap
+  clubRolePermissions: ClubRolePermissionsByClub
+  presidedClubIds: string[]
+  vpClubIds: string[]
+  memberClubIds: string[]
   effectiveRoles: ConfigurableRoleKey[]
   callerMinPriority: number
   hasPermission: (key: PermissionKey) => boolean
@@ -76,21 +84,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [repClassIds, setRepClassIds] = useState<string[]>([])
   const [repSections, setRepSections] = useState<string[]>([])
   const [customRoles, setCustomRoles] = useState<string[]>([])
+  const [isGeneralCouncilOfficer, setIsGeneralCouncilOfficer] = useState<boolean>(false)
+  const [directPresidedClubIds, setDirectPresidedClubIds] = useState<string[]>([])
+  const [directVPClubIds, setDirectVPClubIds] = useState<string[]>([])
   const [roleCatalog, setRoleCatalog] = useState<RoleCatalogEntry[]>(() => DEFAULT_ROLE_CATALOG)
   const [rolePermissionsMatrix, setRolePermissionsMatrix] = useState<RolePermissionsMatrix>(
     () => DEFAULT_ROLE_PERMISSIONS
   )
+  const [clubPresidentPermissions, setClubPresidentPermissions] =
+    useState<ClubPresidentPermissionsMap>({})
+  const [clubRolePermissions, setClubRolePermissions] =
+    useState<ClubRolePermissionsByClub>({})
   const [isLoading, setIsLoading] = useState<boolean>(true)
 
   const refreshRolePermissions = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from('role_permissions')
-        .select('role_key, label, description, permissions, is_system, priority')
-        .order('priority', { ascending: true })
-      if (!error && data) {
-        setRoleCatalog(normalizeRoleCatalog(data))
-        setRolePermissionsMatrix(normalizePermissionsMatrix(data))
+      const [rolesRes, clubRoleRes, clubPresRes] = await Promise.all([
+        supabase
+          .from('role_permissions')
+          .select('role_key, label, description, permissions, is_system, priority')
+          .order('priority', { ascending: true }),
+        supabase
+          .from('club_role_permissions')
+          .select('club_id, club_role, permissions'),
+        supabase
+          .from('club_president_permissions')
+          .select('club_id, permissions'),
+      ])
+      if (!rolesRes.error && rolesRes.data) {
+        setRoleCatalog(normalizeRoleCatalog(rolesRes.data))
+        setRolePermissionsMatrix(normalizePermissionsMatrix(rolesRes.data))
+      }
+      if (!clubRoleRes.error && clubRoleRes.data) {
+        const normalizedByClub = normalizeClubRolePermissions(clubRoleRes.data)
+        setClubRolePermissions(normalizedByClub)
+        const presOnly: ClubPresidentPermissionsMap = {}
+        for (const [clubId, rolesObj] of Object.entries(normalizedByClub)) {
+          if (rolesObj?.president) presOnly[clubId] = rolesObj.president
+        }
+        setClubPresidentPermissions(presOnly)
+      } else if (!clubPresRes.error && clubPresRes.data) {
+        setClubPresidentPermissions(normalizeClubPresidentPermissions(clubPresRes.data))
       }
     } catch {
       // Fallback safely to defaults if migration hasn't run yet or offline
@@ -105,6 +139,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setRepClassIds([])
       setRepSections([])
       setCustomRoles([])
+      setIsGeneralCouncilOfficer(false)
+      setDirectPresidedClubIds([])
+      setDirectVPClubIds([])
       setIsLoading(false)
       return
     }
@@ -153,8 +190,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         })
       }
 
-      // Query public.club_memberships, class_representatives, and user_custom_roles in parallel
-      const [membershipRes, repRes, customRolesRes] = await Promise.all([
+      // Query public.club_memberships, class_representatives, user_custom_roles, and General Council leadership in parallel
+      const [membershipRes, repRes, customRolesRes, generalClubRes] = await Promise.all([
         supabase
           .from('club_memberships')
           .select(`
@@ -184,7 +221,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .from('user_custom_roles')
           .select('role_key')
           .eq('user_id', sessionUser.id),
+        supabase
+          .from('clubs')
+          .select('id, slug, president_id, vice_president_id'),
       ])
+
+      const allClubs = generalClubRes.data || []
+      const generalClub = allClubs.find((c) => c.slug === 'general-council')
+      const isDirectGeneralLeader = Boolean(
+        generalClub &&
+          (generalClub.president_id === sessionUser.id ||
+            generalClub.vice_president_id === sessionUser.id)
+      )
+      setIsGeneralCouncilOfficer(isDirectGeneralLeader)
+      setDirectPresidedClubIds(
+        allClubs.filter((c) => c.president_id === sessionUser.id).map((c) => c.id)
+      )
+      setDirectVPClubIds(
+        allClubs.filter((c) => c.vice_president_id === sessionUser.id).map((c) => c.id)
+      )
 
       if (membershipRes.data && !membershipRes.error) {
         setMemberships(membershipRes.data as any)
@@ -243,6 +298,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(null)
       setUser(null)
       setMemberships([])
+      setIsGeneralCouncilOfficer(false)
+      setDirectPresidedClubIds([])
       setIsLoading(false)
     }
   }, [supabase])
@@ -287,6 +344,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         { event: '*', schema: 'public', table: 'role_permissions' },
         () => refreshRolePermissions()
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_role_permissions' },
+        () => refreshRolePermissions()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_president_permissions' },
+        () => refreshRolePermissions()
+      )
       .subscribe()
 
     // 3. Listen to auth state changes
@@ -318,12 +385,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isGeneralPresident = useMemo(() => {
     if (!user) return false
     if (user.system_role === 'developer') return true
+    if (isGeneralCouncilOfficer) return true
     return memberships.some(
       (m: any) =>
-        (m.role === 'president' || m.role === 'vice_president' || user.system_role === 'president') &&
+        (m.role === 'president' || m.role === 'vice_president') &&
         m.club?.slug === 'general-council'
     )
-  }, [user, memberships])
+  }, [user, isGeneralCouncilOfficer, memberships])
 
   const canManageClub = useCallback(
     (clubId: string): boolean => {
@@ -345,27 +413,115 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isClassRep = repClassIds.length > 0
 
+  const presidedClubIds = useMemo(() => {
+    const ids = new Set<string>(directPresidedClubIds)
+    for (const m of memberships) {
+      if (m.role === 'president' && m.club_id) {
+        ids.add(m.club_id)
+      }
+    }
+    return Array.from(ids)
+  }, [directPresidedClubIds, memberships])
+
+  const vpClubIds = useMemo(() => {
+    const ids = new Set<string>(directVPClubIds)
+    for (const m of memberships) {
+      if (m.role === 'vice_president' && m.club_id) {
+        ids.add(m.club_id)
+      }
+    }
+    return Array.from(ids)
+  }, [directVPClubIds, memberships])
+
+  const memberClubIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const m of memberships) {
+      if (m.role !== 'president' && m.role !== 'vice_president' && m.club_id) {
+        ids.add(m.club_id)
+      }
+    }
+    return Array.from(ids)
+  }, [memberships])
+
   const effectiveRoles = useMemo(() => {
     const clubRoles = memberships.map((m) => m.role)
+    if (directPresidedClubIds.length > 0 && !clubRoles.includes('president')) {
+      clubRoles.push('president')
+    }
+    if (directVPClubIds.length > 0 && !clubRoles.includes('vice_president')) {
+      clubRoles.push('vice_president')
+    }
     return resolveEffectiveRoles(user?.system_role, clubRoles, isClassRep, customRoles)
-  }, [user?.system_role, memberships, isClassRep, customRoles])
+  }, [
+    user?.system_role,
+    memberships,
+    directPresidedClubIds.length,
+    directVPClubIds.length,
+    isClassRep,
+    customRoles,
+  ])
 
   const callerMinPriority = useMemo(() => {
     return getUserMinPriority(effectiveRoles, roleCatalog)
   }, [effectiveRoles, roleCatalog])
 
+  const effectivePermissionMap = useMemo(
+    () =>
+      resolveUserEffectivePermissionsMap({
+        effectiveRoles,
+        rolePermissionsMatrix,
+        presidedClubIds,
+        vpClubIds,
+        memberClubIds,
+        clubRolePermissions,
+        clubPresidentPermissions,
+        isGeneralPresident,
+      }),
+    [
+      effectiveRoles,
+      rolePermissionsMatrix,
+      presidedClubIds,
+      vpClubIds,
+      memberClubIds,
+      clubRolePermissions,
+      clubPresidentPermissions,
+      isGeneralPresident,
+    ]
+  )
+
+  const nonRepPermissionMap = useMemo(
+    () =>
+      resolveUserEffectivePermissionsMap({
+        effectiveRoles,
+        rolePermissionsMatrix,
+        presidedClubIds,
+        vpClubIds,
+        memberClubIds,
+        clubRolePermissions,
+        clubPresidentPermissions,
+        isGeneralPresident,
+        excludeClassRep: true,
+      }),
+    [
+      effectiveRoles,
+      rolePermissionsMatrix,
+      presidedClubIds,
+      vpClubIds,
+      memberClubIds,
+      clubRolePermissions,
+      clubPresidentPermissions,
+      isGeneralPresident,
+    ]
+  )
+
   const hasPermission = useCallback(
-    (key: PermissionKey): boolean => {
-      return hasEffectivePermission(effectiveRoles, rolePermissionsMatrix, key)
-    },
-    [effectiveRoles, rolePermissionsMatrix]
+    (key: PermissionKey): boolean => Boolean(effectivePermissionMap[key]),
+    [effectivePermissionMap]
   )
 
   const hasNonRepPermission = useCallback(
-    (key: PermissionKey): boolean => {
-      return hasNonRepEffectivePermission(effectiveRoles, rolePermissionsMatrix, key)
-    },
-    [effectiveRoles, rolePermissionsMatrix]
+    (key: PermissionKey): boolean => Boolean(nonRepPermissionMap[key]),
+    [nonRepPermissionMap]
   )
 
   const isScopedClassRep = useMemo(() => {
@@ -383,14 +539,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return (
           user?.system_role === 'developer' ||
           user?.system_role === 'faculty' ||
-          hasEffectivePermission(effectiveRoles, rolePermissionsMatrix, 'page.access_control')
+          hasPermission('page.access_control')
         )
       }
       const permKey = VIEW_PERMISSION_MAP[view]
       if (!permKey) return true
-      return hasEffectivePermission(effectiveRoles, rolePermissionsMatrix, permKey)
+      return hasPermission(permKey)
     },
-    [user?.system_role, effectiveRoles, rolePermissionsMatrix]
+    [user?.system_role, hasPermission]
   )
 
   const canAccessReports = useMemo(() => {
@@ -423,6 +579,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       canManageClub,
       roleCatalog,
       rolePermissionsMatrix,
+      clubPresidentPermissions,
+      clubRolePermissions,
+      presidedClubIds,
+      vpClubIds,
+      memberClubIds,
       effectiveRoles,
       callerMinPriority,
       hasPermission,
@@ -452,6 +613,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       canManageClub,
       roleCatalog,
       rolePermissionsMatrix,
+      clubPresidentPermissions,
+      clubRolePermissions,
+      presidedClubIds,
+      vpClubIds,
+      memberClubIds,
       effectiveRoles,
       callerMinPriority,
       hasPermission,

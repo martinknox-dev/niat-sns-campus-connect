@@ -27,6 +27,7 @@ export type PagePermissionKey =
 
 export type ActionPermissionKey =
   | 'action.notices.publish'
+  | 'action.advisories.manage'
   | 'action.events.manage'
   | 'action.forms.manage'
   | 'action.opportunities.manage'
@@ -46,7 +47,7 @@ export interface ModuleAccessDefinition {
   id: string;
   label: string;
   group: 'Core Campus' | 'Academics & Media' | 'Campus Tools' | 'Governance';
-  pageKey: PagePermissionKey;
+  pageKey?: PagePermissionKey;
   actionKey?: ActionPermissionKey;
   readSummary: string;
   writeSummary: string;
@@ -61,6 +62,14 @@ export const MODULE_ACCESS_CATALOG: ModuleAccessDefinition[] = [
     actionKey: 'action.notices.publish',
     readSummary: 'Read feed & submit notices for review',
     writeSummary: 'Publish circulars directly & manage',
+  },
+  {
+    id: 'advisories',
+    label: 'Campus Advisories',
+    group: 'Core Campus',
+    actionKey: 'action.advisories.manage',
+    readSummary: 'View active advisories on Home',
+    writeSummary: 'Add, edit, toggle, reorder & delete advisories',
   },
   {
     id: 'events',
@@ -175,7 +184,10 @@ export function getModuleAccessLevel(
   mod: ModuleAccessDefinition
 ): ModuleAccessLevel {
   if (!perms) return 'none';
-  const hasPage = Boolean(perms[mod.pageKey]);
+  if (!mod.pageKey && mod.actionKey) {
+    return perms[mod.actionKey] ? 'write' : 'none';
+  }
+  const hasPage = mod.pageKey ? Boolean(perms[mod.pageKey]) : false;
   const hasAction = mod.actionKey ? Boolean(perms[mod.actionKey]) : false;
 
   if (!hasPage && !hasAction) return 'none';
@@ -190,14 +202,18 @@ export function applyModuleAccessLevel(
   level: ModuleAccessLevel
 ): RolePermissionsMap {
   const next: RolePermissionsMap = { ...perms };
+  if (!mod.pageKey && mod.actionKey) {
+    next[mod.actionKey] = level === 'write';
+    return next;
+  }
   if (level === 'none') {
-    next[mod.pageKey] = false;
+    if (mod.pageKey) next[mod.pageKey] = false;
     if (mod.actionKey) next[mod.actionKey] = false;
   } else if (level === 'read') {
-    next[mod.pageKey] = true;
+    if (mod.pageKey) next[mod.pageKey] = true;
     if (mod.actionKey) next[mod.actionKey] = false;
   } else {
-    next[mod.pageKey] = true;
+    if (mod.pageKey) next[mod.pageKey] = true;
     if (mod.actionKey) next[mod.actionKey] = true;
   }
   return next;
@@ -205,6 +221,12 @@ export function applyModuleAccessLevel(
 
 export type RolePermissionsMap = Record<PermissionKey, boolean>;
 export type RolePermissionsMatrix = Record<string, RolePermissionsMap>;
+export type ClubRoleTargetType = 'president' | 'vice_president' | 'member';
+export type ClubPresidentPermissionsMap = Record<string, RolePermissionsMap>;
+export type ClubRolePermissionsByClub = Record<
+  string,
+  Partial<Record<ClubRoleTargetType, RolePermissionsMap>>
+>;
 
 export interface PermissionDefinition {
   key: PermissionKey;
@@ -400,6 +422,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     module: 'Circulars',
   },
   {
+    key: 'action.advisories.manage',
+    label: 'Manage Campus Advisories',
+    description: 'Create, edit, reorder, toggle, and delete Campus Advisory banners on Home / Circulars.',
+    category: 'actions',
+    module: 'Circulars',
+  },
+  {
     key: 'action.events.manage',
     label: 'Manage Events & Attendance',
     description: 'Create, edit, delete events and check in registered participants.',
@@ -486,6 +515,7 @@ const FULL_PERMISSIONS: RolePermissionsMap = {
   'page.reviews': true,
   'page.access_control': true,
   'action.notices.publish': true,
+  'action.advisories.manage': true,
   'action.events.manage': true,
   'action.forms.manage': true,
   'action.opportunities.manage': true,
@@ -514,6 +544,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reviews': false,
     'page.access_control': false,
     'action.notices.publish': false,
+    'action.advisories.manage': false,
     'action.events.manage': false,
     'action.forms.manage': false,
     'action.opportunities.manage': false,
@@ -540,6 +571,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reviews': false,
     'page.access_control': false,
     'action.notices.publish': false,
+    'action.advisories.manage': false,
     'action.events.manage': false,
     'action.forms.manage': true,
     'action.opportunities.manage': false,
@@ -566,6 +598,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reviews': true,
     'page.access_control': false,
     'action.notices.publish': false,
+    'action.advisories.manage': false,
     'action.events.manage': true,
     'action.forms.manage': true,
     'action.opportunities.manage': false,
@@ -592,6 +625,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'page.reviews': true,
     'page.access_control': true,
     'action.notices.publish': false,
+    'action.advisories.manage': false,
     'action.events.manage': true,
     'action.forms.manage': true,
     'action.opportunities.manage': false,
@@ -780,6 +814,177 @@ export function normalizePermissionsMatrix(
   return matrix;
 }
 
+export function getClubRoleDefaultPermissions(
+  clubRole: ClubRoleTargetType,
+  rolePermissionsMatrix: RolePermissionsMatrix
+): RolePermissionsMap {
+  if (clubRole === 'president') {
+    return rolePermissionsMatrix.president || DEFAULT_ROLE_PERMISSIONS.president;
+  }
+  if (clubRole === 'vice_president') {
+    return rolePermissionsMatrix.vice_president || DEFAULT_ROLE_PERMISSIONS.vice_president;
+  }
+  return rolePermissionsMatrix.student || DEFAULT_ROLE_PERMISSIONS.student;
+}
+
+export function normalizeClubRolePermissions(
+  rows?: Array<{ club_id: string; club_role: string; permissions: unknown }> | null
+): ClubRolePermissionsByClub {
+  const result: ClubRolePermissionsByClub = {};
+  if (!rows) return result;
+
+  for (const row of rows) {
+    if (
+      !row.club_id ||
+      (row.club_role !== 'president' &&
+        row.club_role !== 'vice_president' &&
+        row.club_role !== 'member')
+    ) {
+      continue;
+    }
+
+    const clubRole = row.club_role as ClubRoleTargetType;
+    const base =
+      clubRole === 'president'
+        ? { ...DEFAULT_ROLE_PERMISSIONS.president }
+        : clubRole === 'vice_president'
+          ? { ...DEFAULT_ROLE_PERMISSIONS.vice_president }
+          : { ...DEFAULT_ROLE_PERMISSIONS.student };
+
+    if (row.permissions && typeof row.permissions === 'object') {
+      const rawPerms = row.permissions as Record<string, unknown>;
+      for (const def of PERMISSION_CATALOG) {
+        if (typeof rawPerms[def.key] === 'boolean') {
+          base[def.key] = rawPerms[def.key] as boolean;
+        }
+      }
+    }
+
+    if (!result[row.club_id]) {
+      result[row.club_id] = {};
+    }
+    result[row.club_id][clubRole] = base;
+  }
+
+  return result;
+}
+
+export function normalizeClubPresidentPermissions(
+  rows?: Array<{ club_id: string; permissions: unknown }> | null
+): ClubPresidentPermissionsMap {
+  const result: ClubPresidentPermissionsMap = {};
+  if (!rows) return result;
+
+  for (const row of rows) {
+    if (!row.club_id) continue;
+    const base = { ...DEFAULT_ROLE_PERMISSIONS.president };
+    if (row.permissions && typeof row.permissions === 'object') {
+      const rawPerms = row.permissions as Record<string, unknown>;
+      for (const def of PERMISSION_CATALOG) {
+        if (typeof rawPerms[def.key] === 'boolean') {
+          base[def.key] = rawPerms[def.key] as boolean;
+        }
+      }
+    }
+    result[row.club_id] = base;
+  }
+
+  return result;
+}
+
+export function resolveUserEffectivePermissionsMap(params: {
+  effectiveRoles: ConfigurableRoleKey[];
+  rolePermissionsMatrix: RolePermissionsMatrix;
+  presidedClubIds?: string[];
+  vpClubIds?: string[];
+  memberClubIds?: string[];
+  clubRolePermissions?: ClubRolePermissionsByClub;
+  clubPresidentPermissions?: ClubPresidentPermissionsMap;
+  isGeneralPresident?: boolean;
+  excludeClassRep?: boolean;
+}): RolePermissionsMap {
+  const {
+    effectiveRoles,
+    rolePermissionsMatrix,
+    presidedClubIds = [],
+    vpClubIds = [],
+    memberClubIds = [],
+    clubRolePermissions = {},
+    clubPresidentPermissions = {},
+    isGeneralPresident = false,
+    excludeClassRep = false,
+  } = params;
+
+  if (effectiveRoles.includes('developer')) {
+    return { ...FULL_PERMISSIONS };
+  }
+
+  const combined: RolePermissionsMap = { ...DEFAULT_ROLE_PERMISSIONS.student };
+  for (const def of PERMISSION_CATALOG) {
+    combined[def.key] = false;
+  }
+
+  const mergeMap = (map?: RolePermissionsMap) => {
+    if (!map) return;
+    for (const def of PERMISSION_CATALOG) {
+      if (map[def.key]) combined[def.key] = true;
+    }
+  };
+
+  for (const roleKey of effectiveRoles) {
+    if (
+      roleKey === 'president' ||
+      roleKey === 'vice_president' ||
+      roleKey === 'student'
+    ) {
+      continue;
+    }
+    if (excludeClassRep && roleKey === 'class_rep') continue;
+    mergeMap(rolePermissionsMatrix[roleKey]);
+  }
+
+  const presDefault = getClubRoleDefaultPermissions('president', rolePermissionsMatrix);
+  if (presidedClubIds.length > 0) {
+    for (const clubId of presidedClubIds) {
+      mergeMap(
+        clubRolePermissions[clubId]?.president ??
+          clubPresidentPermissions[clubId] ??
+          presDefault
+      );
+    }
+  } else if (effectiveRoles.includes('president')) {
+    mergeMap(presDefault);
+  }
+
+  const vpDefault = getClubRoleDefaultPermissions('vice_president', rolePermissionsMatrix);
+  if (vpClubIds.length > 0) {
+    for (const clubId of vpClubIds) {
+      mergeMap(clubRolePermissions[clubId]?.vice_president ?? vpDefault);
+    }
+  } else if (effectiveRoles.includes('vice_president')) {
+    mergeMap(vpDefault);
+  }
+
+  const studentDefault = getClubRoleDefaultPermissions('member', rolePermissionsMatrix);
+  if (memberClubIds.length > 0) {
+    for (const clubId of memberClubIds) {
+      mergeMap(clubRolePermissions[clubId]?.member ?? studentDefault);
+    }
+  } else if (
+    presidedClubIds.length === 0 &&
+    vpClubIds.length === 0 &&
+    effectiveRoles.includes('student')
+  ) {
+    mergeMap(studentDefault);
+  }
+
+  if (isGeneralPresident) {
+    combined['action.advisories.manage'] = true;
+  }
+
+  return combined;
+}
+
 /**
  * Evaluates whether a set of effective roles has a given permission enabled.
  */
@@ -886,8 +1091,14 @@ export function canAssignModuleLevel(
   level: ModuleAccessLevel
 ): boolean {
   if (level === 'none') return true;
-  if (level === 'read') return Boolean(ceilingPerms[mod.pageKey]);
-  return Boolean(ceilingPerms[mod.pageKey]) && (!mod.actionKey || Boolean(ceilingPerms[mod.actionKey]));
+  if (!mod.pageKey && mod.actionKey) {
+    return level === 'write' ? Boolean(ceilingPerms[mod.actionKey]) : true;
+  }
+  if (level === 'read') return mod.pageKey ? Boolean(ceilingPerms[mod.pageKey]) : true;
+  return (
+    (mod.pageKey ? Boolean(ceilingPerms[mod.pageKey]) : true) &&
+    (!mod.actionKey || Boolean(ceilingPerms[mod.actionKey]))
+  );
 }
 
 /**

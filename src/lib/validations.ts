@@ -423,4 +423,38 @@ export const mediaEventSchema = z.object({
 
 export type MediaEventInput = z.infer<typeof mediaEventSchema>
 
+export const campusAdvisorySchema = z.object({
+  headline: z
+    .string()
+    .trim()
+    .min(2, 'Badge label must be at least 2 characters.')
+    .max(40, 'Badge label cannot exceed 40 characters.')
+    .default('Campus Advisory'),
+  message: z
+    .string()
+    .trim()
+    .min(5, 'Advisory message must be at least 5 characters.')
+    .max(400, 'Advisory message cannot exceed 400 characters.'),
+  action_text: z
+    .string()
+    .trim()
+    .max(60, 'Action button label cannot exceed 60 characters.')
+    .optional()
+    .nullable(),
+  action_href: z
+    .string()
+    .trim()
+    .max(300, 'Action link cannot exceed 300 characters.')
+    .optional()
+    .nullable()
+    .refine(
+      (val) => !val || /^(\/|#|https?:\/\/)/i.test(val),
+      { message: 'Action link must start with /, #, http://, or https://' }
+    ),
+  is_active: z.boolean().default(true),
+  expires_at: z.string().trim().optional().nullable(),
+})
+
+export type CampusAdvisoryInput = z.infer<typeof campusAdvisorySchema>
+
 

@@ -14,6 +14,56 @@ export type Database = {
   }
   public: {
     Tables: {
+      campus_advisories: {
+        Row: {
+          action_href: string | null
+          action_text: string | null
+          created_at: string
+          created_by: string | null
+          expires_at: string | null
+          headline: string
+          id: string
+          is_active: boolean
+          message: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          action_href?: string | null
+          action_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          headline?: string
+          id?: string
+          is_active?: boolean
+          message: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          action_href?: string | null
+          action_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          headline?: string
+          id?: string
+          is_active?: boolean
+          message?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_advisories_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campus_events: {
         Row: {
           category: string | null
@@ -657,6 +707,81 @@ export type Database = {
           {
             foreignKeyName: "club_memberships_user_id_fkey"
             columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      club_president_permissions: {
+        Row: {
+          club_id: string
+          permissions: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          club_id: string
+          permissions?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          club_id?: string
+          permissions?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_president_permissions_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: true
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "club_president_permissions_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      club_role_permissions: {
+        Row: {
+          club_id: string
+          club_role: string
+          permissions: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          club_id: string
+          club_role: string
+          permissions?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          club_id?: string
+          club_role?: string
+          permissions?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_role_permissions_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "club_role_permissions_updated_by_fkey"
+            columns: ["updated_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -1701,6 +1826,22 @@ export type Database = {
         Args: { p_permissions: Json; p_role_key: string }
         Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
       }
+      update_club_president_permissions: {
+        Args: { p_club_id: string; p_permissions: Json }
+        Returns: Database["public"]["Tables"]["club_president_permissions"]["Row"]
+      }
+      reset_club_president_permissions: {
+        Args: { p_club_id: string }
+        Returns: boolean
+      }
+      update_club_role_permissions: {
+        Args: { p_club_id: string; p_club_role: string; p_permissions: Json }
+        Returns: Database["public"]["Tables"]["club_role_permissions"]["Row"]
+      }
+      reset_club_role_permissions: {
+        Args: { p_club_id: string; p_club_role: string }
+        Returns: boolean
+      }
       is_media_club_president: {
         Args: { check_user_id?: string }
         Returns: boolean
@@ -1711,6 +1852,10 @@ export type Database = {
       }
       has_media_hub_feature: {
         Args: { p_feature: string; check_user_id?: string }
+        Returns: boolean
+      }
+      is_advisory_manager: {
+        Args: { check_user_id?: string }
         Returns: boolean
       }
       update_media_hub_access_config: {

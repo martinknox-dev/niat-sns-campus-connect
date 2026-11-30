@@ -25,6 +25,7 @@ import {
   GripVertical,
   Pencil,
   Settings2,
+  Building2,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -63,12 +64,14 @@ import {
   canManageTargetRole,
   canCreateOrDeleteRoles,
   canDeleteCustomRole,
-  getCallerEffectivePermissions,
   getCallerCeilingPermissions,
   canAssignModuleLevel,
   getModuleAccessLevel,
   applyModuleAccessLevel,
+  getClubRoleDefaultPermissions,
+  resolveUserEffectivePermissionsMap,
   type BuiltInRoleKey,
+  type ClubRoleTargetType,
   type ConfigurableRoleKey,
   type ModuleAccessDefinition,
   type ModuleAccessLevel,
@@ -79,9 +82,87 @@ import {
 } from '@/lib/permissions';
 
 type ViewMode = 'modules' | 'granular';
+type TargetScope =
+  | 'roles'
+  | 'club_presidents'
+  | 'club_vice_presidents'
+  | 'club_members';
 type CategoryFilter = 'all' | 'pages' | 'actions';
 type GroupFilter = 'all' | 'Core Campus' | 'Academics & Media' | 'Campus Tools' | 'Governance';
 type RoleTemplateKey = 'student' | 'class_rep' | 'president' | 'read_all';
+
+interface ClubTargetInfo {
+  id: string;
+  name: string;
+  slug: string;
+  presidentNames: string[];
+  vpNames: string[];
+  memberCount: number;
+}
+
+interface ClubDraftEntry {
+  useCustom: boolean;
+  perms: RolePermissionsMap;
+}
+
+const CLUB_ROLE_SCOPE_META: Record<
+  ClubRoleTargetType,
+  {
+    scope: Exclude<TargetScope, 'roles'>;
+    pluralLabel: string;
+    singularLabel: string;
+    roleKeyForPriority: 'president' | 'vice_president' | 'student';
+    baseRoleLabel: string;
+  }
+> = {
+  president: {
+    scope: 'club_presidents',
+    pluralLabel: 'Club Presidents',
+    singularLabel: 'President',
+    roleKeyForPriority: 'president',
+    baseRoleLabel: 'President',
+  },
+  vice_president: {
+    scope: 'club_vice_presidents',
+    pluralLabel: 'Club Vice Presidents',
+    singularLabel: 'Vice President',
+    roleKeyForPriority: 'vice_president',
+    baseRoleLabel: 'Vice President',
+  },
+  member: {
+    scope: 'club_members',
+    pluralLabel: 'Club Members',
+    singularLabel: 'Member',
+    roleKeyForPriority: 'student',
+    baseRoleLabel: 'Student',
+  },
+};
+
+function scopeToClubRole(scope: TargetScope): ClubRoleTargetType | null {
+  if (scope === 'club_presidents') return 'president';
+  if (scope === 'club_vice_presidents') return 'vice_president';
+  if (scope === 'club_members') return 'member';
+  return null;
+}
+
+function makeClubRoleKey(clubId: string, clubRole: ClubRoleTargetType): string {
+  return `${clubId}::${clubRole}`;
+}
+
+interface MatrixColumn {
+  id: string;
+  label: string;
+  description?: string;
+  sublabel?: string;
+  editable: boolean;
+  isModified: boolean;
+  perms: RolePermissionsMap;
+  savedPerms: RolePermissionsMap;
+  lockedText: string;
+  canResetToDefault: boolean;
+  resetLabel: string;
+  resetTitle: string;
+}
 
 interface AssignedRoleUser {
   id: string;
@@ -133,18 +214,27 @@ export function AccessControlView() {
     user,
     isDeveloper,
     isFaculty,
+    isGeneralPresident,
     effectiveRoles,
+    presidedClubIds,
+    vpClubIds,
+    memberClubIds,
     callerMinPriority,
     roleCatalog,
     rolePermissionsMatrix,
+    clubPresidentPermissions,
+    clubRolePermissions,
     canAccessView,
     refreshRolePermissions,
   } = useAuth();
   const [supabase] = useState(() => createClient());
 
+  const [targetScope, setTargetScope] = useState<TargetScope>('roles');
   const [draftMatrix, setDraftMatrix] = useState<RolePermissionsMatrix>(() =>
     cloneMatrix(rolePermissionsMatrix)
   );
+  const [clubsList, setClubsList] = useState<ClubTargetInfo[]>([]);
+  const [draftClubMatrix, setDraftClubMatrix] = useState<Record<string, ClubDraftEntry>>({});
   const [viewMode, setViewMode] = useState<ViewMode>('modules');
   const [groupFilter, setGroupFilter] = useState<GroupFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
@@ -185,9 +275,123 @@ export function AccessControlView() {
   const canManageRoles = canCreateOrDeleteRoles(user?.system_role, hasAccessControlPage);
 
   const callerEffectivePerms = useMemo(
-    () => getCallerEffectivePermissions(effectiveRoles, rolePermissionsMatrix),
-    [effectiveRoles, rolePermissionsMatrix]
+    () =>
+      resolveUserEffectivePermissionsMap({
+        effectiveRoles,
+        rolePermissionsMatrix,
+        presidedClubIds,
+        vpClubIds,
+        memberClubIds,
+        clubRolePermissions,
+        clubPresidentPermissions,
+        isGeneralPresident,
+      }),
+    [
+      effectiveRoles,
+      rolePermissionsMatrix,
+      presidedClubIds,
+      vpClubIds,
+      memberClubIds,
+      clubRolePermissions,
+      clubPresidentPermissions,
+      isGeneralPresident,
+    ]
   );
+
+  // Load campus clubs + Presidents, Vice Presidents & Member counts
+  const refreshClubsRoster = React.useCallback(async () => {
+    try {
+      const [clubsRes, membersRes] = await Promise.all([
+        supabase
+          .from('clubs')
+          .select(
+            'id, name, slug, president:profiles!president_id(full_name), vice_president:profiles!vice_president_id(full_name)'
+          )
+          .order('name', { ascending: true }),
+        supabase
+          .from('club_memberships')
+          .select('club_id, role, user:profiles!user_id(full_name)'),
+      ]);
+
+      if (!clubsRes.error && clubsRes.data) {
+        const presByClub = new Map<string, Set<string>>();
+        const vpsByClub = new Map<string, Set<string>>();
+        const membersCountByClub = new Map<string, number>();
+
+        for (const m of (membersRes.data || []) as Array<{
+          club_id: string;
+          role: string;
+          user: { full_name: string } | null;
+        }>) {
+          if (!m.club_id) continue;
+          if (m.role === 'president' && m.user?.full_name) {
+            const set = presByClub.get(m.club_id) || new Set<string>();
+            set.add(m.user.full_name);
+            presByClub.set(m.club_id, set);
+          } else if (m.role === 'vice_president' && m.user?.full_name) {
+            const set = vpsByClub.get(m.club_id) || new Set<string>();
+            set.add(m.user.full_name);
+            vpsByClub.set(m.club_id, set);
+          } else {
+            membersCountByClub.set(
+              m.club_id,
+              (membersCountByClub.get(m.club_id) || 0) + 1
+            );
+          }
+        }
+
+        const targets: ClubTargetInfo[] = (clubsRes.data as Array<{
+          id: string;
+          name: string;
+          slug: string;
+          president: { full_name: string } | null;
+          vice_president: { full_name: string } | null;
+        }>).map((c) => {
+          const presSet = new Set<string>();
+          if (c.president?.full_name) presSet.add(c.president.full_name);
+          presByClub.get(c.id)?.forEach((n) => presSet.add(n));
+
+          const vpSet = new Set<string>();
+          if (c.vice_president?.full_name) vpSet.add(c.vice_president.full_name);
+          vpsByClub.get(c.id)?.forEach((n) => vpSet.add(n));
+
+          return {
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            presidentNames: Array.from(presSet),
+            vpNames: Array.from(vpSet),
+            memberCount: membersCountByClub.get(c.id) || 0,
+          };
+        });
+        setClubsList(targets);
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    refreshClubsRoster();
+
+    const channel = supabase
+      .channel('realtime:access_control_clubs')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'clubs' },
+        () => refreshClubsRoster()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_memberships' },
+        () => refreshClubsRoster()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [refreshClubsRoster, supabase]);
 
   const roleCatalogMap = useMemo(() => {
     const map = new Map<string, RoleCatalogEntry>();
@@ -197,22 +401,55 @@ export function AccessControlView() {
     return map;
   }, [roleCatalog]);
 
-  const getRoleMeta = (roleKey: string): RoleCatalogEntry => {
-    const found = roleCatalogMap.get(roleKey);
-    if (found) return found;
-    if (roleKey in ROLE_METADATA) {
-      return { ...ROLE_METADATA[roleKey as BuiltInRoleKey], isSystem: true };
+  const getRoleMeta = React.useCallback(
+    (roleKey: string): RoleCatalogEntry => {
+      const found = roleCatalogMap.get(roleKey);
+      if (found) return found;
+      if (roleKey in ROLE_METADATA) {
+        return { ...ROLE_METADATA[roleKey as BuiltInRoleKey], isSystem: true };
+      }
+      return {
+        key: roleKey,
+        label: roleKey,
+        shortLabel: roleKey,
+        description: 'Custom role',
+        badgeColor: 'bg-surface-container text-on-surface border border-outline-variant/60',
+        priority: 100,
+        isSystem: false,
+      };
+    },
+    [roleCatalogMap]
+  );
+
+  const activeClubRole = scopeToClubRole(targetScope);
+
+  const canEditClubRoleType = React.useCallback(
+    (clubRole: ClubRoleTargetType): boolean => {
+      const roleKey = CLUB_ROLE_SCOPE_META[clubRole].roleKeyForPriority;
+      const priority = getRoleMeta(roleKey).priority;
+      return canManageTargetRole(callerMinPriority, priority, roleKey);
+    },
+    [callerMinPriority, getRoleMeta]
+  );
+
+  const buildSavedClubMatrix = React.useCallback((): Record<string, ClubDraftEntry> => {
+    const map: Record<string, ClubDraftEntry> = {};
+    const roles: ClubRoleTargetType[] = ['president', 'vice_president', 'member'];
+    for (const club of clubsList) {
+      for (const clubRole of roles) {
+        const key = makeClubRoleKey(club.id, clubRole);
+        const savedCustom =
+          clubRolePermissions[club.id]?.[clubRole] ??
+          (clubRole === 'president' ? clubPresidentPermissions[club.id] : undefined);
+        const baseDefault = getClubRoleDefaultPermissions(clubRole, rolePermissionsMatrix);
+        map[key] = {
+          useCustom: Boolean(savedCustom),
+          perms: savedCustom ? { ...savedCustom } : { ...baseDefault },
+        };
+      }
     }
-    return {
-      key: roleKey,
-      label: roleKey,
-      shortLabel: roleKey,
-      description: 'Custom role',
-      badgeColor: 'bg-surface-container text-on-surface border border-outline-variant/60',
-      priority: 100,
-      isSystem: false,
-    };
-  };
+    return map;
+  }, [clubsList, clubRolePermissions, clubPresidentPermissions, rolePermissionsMatrix]);
 
   const modifiedRoles = useMemo(() => {
     const changed: ConfigurableRoleKey[] = [];
@@ -229,13 +466,68 @@ export function AccessControlView() {
     return changed;
   }, [callerMinPriority, draftMatrix, roleCatalog, rolePermissionsMatrix]);
 
-  const hasUnsavedChanges = modifiedRoles.length > 0;
+  const modifiedClubKeys = useMemo(() => {
+    const changed: Array<{ key: string; clubId: string; clubRole: ClubRoleTargetType }> = [];
+    const roles: ClubRoleTargetType[] = ['president', 'vice_president', 'member'];
+
+    for (const club of clubsList) {
+      for (const clubRole of roles) {
+        if (!canEditClubRoleType(clubRole)) continue;
+        const key = makeClubRoleKey(club.id, clubRole);
+        const savedCustom =
+          clubRolePermissions[club.id]?.[clubRole] ??
+          (clubRole === 'president' ? clubPresidentPermissions[club.id] : undefined);
+        const savedHasCustom = Boolean(savedCustom);
+        const baseDefault = getClubRoleDefaultPermissions(clubRole, rolePermissionsMatrix);
+        const savedPerms = savedCustom || baseDefault;
+        const draft = draftClubMatrix[key];
+        if (!draft) continue;
+
+        if (draft.useCustom !== savedHasCustom) {
+          changed.push({ key, clubId: club.id, clubRole });
+          continue;
+        }
+
+        if (draft.useCustom) {
+          const hasDiff = PERMISSION_CATALOG.some(
+            (def) => Boolean(savedPerms[def.key]) !== Boolean(draft.perms[def.key])
+          );
+          if (hasDiff) {
+            changed.push({ key, clubId: club.id, clubRole });
+          }
+        }
+      }
+    }
+
+    return changed;
+  }, [
+    canEditClubRoleType,
+    clubsList,
+    clubRolePermissions,
+    clubPresidentPermissions,
+    draftClubMatrix,
+    rolePermissionsMatrix,
+  ]);
+
+  const modifiedClubKeySet = useMemo(
+    () => new Set(modifiedClubKeys.map((m) => m.key)),
+    [modifiedClubKeys]
+  );
+
+  const totalModifiedCount = modifiedRoles.length + modifiedClubKeys.length;
+  const hasUnsavedChanges = totalModifiedCount > 0;
 
   useEffect(() => {
-    if (!hasUnsavedChanges) {
+    if (modifiedRoles.length === 0) {
       setDraftMatrix(cloneMatrix(rolePermissionsMatrix));
     }
-  }, [rolePermissionsMatrix, hasUnsavedChanges]);
+  }, [rolePermissionsMatrix, modifiedRoles.length]);
+
+  useEffect(() => {
+    if (modifiedClubKeys.length === 0) {
+      setDraftClubMatrix(buildSavedClubMatrix());
+    }
+  }, [buildSavedClubMatrix, modifiedClubKeys.length]);
 
   const filteredModules = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -276,10 +568,17 @@ export function AccessControlView() {
     [callerEffectivePerms, isDeveloper]
   );
 
-  const assertEditableRole = (roleKey: ConfigurableRoleKey): boolean => {
-    const meta = getRoleMeta(roleKey);
-    if (canManageTargetRole(callerMinPriority, meta.priority, roleKey)) return true;
-    if (roleKey === 'developer') {
+  const assertEditableTarget = (targetId: string): boolean => {
+    if (activeClubRole) {
+      if (canEditClubRoleType(activeClubRole)) return true;
+      toast.error(
+        `Only roles strictly above ${CLUB_ROLE_SCOPE_META[activeClubRole].baseRoleLabel} tier can configure specific Club ${CLUB_ROLE_SCOPE_META[activeClubRole].singularLabel}s.`
+      );
+      return false;
+    }
+    const meta = getRoleMeta(targetId);
+    if (canManageTargetRole(callerMinPriority, meta.priority, targetId)) return true;
+    if (targetId === 'developer') {
       toast.error('Developer permissions are permanently locked.');
     } else {
       toast.error('You can only modify roles strictly below your own priority tier.');
@@ -287,60 +586,138 @@ export function AccessControlView() {
     return false;
   };
 
+  const capPermsForCaller = (perms: RolePermissionsMap): RolePermissionsMap => {
+    if (isDeveloper) return { ...perms };
+    const capped = { ...perms };
+    for (const def of PERMISSION_CATALOG) {
+      if (!callerCeilingPerms[def.key]) {
+        capped[def.key] = false;
+      }
+    }
+    return capped;
+  };
+
+  const getExistingClubPerms = (clubId: string, clubRole: ClubRoleTargetType): RolePermissionsMap => {
+    const key = makeClubRoleKey(clubId, clubRole);
+    return (
+      draftClubMatrix[key]?.perms ||
+      clubRolePermissions[clubId]?.[clubRole] ||
+      (clubRole === 'president' ? clubPresidentPermissions[clubId] : undefined) ||
+      getClubRoleDefaultPermissions(clubRole, rolePermissionsMatrix)
+    );
+  };
+
   const handleSetModuleLevel = (
-    roleKey: ConfigurableRoleKey,
+    targetId: string,
     mod: ModuleAccessDefinition,
     level: ModuleAccessLevel
   ) => {
-    if (!assertEditableRole(roleKey)) return;
+    if (!assertEditableTarget(targetId)) return;
 
     if (!canAssignModuleLevel(callerCeilingPerms, mod, level)) {
       toast.error('Cannot grant access higher than your own role permissions.');
       return;
     }
 
+    if (activeClubRole) {
+      const key = makeClubRoleKey(targetId, activeClubRole);
+      setDraftClubMatrix((prev) => {
+        const existing = getExistingClubPerms(targetId, activeClubRole);
+        return {
+          ...prev,
+          [key]: {
+            useCustom: true,
+            perms: applyModuleAccessLevel({ ...existing }, mod, level),
+          },
+        };
+      });
+      return;
+    }
+
     setDraftMatrix((prev) => ({
       ...prev,
-      [roleKey]: applyModuleAccessLevel(
-        prev[roleKey] || buildDefaultCustomRolePermissions(),
+      [targetId]: applyModuleAccessLevel(
+        prev[targetId] || buildDefaultCustomRolePermissions(),
         mod,
         level
       ),
     }));
   };
 
-  const handleSetRoleAllLevel = (
-    roleKey: ConfigurableRoleKey,
-    level: 'read' | 'write'
-  ) => {
-    if (!assertEditableRole(roleKey)) return;
+  const handleSetTargetAllLevel = (targetId: string, level: 'read' | 'write') => {
+    if (!assertEditableTarget(targetId)) return;
 
-    setDraftMatrix((prev) => {
-      let nextRolePerms = { ...(prev[roleKey] || buildDefaultCustomRolePermissions()) };
+    const applyAll = (sourcePerms: RolePermissionsMap): RolePermissionsMap => {
+      let nextPerms = { ...sourcePerms };
       for (const mod of MODULE_ACCESS_CATALOG) {
         if (canAssignModuleLevel(callerCeilingPerms, mod, level)) {
-          nextRolePerms = applyModuleAccessLevel(nextRolePerms, mod, level);
+          nextPerms = applyModuleAccessLevel(nextPerms, mod, level);
         } else if (level === 'write' && canAssignModuleLevel(callerCeilingPerms, mod, 'read')) {
-          nextRolePerms = applyModuleAccessLevel(nextRolePerms, mod, 'read');
+          nextPerms = applyModuleAccessLevel(nextPerms, mod, 'read');
         } else {
-          nextRolePerms = applyModuleAccessLevel(nextRolePerms, mod, 'none');
+          nextPerms = applyModuleAccessLevel(nextPerms, mod, 'none');
         }
       }
-      return {
-        ...prev,
-        [roleKey]: nextRolePerms,
-      };
-    });
+      return nextPerms;
+    };
+
+    if (activeClubRole) {
+      const clubName = clubsList.find((c) => c.id === targetId)?.name || 'Club';
+      const roleLabel = CLUB_ROLE_SCOPE_META[activeClubRole].singularLabel;
+      const key = makeClubRoleKey(targetId, activeClubRole);
+      setDraftClubMatrix((prev) => {
+        const current = getExistingClubPerms(targetId, activeClubRole);
+        return {
+          ...prev,
+          [key]: {
+            useCustom: true,
+            perms: applyAll(current),
+          },
+        };
+      });
+      toast.info(
+        `Staged ${level === 'read' ? 'Read Only' : 'Read & Write'} (within your access ceiling) for ${clubName} ${roleLabel}.`
+      );
+      return;
+    }
+
+    setDraftMatrix((prev) => ({
+      ...prev,
+      [targetId]: applyAll(prev[targetId] || buildDefaultCustomRolePermissions()),
+    }));
     toast.info(
-      `Staged ${level === 'read' ? 'Read Only' : 'Read & Write'} (within your access ceiling) for ${getRoleMeta(roleKey).label}.`
+      `Staged ${level === 'read' ? 'Read Only' : 'Read & Write'} (within your access ceiling) for ${getRoleMeta(targetId).label}.`
     );
   };
 
-  const handleTogglePermission = (roleKey: ConfigurableRoleKey, permKey: PermissionKey) => {
-    if (!assertEditableRole(roleKey)) return;
+  const handleTogglePermission = (targetId: string, permKey: PermissionKey) => {
+    if (!assertEditableTarget(targetId)) return;
+
+    if (activeClubRole) {
+      const key = makeClubRoleKey(targetId, activeClubRole);
+      setDraftClubMatrix((prev) => {
+        const base = getExistingClubPerms(targetId, activeClubRole);
+        const nextVal = !base[permKey];
+        if (nextVal && !callerCeilingPerms[permKey]) {
+          toast.error('Cannot grant a capability your own role does not hold.');
+          return prev;
+        }
+        return {
+          ...prev,
+          [key]: {
+            useCustom: true,
+            perms: {
+              ...base,
+              [permKey]: nextVal,
+            },
+          },
+        };
+      });
+      return;
+    }
 
     setDraftMatrix((prev) => {
-      const base = prev[roleKey] || buildDefaultCustomRolePermissions();
+      const base = prev[targetId] || buildDefaultCustomRolePermissions();
       const nextVal = !base[permKey];
       if (nextVal && !callerCeilingPerms[permKey]) {
         toast.error('Cannot grant a capability your own role does not hold.');
@@ -348,7 +725,7 @@ export function AccessControlView() {
       }
       return {
         ...prev,
-        [roleKey]: {
+        [targetId]: {
           ...base,
           [permKey]: nextVal,
         },
@@ -356,41 +733,55 @@ export function AccessControlView() {
     });
   };
 
-  const handleResetRoleDefaults = (roleKey: ConfigurableRoleKey) => {
-    if (!assertEditableRole(roleKey)) return;
+  const handleResetTargetDefaults = (targetId: string) => {
+    if (!assertEditableTarget(targetId)) return;
+
+    if (activeClubRole) {
+      const clubName = clubsList.find((c) => c.id === targetId)?.name || 'Club';
+      const meta = CLUB_ROLE_SCOPE_META[activeClubRole];
+      const baseDefault = getClubRoleDefaultPermissions(activeClubRole, rolePermissionsMatrix);
+      const key = makeClubRoleKey(targetId, activeClubRole);
+      setDraftClubMatrix((prev) => ({
+        ...prev,
+        [key]: {
+          useCustom: false,
+          perms: { ...baseDefault },
+        },
+      }));
+      toast.info(
+        `Staged reset to default ${meta.baseRoleLabel} permissions for ${clubName} ${meta.singularLabel}. Click Save Changes to apply.`
+      );
+      return;
+    }
+
     setDraftMatrix((prev) => {
-      const defaults = BUILT_IN_ROLE_KEYS.has(roleKey)
-        ? DEFAULT_ROLE_PERMISSIONS[roleKey]
+      const defaults = BUILT_IN_ROLE_KEYS.has(targetId)
+        ? DEFAULT_ROLE_PERMISSIONS[targetId]
         : buildDefaultCustomRolePermissions();
-      const cappedDefaults = { ...defaults };
-      if (!isDeveloper) {
-        for (const def of PERMISSION_CATALOG) {
-          if (!callerCeilingPerms[def.key]) {
-            cappedDefaults[def.key] = false;
-          }
-        }
-      }
       return {
         ...prev,
-        [roleKey]: cappedDefaults,
+        [targetId]: capPermsForCaller(defaults),
       };
     });
     toast.info(
-      `Staged defaults (within your access ceiling) for ${getRoleMeta(roleKey).label}. Click Save Changes to apply.`
+      `Staged defaults (within your access ceiling) for ${getRoleMeta(targetId).label}. Click Save Changes to apply.`
     );
   };
 
   const handleDiscard = () => {
     setDraftMatrix(cloneMatrix(rolePermissionsMatrix));
+    setDraftClubMatrix(buildSavedClubMatrix());
     toast.info('Unsaved permission changes discarded.');
   };
 
   const handleSaveAll = async () => {
-    if (modifiedRoles.length === 0) return;
+    if (totalModifiedCount === 0) return;
     setIsSaving(true);
 
     try {
-      // Save higher priority roles first so server-side tier propagation remains consistent
+      const savedDescriptions: string[] = [];
+
+      // 1. Save modified Role Tiers higher priority first
       const orderedModified = [...modifiedRoles].sort(
         (a, b) => getRoleMeta(a).priority - getRoleMeta(b).priority
       );
@@ -404,26 +795,54 @@ export function AccessControlView() {
         if (error) {
           throw new Error(error.message || `Failed to update ${getRoleMeta(roleKey).label}`);
         }
+        savedDescriptions.push(getRoleMeta(roleKey).label);
       }
 
-      const modifiedLabels = orderedModified.map((r) => getRoleMeta(r).label).join(', ');
+      // 2. Save modified Club Role overrides / resets (Presidents, VPs, Members)
+      for (const { key, clubId, clubRole } of modifiedClubKeys) {
+        const clubName = clubsList.find((c) => c.id === clubId)?.name || clubId;
+        const roleLabel = CLUB_ROLE_SCOPE_META[clubRole].singularLabel;
+        const entry = draftClubMatrix[key];
+        if (!entry) continue;
+
+        if (entry.useCustom) {
+          const { error } = await supabase.rpc('update_club_role_permissions', {
+            p_club_id: clubId,
+            p_club_role: clubRole,
+            p_permissions: entry.perms,
+          });
+          if (error) {
+            throw new Error(error.message || `Failed to update ${clubName} ${roleLabel}`);
+          }
+          savedDescriptions.push(`${clubName} ${roleLabel}`);
+        } else {
+          const { error } = await supabase.rpc('reset_club_role_permissions', {
+            p_club_id: clubId,
+            p_club_role: clubRole,
+          });
+          if (error) {
+            throw new Error(error.message || `Failed to reset ${clubName} ${roleLabel}`);
+          }
+          savedDescriptions.push(`${clubName} ${roleLabel} (Default)`);
+        }
+      }
+
+      const summaryLabels = savedDescriptions.join(', ');
       await logClientAction(supabase, {
         actionType: 'permissions.update',
         category: 'system',
-        description: `Updated dynamic role access matrix for: ${modifiedLabels}`,
+        description: `Updated Access Control permissions for: ${summaryLabels}`,
         metadata: {
           modified_roles: orderedModified,
+          modified_club_roles: modifiedClubKeys.map((m) => m.key),
         },
       });
 
       await refreshRolePermissions();
-      toast.success(`Saved updated permissions for: ${modifiedLabels}`);
+      toast.success(`Saved updated permissions for: ${summaryLabels}`);
     } catch (err: any) {
-      console.error('Failed to save role permissions:', err);
-      toast.error(
-        err.message ||
-          'Failed to save permission changes. Ensure the role_permissions migration is applied.'
-      );
+      console.error('Failed to save permissions:', err);
+      toast.error(err.message || 'Failed to save permission changes.');
     } finally {
       setIsSaving(false);
     }
@@ -725,17 +1144,80 @@ export function AccessControlView() {
     );
   }
 
+  const activeColumns: MatrixColumn[] = !activeClubRole
+    ? roleCatalog.map((meta) => {
+        const roleKey = meta.key;
+        const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
+        const isModified = modifiedRoles.includes(roleKey);
+        const fallback = buildDefaultCustomRolePermissions();
+        return {
+          id: roleKey,
+          label: meta.label,
+          description: meta.description,
+          editable,
+          isModified,
+          perms: draftMatrix[roleKey] || fallback,
+          savedPerms: rolePermissionsMatrix[roleKey] || fallback,
+          lockedText:
+            roleKey === 'developer' ? 'Tier #1 · Always Full' : `Tier #${meta.priority} · Locked`,
+          canResetToDefault: editable,
+          resetLabel: isModified ? 'Reset' : 'Defaults',
+          resetTitle: `Reset ${meta.label} permissions to defaults`,
+        };
+      })
+    : clubsList.map((club) => {
+        const meta = CLUB_ROLE_SCOPE_META[activeClubRole];
+        const rolePriority = getRoleMeta(meta.roleKeyForPriority).priority;
+        const editable = canEditClubRoleType(activeClubRole);
+        const key = makeClubRoleKey(club.id, activeClubRole);
+        const baseDefault = getClubRoleDefaultPermissions(
+          activeClubRole,
+          rolePermissionsMatrix
+        );
+        const savedCustom =
+          clubRolePermissions[club.id]?.[activeClubRole] ??
+          (activeClubRole === 'president' ? clubPresidentPermissions[club.id] : undefined);
+        const draft = draftClubMatrix[key];
+        const isModified = modifiedClubKeySet.has(key);
+        const useCustom = draft ? draft.useCustom : Boolean(savedCustom);
+        const sublabel =
+          activeClubRole === 'president'
+            ? club.presidentNames.length > 0
+              ? club.presidentNames.join(', ')
+              : 'No President Assigned'
+            : activeClubRole === 'vice_president'
+              ? club.vpNames.length > 0
+                ? club.vpNames.join(', ')
+                : 'No VP Assigned'
+              : `${club.memberCount} ${club.memberCount === 1 ? 'Member' : 'Members'}`;
+
+        return {
+          id: club.id,
+          label: club.name,
+          sublabel,
+          description: `${club.name} ${meta.singularLabel} (${useCustom ? 'Custom Override' : `Inherits Default ${meta.baseRoleLabel}`})`,
+          editable,
+          isModified,
+          perms: draft?.perms || savedCustom || baseDefault,
+          savedPerms: savedCustom || baseDefault,
+          lockedText: `Tier #${rolePriority} · Locked`,
+          canResetToDefault: editable && useCustom,
+          resetLabel: 'Use Default',
+          resetTitle: `Inherit default ${meta.baseRoleLabel} permissions for ${club.name}`,
+        };
+      });
+
   const renderModuleSegmentedControl = (
-    roleKey: ConfigurableRoleKey,
+    col: MatrixColumn,
     mod: ModuleAccessDefinition,
     compact = false
   ) => {
-    const meta = getRoleMeta(roleKey);
-    const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
-    const currentLevel = getModuleAccessLevel(draftMatrix[roleKey], mod);
-    const savedLevel = getModuleAccessLevel(rolePermissionsMatrix[roleKey], mod);
+    const editable = col.editable;
+    const currentLevel = getModuleAccessLevel(col.perms, mod);
+    const savedLevel = getModuleAccessLevel(col.savedPerms, mod);
     const cellModified = editable && currentLevel !== savedLevel;
-    const hasSplitAction = Boolean(mod.actionKey);
+    const hasSplitAction = Boolean(mod.pageKey && mod.actionKey);
+    const isActionOnly = Boolean(!mod.pageKey && mod.actionKey);
 
     const options: Array<{
       id: ModuleAccessLevel;
@@ -747,7 +1229,7 @@ export function AccessControlView() {
           {
             id: 'none',
             label: 'Off',
-            title: `Disable ${mod.label} for ${meta.label}`,
+            title: `Disable ${mod.label} for ${col.label}`,
             activeClass: 'bg-surface-container-high text-on-surface shadow-2xs',
           },
           {
@@ -763,25 +1245,40 @@ export function AccessControlView() {
             activeClass: 'bg-emerald-600 text-white shadow-2xs',
           },
         ]
-      : [
-          {
-            id: 'none',
-            label: 'Off',
-            title: `Disable ${mod.label}`,
-            activeClass: 'bg-surface-container-high text-on-surface shadow-2xs',
-          },
-          {
-            id: 'write',
-            label: 'Access',
-            title: mod.readSummary,
-            activeClass: 'bg-emerald-600 text-white shadow-2xs',
-          },
-        ];
+      : isActionOnly
+        ? [
+            {
+              id: 'none',
+              label: 'Off',
+              title: `View Only: ${mod.readSummary}`,
+              activeClass: 'bg-surface-container-high text-on-surface shadow-2xs',
+            },
+            {
+              id: 'write',
+              label: 'Manage',
+              title: `Manage: ${mod.writeSummary}`,
+              activeClass: 'bg-emerald-600 text-white shadow-2xs',
+            },
+          ]
+        : [
+            {
+              id: 'none',
+              label: 'Off',
+              title: `Disable ${mod.label}`,
+              activeClass: 'bg-surface-container-high text-on-surface shadow-2xs',
+            },
+            {
+              id: 'write',
+              label: 'Access',
+              title: mod.readSummary,
+              activeClass: 'bg-emerald-600 text-white shadow-2xs',
+            },
+          ];
 
     return (
       <div
         role="group"
-        aria-label={`${meta.label}: ${mod.label}`}
+        aria-label={`${col.label}: ${mod.label}`}
         className={cn(
           'inline-flex items-center p-0.5 rounded-lg border bg-surface-container/40 border-outline-variant/60',
           compact ? 'w-full justify-between' : '',
@@ -798,7 +1295,7 @@ export function AccessControlView() {
               key={opt.id}
               type="button"
               disabled={isDisabled}
-              onClick={() => handleSetModuleLevel(roleKey, mod, opt.id)}
+              onClick={() => handleSetModuleLevel(col.id, mod, opt.id)}
               title={
                 !editable
                   ? 'Locked: same or higher tier than your role'
@@ -854,7 +1351,7 @@ export function AccessControlView() {
               </span>
             </div>
             <p className="text-xs sm:text-sm text-on-surface-variant font-sans max-w-2xl">
-              Configure lower-tier roles within your own permission limits: <strong>Off</strong>, <strong>Read</strong> (view &amp; submit), or <strong>R/W</strong> (publish &amp; manage).
+              Configure lower-tier roles and individual Club Presidents within your permission ceiling: <strong>Off</strong>, <strong>Read</strong> (view &amp; submit), or <strong>R/W</strong> (publish &amp; manage).
             </p>
           </div>
         </div>
@@ -881,7 +1378,7 @@ export function AccessControlView() {
               className="rounded-xl text-xs border-outline-variant"
             >
               <X className="w-3.5 h-3.5 mr-1.5" />
-              Discard ({modifiedRoles.length})
+              Discard ({totalModifiedCount})
             </Button>
           )}
           <Button
@@ -899,7 +1396,7 @@ export function AccessControlView() {
               <>
                 <Save className="w-3.5 h-3.5 mr-1.5" />
                 {hasUnsavedChanges
-                  ? `Save Changes (${modifiedRoles.length} Role${modifiedRoles.length > 1 ? 's' : ''})`
+                  ? `Save Changes (${totalModifiedCount})`
                   : 'All Changes Saved'}
               </>
             )}
@@ -912,7 +1409,19 @@ export function AccessControlView() {
         <div className="flex items-start gap-2 text-on-surface-variant">
           <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
           <span>
-            <strong className="text-on-surface">Inheritance:</strong> Users receive the combined highest access from their System Role and Club Executive Role.
+            {activeClubRole ? (
+              <>
+                <strong className="text-on-surface">Per-Club Override:</strong> Customized{' '}
+                {CLUB_ROLE_SCOPE_META[activeClubRole].pluralLabel} override the default{' '}
+                <em>{CLUB_ROLE_SCOPE_META[activeClubRole].baseRoleLabel}</em> tier for that
+                specific club. Uncustomized clubs inherit default{' '}
+                <em>{CLUB_ROLE_SCOPE_META[activeClubRole].baseRoleLabel}</em> rules.
+              </>
+            ) : (
+              <>
+                <strong className="text-on-surface">Inheritance:</strong> Users receive the combined highest access from their System Role and Club Executive Role.
+              </>
+            )}
           </span>
         </div>
 
@@ -932,9 +1441,65 @@ export function AccessControlView() {
         </div>
       </div>
 
-      {/* 3. Mode Switcher, Group Filter & Search */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {/* 3. Scope Switcher (Roles vs Club Roles), Mode Switcher, Group Filter & Search */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Primary Scope Switcher */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-surface-container-lowest border border-outline-variant/60 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setTargetScope('roles')}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5',
+                targetScope === 'roles'
+                  ? 'bg-on-surface text-surface font-semibold'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              )}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Role Tiers ({roleCatalog.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetScope('club_presidents')}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5',
+                targetScope === 'club_presidents'
+                  ? 'bg-on-surface text-surface font-semibold'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              )}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Club Presidents</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetScope('club_vice_presidents')}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5',
+                targetScope === 'club_vice_presidents'
+                  ? 'bg-on-surface text-surface font-semibold'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              )}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Club VPs</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetScope('club_members')}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5',
+                targetScope === 'club_members'
+                  ? 'bg-on-surface text-surface font-semibold'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              )}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Club Members</span>
+            </button>
+          </div>
+
           {/* Primary Mode Switcher */}
           <div className="inline-flex items-center p-1 rounded-xl bg-surface-container-lowest border border-outline-variant/60">
             <button
@@ -1014,7 +1579,7 @@ export function AccessControlView() {
           )}
         </div>
 
-        <div className="relative w-full lg:w-72">
+        <div className="relative w-full xl:w-64">
           <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
             value={searchTerm}
@@ -1034,67 +1599,97 @@ export function AccessControlView() {
                 <th className="py-3.5 px-4 text-xs font-bold font-sans text-on-surface min-w-[250px] sticky left-0 bg-surface-container-lowest/95 backdrop-blur-xs z-10 border-r border-outline-variant/40">
                   {viewMode === 'modules' ? 'Campus Module' : 'Permission / Capability'}
                 </th>
-                {roleCatalog.map((meta) => {
-                  const roleKey = meta.key;
-                  const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
-                  const isModified = modifiedRoles.includes(roleKey);
+                {activeColumns.map((col) => (
+                  <th
+                    key={col.id}
+                    className="py-3 px-2.5 text-center min-w-[172px] align-top"
+                  >
+                    <div className="flex flex-col items-center gap-1">
+                      <span
+                        className={cn(
+                          'font-sans text-xs font-semibold px-2.5 py-1 rounded-md border inline-flex items-center gap-1.5 whitespace-nowrap',
+                          col.isModified
+                            ? 'border-amber-400 bg-amber-500/10 text-on-surface'
+                            : 'border-outline-variant/60 bg-surface-container text-on-surface'
+                        )}
+                        title={col.description}
+                      >
+                        {!col.editable && (
+                          <Lock className="w-3 h-3 text-on-surface-variant shrink-0" />
+                        )}
+                        <span>{col.label}</span>
+                      </span>
 
-                  return (
-                    <th
-                      key={roleKey}
-                      className="py-3 px-2.5 text-center min-w-[164px] align-top"
-                    >
-                      <div className="flex flex-col items-center gap-1.5">
+                      {col.sublabel && (
                         <span
-                          className="font-sans text-xs font-semibold px-2.5 py-1 rounded-md border border-outline-variant/60 bg-surface-container text-on-surface inline-flex items-center gap-1.5 whitespace-nowrap"
-                          title={meta.description}
+                          className="text-[11px] text-on-surface-variant truncate max-w-[160px]"
+                          title={col.sublabel}
                         >
-                          {!editable && <Lock className="w-3 h-3 text-on-surface-variant shrink-0" />}
-                          <span>{meta.label}</span>
+                          {col.sublabel}
                         </span>
+                      )}
 
-                        {editable ? (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono whitespace-nowrap">
-                            {viewMode === 'modules' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSetRoleAllLevel(roleKey, 'read')}
-                                  className="text-sky-600 dark:text-sky-400 hover:underline"
-                                  title={`Set all modules to Read Only for ${meta.label}`}
-                                >
-                                  All Read
-                                </button>
-                                <span className="text-outline">•</span>
-                              </>
-                            )}
+                      {col.editable ? (
+                        <div className="flex items-center gap-1.5 text-[10px] font-mono whitespace-nowrap">
+                          {viewMode === 'modules' && (
                             <button
                               type="button"
-                              onClick={() => handleResetRoleDefaults(roleKey)}
-                              className="text-on-surface-variant hover:text-primary inline-flex items-center gap-0.5 transition-colors"
-                              title={`Reset ${meta.label} permissions to defaults`}
+                              onClick={() => handleSetTargetAllLevel(col.id, 'read')}
+                              className="text-sky-600 dark:text-sky-400 hover:underline"
+                              title={`Set all modules to Read Only for ${col.label}`}
                             >
-                              <RotateCcw className="w-2.5 h-2.5" />
-                              <span>{isModified ? 'Reset' : 'Defaults'}</span>
+                              All Read
                             </button>
-                          </div>
-                        ) : (
-                          <span className="text-[10px] font-mono text-on-surface-variant/70 whitespace-nowrap">
-                            {roleKey === 'developer' ? 'Tier #1 · Always Full' : `Tier #${meta.priority} · Locked`}
-                          </span>
-                        )}
-                      </div>
-                    </th>
-                  );
-                })}
+                          )}
+                          {col.canResetToDefault ? (
+                            <>
+                              {viewMode === 'modules' && <span className="text-outline">•</span>}
+                              <button
+                                type="button"
+                                onClick={() => handleResetTargetDefaults(col.id)}
+                                className="text-on-surface-variant hover:text-primary inline-flex items-center gap-0.5 transition-colors"
+                                title={col.resetTitle}
+                              >
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                <span>{col.resetLabel}</span>
+                              </button>
+                            </>
+                          ) : (
+                            activeClubRole && (
+                              <>
+                                {viewMode === 'modules' && <span className="text-outline">•</span>}
+                                <span className="text-on-surface-variant/70">
+                                  Default {CLUB_ROLE_SCOPE_META[activeClubRole].baseRoleLabel}
+                                </span>
+                              </>
+                            )
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] font-mono text-on-surface-variant/70 whitespace-nowrap">
+                          {col.lockedText}
+                        </span>
+                      )}
+                    </div>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/40">
-              {viewMode === 'modules' ? (
+              {activeColumns.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={2}
+                    className="py-12 text-center text-xs text-on-surface-variant"
+                  >
+                    No clubs found. Create a club first to configure Club President permissions.
+                  </td>
+                </tr>
+              ) : viewMode === 'modules' ? (
                 filteredModules.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={roleCatalog.length + 1}
+                      colSpan={activeColumns.length + 1}
                       className="py-12 text-center text-xs text-on-surface-variant"
                     >
                       No modules match your search.
@@ -1132,9 +1727,9 @@ export function AccessControlView() {
                         </div>
                       </td>
 
-                      {roleCatalog.map((meta) => (
-                        <td key={meta.key} className="py-3 px-2.5 text-center">
-                          {renderModuleSegmentedControl(meta.key, mod)}
+                      {activeColumns.map((col) => (
+                        <td key={col.id} className="py-3 px-2.5 text-center">
+                          {renderModuleSegmentedControl(col, mod)}
                         </td>
                       ))}
                     </tr>
@@ -1143,7 +1738,7 @@ export function AccessControlView() {
               ) : filteredPermissions.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={roleCatalog.length + 1}
+                    colSpan={activeColumns.length + 1}
                     className="py-12 text-center text-xs text-on-surface-variant"
                   >
                     No permissions match your current search filter.
@@ -1178,30 +1773,28 @@ export function AccessControlView() {
                       </div>
                     </td>
 
-                    {roleCatalog.map((meta) => {
-                      const roleKey = meta.key;
-                      const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
+                    {activeColumns.map((col) => {
                       const allowedByCeiling = Boolean(callerCeilingPerms[perm.key]);
-                      const isDisabled = !editable || !allowedByCeiling;
-                      const enabled = Boolean(draftMatrix[roleKey]?.[perm.key]);
-                      const savedEnabled = Boolean(rolePermissionsMatrix[roleKey]?.[perm.key]);
-                      const cellModified = editable && enabled !== savedEnabled;
+                      const isDisabled = !col.editable || !allowedByCeiling;
+                      const enabled = Boolean(col.perms?.[perm.key]);
+                      const savedEnabled = Boolean(col.savedPerms?.[perm.key]);
+                      const cellModified = col.editable && enabled !== savedEnabled;
 
                       return (
-                        <td key={roleKey} className="py-3 px-3 text-center">
+                        <td key={col.id} className="py-3 px-3 text-center">
                           <button
                             type="button"
                             role="switch"
                             aria-checked={enabled}
-                            aria-label={`${meta.label}: ${perm.label}`}
+                            aria-label={`${col.label}: ${perm.label}`}
                             disabled={isDisabled}
-                            onClick={() => handleTogglePermission(roleKey, perm.key)}
+                            onClick={() => handleTogglePermission(col.id, perm.key)}
                             title={
-                              !editable
+                              !col.editable
                                 ? 'Locked: same or higher tier than your role'
                                 : !allowedByCeiling
                                   ? 'Exceeds your own role access'
-                                  : `Toggle ${perm.label} for ${meta.label}`
+                                  : `Toggle ${perm.label} for ${col.label}`
                             }
                             className={cn(
                               'w-9 h-9 rounded-xl inline-flex items-center justify-center border transition-all mx-auto relative',
@@ -1253,21 +1846,26 @@ export function AccessControlView() {
                 </div>
 
                 <div className="space-y-2 pt-2 border-t border-outline-variant/40">
-                  {roleCatalog.map((meta) => {
-                    const roleKey = meta.key;
-                    const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
-                    return (
-                      <div key={roleKey} className="flex items-center justify-between gap-3">
-                        <span className="text-[11px] font-medium text-on-surface flex items-center gap-1 min-w-[108px] whitespace-nowrap">
-                          {!editable && <Lock className="w-3 h-3 text-on-surface-variant shrink-0" />}
-                          <span>{meta.label}</span>
+                  {activeColumns.map((col) => (
+                    <div key={col.id} className="flex items-center justify-between gap-3">
+                      <div className="min-w-[108px]">
+                        <span className="text-[11px] font-medium text-on-surface flex items-center gap-1 whitespace-nowrap">
+                          {!col.editable && (
+                            <Lock className="w-3 h-3 text-on-surface-variant shrink-0" />
+                          )}
+                          <span>{col.label}</span>
                         </span>
-                        <div className="flex-1 max-w-[190px]">
-                          {renderModuleSegmentedControl(roleKey, mod, true)}
-                        </div>
+                        {col.sublabel && (
+                          <span className="block text-[10px] text-on-surface-variant truncate max-w-[125px]">
+                            {col.sublabel}
+                          </span>
+                        )}
                       </div>
-                    );
-                  })}
+                      <div className="flex-1 max-w-[190px]">
+                        {renderModuleSegmentedControl(col, mod, true)}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             ))
@@ -1289,20 +1887,18 @@ export function AccessControlView() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-outline-variant/40">
-                  {roleCatalog.map((meta) => {
-                    const roleKey = meta.key;
-                    const editable = canManageTargetRole(callerMinPriority, meta.priority, roleKey);
-                    const isDisabled = !editable || !callerCeilingPerms[perm.key];
-                    const enabled = Boolean(draftMatrix[roleKey]?.[perm.key]);
-                    const savedEnabled = Boolean(rolePermissionsMatrix[roleKey]?.[perm.key]);
-                    const cellModified = editable && enabled !== savedEnabled;
+                  {activeColumns.map((col) => {
+                    const isDisabled = !col.editable || !callerCeilingPerms[perm.key];
+                    const enabled = Boolean(col.perms?.[perm.key]);
+                    const savedEnabled = Boolean(col.savedPerms?.[perm.key]);
+                    const cellModified = col.editable && enabled !== savedEnabled;
 
                     return (
                       <button
-                        key={roleKey}
+                        key={col.id}
                         type="button"
                         disabled={isDisabled}
-                        onClick={() => handleTogglePermission(roleKey, perm.key)}
+                        onClick={() => handleTogglePermission(col.id, perm.key)}
                         className={cn(
                           'px-2.5 py-2 rounded-xl border text-xs font-medium flex items-center justify-between gap-1.5 transition-all',
                           isDisabled
@@ -1314,8 +1910,8 @@ export function AccessControlView() {
                         )}
                       >
                         <span className="truncate flex items-center gap-1 text-[11px]">
-                          {!editable && <Lock className="w-3 h-3 shrink-0" />}
-                          {meta.label}
+                          {!col.editable && <Lock className="w-3 h-3 shrink-0" />}
+                          {col.label}
                         </span>
                         {enabled ? (
                           <Check className="w-3.5 h-3.5 shrink-0" />
