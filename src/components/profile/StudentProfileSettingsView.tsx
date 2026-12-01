@@ -38,6 +38,7 @@ import { toast } from 'sonner';
 
 interface ProfileFormState {
   full_name: string;
+  niat_id: string;
   student_first_name: string;
   student_last_name: string;
   mother_full_name: string;
@@ -119,6 +120,7 @@ interface ProfileFormState {
 
 const INITIAL_FORM_STATE: ProfileFormState = {
   full_name: '',
+  niat_id: '',
   student_first_name: '',
   student_last_name: '',
   mother_full_name: '',
@@ -215,6 +217,7 @@ export function StudentProfileSettingsView() {
   useEffect(() => {
     setForm({
       full_name: user?.full_name || student.fullName || '',
+      niat_id: user?.niat_id || student.niatId || '',
       student_first_name: user?.student_first_name || student.studentFirstName || '',
       student_last_name: user?.student_last_name || student.studentLastName || '',
       mother_full_name: user?.mother_full_name || student.motherFullName || '',
@@ -378,6 +381,7 @@ export function StudentProfileSettingsView() {
       await supabase.auth.updateUser({
         data: {
           full_name: dbPayload.full_name,
+          niat_id: dbPayload.niat_id || null,
         },
       });
 
@@ -427,6 +431,7 @@ export function StudentProfileSettingsView() {
             </div>
             <p className="text-xs md:text-sm text-on-surface-variant max-w-2xl">
               Single source of truth used automatically by Forms &amp; Compliance Google Forms and Faculty Spreadsheet TSV rows.
+              {form.niat_id ? ` • NIAT ID: ${form.niat_id}` : ''}
               {student.rollNo ? ` • Roll No: ${student.rollNo}` : ''}
               {formatSectionLabel(user?.section || student.section)
                 ? ` • ${formatSectionLabel(user?.section || student.section)}`
@@ -481,6 +486,16 @@ export function StudentProfileSettingsView() {
                 onChange={(e) => setField('student_last_name', e.target.value)}
                 placeholder="e.g. Kumar S"
                 className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">NIAT ID</Label>
+              <Input
+                value={form.niat_id}
+                onChange={(e) => setField('niat_id', e.target.value)}
+                placeholder="N00A00A0123"
+                className="rounded-xl text-xs font-mono"
               />
             </div>
 

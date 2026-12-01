@@ -39,12 +39,13 @@ import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
 import { AvatarCropDialog } from '@/components/modals/AvatarCropDialog'
 import { Checkbox } from '@/components/ui/checkbox'
 
-export type AccountSortOption = 'name-asc' | 'name-desc' | 'roll-asc' | 'newest' | 'oldest'
+export type AccountSortOption = 'name-asc' | 'name-desc' | 'niat-asc' | 'roll-asc' | 'newest' | 'oldest'
 
 const ACCOUNT_SORT_OPTIONS: SortOption<AccountSortOption>[] = [
   { value: 'name-asc', label: 'Name: A–Z' },
   { value: 'name-desc', label: 'Name: Z–A' },
-  { value: 'roll-asc', label: 'Roll No: Ascending' },
+  { value: 'niat-asc', label: 'NIAT ID: Ascending' },
+  { value: 'roll-asc', label: 'Roll / Reg No: Ascending' },
   { value: 'newest', label: 'Created: Newest First' },
   { value: 'oldest', label: 'Created: Oldest First' },
 ]
@@ -77,6 +78,7 @@ export interface ManagedAccount {
   full_name: string
   email: string | null
   roll_no: string | null
+  niat_id: string | null
   section: 'A' | 'B' | null
   system_role: SystemRole
   avatar_url: string | null
@@ -161,6 +163,7 @@ export function AccountManagementView() {
   const [formEmail, setFormEmail] = useState('')
   const [formPassword, setFormPassword] = useState('')
   const [formRollNo, setFormRollNo] = useState('')
+  const [formNiatId, setFormNiatId] = useState('')
   const [formSection, setFormSection] = useState<'A' | 'B' | 'none'>('A')
   const [formClubId, setFormClubId] = useState<string>('')
   const [formAvatarUrl, setFormAvatarUrl] = useState('')
@@ -173,6 +176,7 @@ export function AccountManagementView() {
   const [editRole, setEditRole] = useState<SystemRole>('student')
   const [editName, setEditName] = useState('')
   const [editRollNo, setEditRollNo] = useState('')
+  const [editNiatId, setEditNiatId] = useState('')
   const [editSection, setEditSection] = useState<'A' | 'B' | 'none'>('A')
   const [editNewEmail, setEditNewEmail] = useState('')
   const [editNewPassword, setEditNewPassword] = useState('')
@@ -280,6 +284,7 @@ export function AccountManagementView() {
         !query ||
         acc.full_name?.toLowerCase().includes(query) ||
         acc.email?.toLowerCase().includes(query) ||
+        acc.niat_id?.toLowerCase().includes(query) ||
         acc.roll_no?.toLowerCase().includes(query) ||
         acc.club_name?.toLowerCase().includes(query)
 
@@ -291,6 +296,8 @@ export function AccountManagementView() {
           return (a.full_name || '').localeCompare(b.full_name || '')
         case 'name-desc':
           return (b.full_name || '').localeCompare(a.full_name || '')
+        case 'niat-asc':
+          return (a.niat_id || '').localeCompare(b.niat_id || '')
         case 'roll-asc':
           return (a.roll_no || '').localeCompare(b.roll_no || '')
         case 'newest': {
@@ -315,6 +322,7 @@ export function AccountManagementView() {
     setFormEmail('')
     setFormPassword('')
     setFormRollNo('')
+    setFormNiatId('')
     setFormSection('A')
     setFormClubId('')
     setFormAvatarUrl('')
@@ -334,6 +342,7 @@ export function AccountManagementView() {
       password: formPassword,
       systemRole: formRole,
       rollNo: formRollNo,
+      niatId: formNiatId,
       section: formSection,
       clubId: formClubId,
       avatarUrl: formAvatarUrl,
@@ -361,7 +370,8 @@ export function AccountManagementView() {
         p_email: formEmail.trim(),
         p_password: formPassword,
         p_full_name: formName.trim(),
-        p_roll_no: formRollNo.trim(),
+        p_roll_no: formRollNo.trim() || null,
+        p_niat_id: formNiatId.trim(),
         p_section: formSection === 'none' ? null : formSection,
         p_system_role: formRole,
         p_club_id: formClubId || null,
@@ -392,6 +402,7 @@ export function AccountManagementView() {
     setEditRole(acc.system_role)
     setEditName(acc.full_name)
     setEditRollNo(acc.roll_no || '')
+    setEditNiatId(acc.niat_id || '')
     setEditSection((acc.section as 'A' | 'B') || 'none')
     setEditNewEmail(acc.email || '')
     setEditNewPassword('')
@@ -412,6 +423,7 @@ export function AccountManagementView() {
       fullName: editName,
       systemRole: editRole,
       rollNo: editRollNo,
+      niatId: editNiatId,
       section: editSection,
       newEmail: editNewEmail || '',
       newPassword: editNewPassword || '',
@@ -432,6 +444,7 @@ export function AccountManagementView() {
         p_user_id: selectedAccount.id,
         p_full_name: editName.trim(),
         p_roll_no: editRollNo.trim() || null,
+        p_niat_id: editNiatId.trim(),
         p_section: editSection === 'none' ? null : editSection,
         p_system_role: editRole,
         p_new_password: editNewPassword.trim() || null,
@@ -820,7 +833,24 @@ export function AccountManagementView() {
                       </td>
 
                       <td className="py-3 px-4 font-mono text-xs text-on-surface">
-                        {acc.roll_no ? acc.roll_no : <span className="text-outline">None</span>}
+                        <div className="flex flex-col gap-0.5">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="text-[10px] uppercase tracking-wider text-on-surface-variant">
+                              NIAT
+                            </span>
+                            {acc.niat_id ? (
+                              <span className="font-semibold text-primary">{acc.niat_id}</span>
+                            ) : (
+                              <span className="text-outline">Unset</span>
+                            )}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="text-[10px] uppercase tracking-wider text-on-surface-variant">
+                              Roll
+                            </span>
+                            {acc.roll_no ? acc.roll_no : <span className="text-outline">None</span>}
+                          </span>
+                        </div>
                       </td>
 
                       <td className="py-3 px-4">
@@ -1008,21 +1038,36 @@ export function AccountManagementView() {
               </div>
             </div>
 
-            {/* NIAT ID / Roll Number (Mandatory for All Accounts) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-on-surface">
-                  NIAT ID (Roll Number) <span className="text-rose-500">*</span>
-                </Label>
-                <span className="text-[11px] text-on-surface-variant font-mono">Mandatory</span>
+            {/* NIAT ID (Mandatory) & Roll / Register Number */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-on-surface">
+                    NIAT ID <span className="text-rose-500">*</span>
+                  </Label>
+                </div>
+                <Input
+                  value={formNiatId}
+                  onChange={(e) => setFormNiatId(e.target.value)}
+                  placeholder="N00A00A0123"
+                  required
+                  className="rounded-xl border-outline-variant font-mono"
+                />
               </div>
-              <Input
-                value={formRollNo}
-                onChange={(e) => setFormRollNo(e.target.value)}
-                placeholder="e.g. 24NIAT042 or STAFF01"
-                required
-                className="rounded-xl border-outline-variant font-mono"
-              />
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-on-surface">
+                    Roll / Register No
+                  </Label>
+                </div>
+                <Input
+                  value={formRollNo}
+                  onChange={(e) => setFormRollNo(e.target.value)}
+                  placeholder="713526TS058"
+                  className="rounded-xl border-outline-variant font-mono"
+                />
+              </div>
             </div>
 
             {/* Section (Mandatory for Student / President / VP, Optional for Developer / Faculty) */}
@@ -1165,32 +1210,36 @@ export function AccountManagementView() {
               </div>
             )}
 
-            {/* Roll Number */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Roll Number{' '}
-                  {(editRole === 'student' ||
-                    editRole === 'president' ||
-                    editRole === 'vice_president') && <span className="text-rose-500">*</span>}
-                </Label>
-                {editRole !== 'student' &&
-                  editRole !== 'president' &&
-                  editRole !== 'vice_president' && (
-                    <span className="text-[11px] text-on-surface-variant font-mono">Optional</span>
-                  )}
+            {/* NIAT ID (Mandatory) & Roll / Register Number */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-on-surface">
+                    NIAT ID <span className="text-rose-500">*</span>
+                  </Label>
+                </div>
+                <Input
+                  value={editNiatId}
+                  onChange={(e) => setEditNiatId(e.target.value)}
+                  placeholder="N00A00A0123"
+                  required
+                  className="rounded-xl border-outline-variant font-mono"
+                />
               </div>
-              <Input
-                value={editRollNo}
-                onChange={(e) => setEditRollNo(e.target.value)}
-                placeholder="21CS042"
-                required={
-                  editRole === 'student' ||
-                  editRole === 'president' ||
-                  editRole === 'vice_president'
-                }
-                className="rounded-xl border-outline-variant"
-              />
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-on-surface">
+                    Roll / Register No
+                  </Label>
+                </div>
+                <Input
+                  value={editRollNo}
+                  onChange={(e) => setEditRollNo(e.target.value)}
+                  placeholder="713526TS058"
+                  className="rounded-xl border-outline-variant font-mono"
+                />
+              </div>
             </div>
 
             {/* Section */}

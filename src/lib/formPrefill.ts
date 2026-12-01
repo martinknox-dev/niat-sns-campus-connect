@@ -79,6 +79,7 @@ export type ProfileFieldKey =
   | 'grade12_state'
   | 'grade12_district'
   | 'grade12_block'
+  | 'niat_id'
   | 'roll_no'
   | 'section';
 
@@ -289,10 +290,18 @@ export const PROFILE_PREFILL_FIELDS: ProfileFieldMeta[] = [
     category: 'student',
   },
   {
+    key: 'niat_id',
+    label: 'NIAT ID',
+    shortLabel: 'NIAT ID',
+    placeholder: 'N00A00A0123',
+    inputType: 'text',
+    category: 'student',
+  },
+  {
     key: 'roll_no',
-    label: 'College Roll Number',
-    shortLabel: 'Roll No',
-    placeholder: 'e.g. 23CS104',
+    label: 'Roll / Register Number',
+    shortLabel: 'Roll / Reg No',
+    placeholder: 'e.g. 713526TS058',
     inputType: 'text',
     category: 'student',
   },
@@ -785,6 +794,7 @@ const SNAKE_TO_STUDENT_PROP: Record<Exclude<ProfileFieldKey, 'section'>, keyof S
   grade12_state: 'grade12State',
   grade12_district: 'grade12District',
   grade12_block: 'grade12Block',
+  niat_id: 'niatId',
   roll_no: 'rollNo',
 };
 
@@ -1076,7 +1086,10 @@ export function matchLabelToProfileKey(
   if (/\bgender\b|\bsex\b/.test(label)) {
     return 'gender';
   }
-  if (/roll\s*(no|num|number)|register\s*(no|num|number)|\breg\s*(no|num)\b|niat\s*id|student\s*id|admission\s*(no|num|number)/.test(label)) {
+  if (/\bniat\s*id\b|\bniat\s*(roll|reg|code|number)\b/.test(label)) {
+    return 'niat_id';
+  }
+  if (/roll\s*(no|num|number)|register\s*(no|num|number)|\breg\s*(no|num|number)\b|university\s*(reg|roll)|college\s*id|student\s*id|admission\s*(no|num|number)/.test(label)) {
     return 'roll_no';
   }
   if (/\bsection\b|\bsec\b/.test(label)) {

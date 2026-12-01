@@ -81,6 +81,7 @@ const fallbackDefaultProfile: Profile = {
   father_phone: null,
   father_email: null,
   roll_no: null,
+  niat_id: null,
   register_no: null,
   section: null,
   branch: null,
@@ -259,6 +260,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           roll_no:
             (sessionUser.user_metadata?.roll_no as string) ||
             fallbackDefaultProfile.roll_no,
+          niat_id:
+            (sessionUser.user_metadata?.niat_id as string) ||
+            fallbackDefaultProfile.niat_id,
           section:
             (sessionUser.user_metadata?.section as 'A' | 'B') ||
             fallbackDefaultProfile.section,

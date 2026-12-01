@@ -3,6 +3,7 @@ import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { CampusAppShell } from '@/components/dashboard/CampusAppShell';
+import { FormKeyboardNavigation } from '@/components/providers/FormKeyboardNavigation';
 import { Toaster } from '@/components/ui/sonner';
 
 const inter = Inter({
@@ -55,6 +56,7 @@ export default function RootLayout({
       </head>
       <body className="bg-surface font-sans text-on-surface antialiased overflow-x-hidden">
         <AuthProvider>
+          <FormKeyboardNavigation />
           <CampusAppShell>
             {children}
           </CampusAppShell>

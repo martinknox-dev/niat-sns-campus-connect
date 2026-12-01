@@ -38,6 +38,7 @@ export interface StudentProfile {
   fatherPhone?: string;
   fatherEmail?: string;
   rollNo: string;
+  niatId?: string;
   section: Section;
   branch?: string;
   email: string;

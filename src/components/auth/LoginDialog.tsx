@@ -76,8 +76,8 @@ export function LoginDialog() {
     const trimmedIdentifier = identifier.trim()
     if (!trimmedIdentifier) {
       setEmailError(true)
-      setEmailErrorMessage('Enter your roll number or institutional email')
-      setErrorMessage('Please enter your roll number or institutional email.')
+      setEmailErrorMessage('Enter your NIAT ID, roll number, or institutional email')
+      setErrorMessage('Please enter your NIAT ID, roll number, or institutional email.')
       return
     }
     if (!password) {
@@ -149,13 +149,13 @@ export function LoginDialog() {
 
       {/* Form */}
       <form onSubmit={handleSignIn} className="space-y-5">
-        {/* Input 1: Roll Number / Institutional Email */}
+        {/* Input 1: NIAT ID / Roll Number / Institutional Email */}
         <div className="space-y-1.5">
           <Label
             htmlFor="identifier"
             className="text-sm font-semibold text-on-surface"
           >
-            Roll Number / Institutional Email
+            NIAT ID / Roll No / Institutional Email
           </Label>
           <Input
             id="identifier"
@@ -178,7 +178,7 @@ export function LoginDialog() {
           />
           {emailError && (
             <p className="text-xs text-rose-600 dark:text-rose-400 font-medium pt-0.5">
-              {emailErrorMessage || 'Enter your roll number or institutional email'}
+              {emailErrorMessage || 'Enter your NIAT ID, roll number, or institutional email'}
             </p>
           )}
         </div>

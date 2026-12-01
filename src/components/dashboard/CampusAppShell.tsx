@@ -139,6 +139,10 @@ export function CampusAppShell({
       user?.roll_no ||
       (authUser?.user_metadata?.roll_no as string) ||
       '',
+    niatId:
+      user?.niat_id ||
+      (authUser?.user_metadata?.niat_id as string) ||
+      '',
     section:
       user?.section ||
       (authUser?.user_metadata?.section as any) ||

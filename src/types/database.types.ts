@@ -1190,6 +1190,7 @@ export type Database = {
           nationality: string | null
           native_district: string | null
           nativity: string | null
+          niat_id: string | null
           parent_annual_income: string | null
           parent_occupation: string | null
           permanent_address: string | null
@@ -1285,6 +1286,7 @@ export type Database = {
           nationality?: string | null
           native_district?: string | null
           nativity?: string | null
+          niat_id?: string | null
           parent_annual_income?: string | null
           parent_occupation?: string | null
           permanent_address?: string | null
@@ -1380,6 +1382,7 @@ export type Database = {
           nationality?: string | null
           native_district?: string | null
           nativity?: string | null
+          niat_id?: string | null
           parent_annual_income?: string | null
           parent_occupation?: string | null
           permanent_address?: string | null
@@ -2020,8 +2023,9 @@ export type Database = {
           p_club_id?: string | null
           p_email: string
           p_full_name: string
+          p_niat_id?: string | null
           p_password: string
-          p_roll_no: string
+          p_roll_no: string | null
           p_section?: string | null
           p_system_role: string
         }
@@ -2042,6 +2046,7 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          niat_id: string
           roll_no: string
           section: Database["public"]["Enums"]["user_section"]
           system_role: Database["public"]["Enums"]["system_role"]
@@ -2054,6 +2059,7 @@ export type Database = {
           p_full_name: string
           p_new_email?: string | null
           p_new_password?: string | null
+          p_niat_id?: string | null
           p_roll_no?: string | null
           p_section?: string | null
           p_system_role: string

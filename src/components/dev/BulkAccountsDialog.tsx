@@ -48,6 +48,7 @@ interface BulkCreateRow {
   rowKey: string
   fullName: string
   email: string
+  niatId: string
   rollNo: string
   password: string
   systemRole: SystemRole
@@ -61,6 +62,7 @@ interface BulkEditRow {
   userId: string
   fullName: string
   email: string
+  niatId: string
   rollNo: string
   newPassword: string
   systemRole: SystemRole
@@ -98,6 +100,7 @@ function makeEmptyCreateRow(
     rowKey: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     fullName: '',
     email: '',
+    niatId: '',
     rollNo: '',
     password,
     systemRole: role,
@@ -197,6 +200,7 @@ export function BulkAccountsDialog({
           userId: acc.id,
           fullName: acc.full_name || '',
           email: acc.email || '',
+          niatId: acc.niat_id || '',
           rollNo: acc.roll_no || '',
           newPassword: '',
           systemRole: acc.system_role,
@@ -224,16 +228,27 @@ export function BulkAccountsDialog({
     return map
   }, [existingAccounts])
 
+  const existingNiatSet = useMemo(() => {
+    const map = new Map<string, string>()
+    existingAccounts.forEach((a) => {
+      if (a.niat_id) map.set(a.niat_id.trim().toLowerCase(), a.id)
+    })
+    return map
+  }, [existingAccounts])
+
   // Client-side validation for Create rows
   const createValidation = useMemo(() => {
     const seenEmails = new Map<string, number>()
     const seenRolls = new Map<string, number>()
+    const seenNiats = new Map<string, number>()
 
-    createRows.forEach((r, idx) => {
+    createRows.forEach((r) => {
       const em = r.email.trim().toLowerCase()
       const rl = r.rollNo.trim().toLowerCase()
+      const ni = r.niatId.trim().toLowerCase()
       if (em) seenEmails.set(em, (seenEmails.get(em) || 0) + 1)
       if (rl) seenRolls.set(rl, (seenRolls.get(rl) || 0) + 1)
+      if (ni) seenNiats.set(ni, (seenNiats.get(ni) || 0) + 1)
     })
 
     return createRows.map((row) => {
@@ -242,6 +257,7 @@ export function BulkAccountsDialog({
         email: row.email,
         password: row.password,
         systemRole: row.systemRole,
+        niatId: row.niatId,
         rollNo: row.rollNo,
         section: row.section,
         clubId: row.clubId || null,
@@ -269,34 +285,46 @@ export function BulkAccountsDialog({
         return 'Duplicate email in batch.'
       }
 
-      const rl = row.rollNo.trim().toLowerCase()
-      if (existingRollSet.has(rl)) {
+      const ni = row.niatId.trim().toLowerCase()
+      if (existingNiatSet.has(ni)) {
         return 'NIAT ID already exists in system.'
       }
-      if ((seenRolls.get(rl) || 0) > 1) {
+      if ((seenNiats.get(ni) || 0) > 1) {
         return 'Duplicate NIAT ID in batch.'
+      }
+
+      const rl = row.rollNo.trim().toLowerCase()
+      if (existingRollSet.has(rl)) {
+        return 'Roll / Register Number already exists in system.'
+      }
+      if ((seenRolls.get(rl) || 0) > 1) {
+        return 'Duplicate Roll / Register Number in batch.'
       }
 
       return null
     })
-  }, [createRows, existingEmailSet, existingRollSet])
+  }, [createRows, existingEmailSet, existingRollSet, existingNiatSet])
 
   // Client-side validation for Edit rows
   const editValidation = useMemo(() => {
     const seenEmails = new Map<string, number>()
     const seenRolls = new Map<string, number>()
+    const seenNiats = new Map<string, number>()
 
     editRows.forEach((r) => {
       const em = r.email.trim().toLowerCase()
       const rl = r.rollNo.trim().toLowerCase()
+      const ni = r.niatId.trim().toLowerCase()
       if (em) seenEmails.set(em, (seenEmails.get(em) || 0) + 1)
       if (rl) seenRolls.set(rl, (seenRolls.get(rl) || 0) + 1)
+      if (ni) seenNiats.set(ni, (seenNiats.get(ni) || 0) + 1)
     })
 
     return editRows.map((row) => {
       const parsed = accountUpdateSchema.safeParse({
         fullName: row.fullName,
         systemRole: row.systemRole,
+        niatId: row.niatId,
         rollNo: row.rollNo,
         section: row.section,
         newEmail: row.email || '',
@@ -327,18 +355,27 @@ export function BulkAccountsDialog({
         return 'Duplicate email in selection.'
       }
 
+      const ni = row.niatId.trim().toLowerCase()
+      const existingNiatOwner = existingNiatSet.get(ni)
+      if (existingNiatOwner && existingNiatOwner !== row.userId) {
+        return 'NIAT ID belongs to another user.'
+      }
+      if (ni && (seenNiats.get(ni) || 0) > 1) {
+        return 'Duplicate NIAT ID in selection.'
+      }
+
       const rl = row.rollNo.trim().toLowerCase()
       const existingRollOwner = existingRollSet.get(rl)
       if (existingRollOwner && existingRollOwner !== row.userId) {
-        return 'NIAT ID belongs to another user.'
+        return 'Roll / Register Number belongs to another user.'
       }
       if (rl && (seenRolls.get(rl) || 0) > 1) {
-        return 'Duplicate NIAT ID in selection.'
+        return 'Duplicate Roll / Register Number in selection.'
       }
 
       return null
     })
-  }, [editRows, existingEmailSet, existingRollSet])
+  }, [editRows, existingEmailSet, existingRollSet, existingNiatSet])
 
   const handleParsePaste = () => {
     const lines = pasteText
@@ -373,6 +410,7 @@ export function BulkAccountsDialog({
       const [
         rawName = '',
         rawEmail = '',
+        rawNiatId = '',
         rawRoll = '',
         rawPassword = '',
         rawRole = '',
@@ -380,7 +418,7 @@ export function BulkAccountsDialog({
         rawClub = '',
       ] = cols
 
-      if (!rawName && !rawEmail && !rawRoll) return
+      if (!rawName && !rawEmail && !rawNiatId && !rawRoll) return
 
       const matchedClub = rawClub
         ? clubsList.find(
@@ -394,6 +432,7 @@ export function BulkAccountsDialog({
         rowKey: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
         fullName: rawName,
         email: rawEmail,
+        niatId: rawNiatId,
         rollNo: rawRoll,
         password: rawPassword || batchDefaultPassword,
         systemRole: rawRole
@@ -411,7 +450,7 @@ export function BulkAccountsDialog({
     }
 
     const nonEmptyExisting = createRows.filter(
-      (r) => r.fullName.trim() || r.email.trim() || r.rollNo.trim()
+      (r) => r.fullName.trim() || r.email.trim() || r.niatId.trim() || r.rollNo.trim()
     )
     setCreateRows([...nonEmptyExisting, ...parsed])
     setPasteText('')
@@ -465,7 +504,14 @@ export function BulkAccountsDialog({
     // Ignore completely blank trailing rows if there's at least 1 populated row
     const activeEntries = createRows
       .map((row, idx) => ({ row, err: createValidation[idx] }))
-      .filter(({ row }) => row.fullName.trim() || row.email.trim() || row.rollNo.trim() || row.password)
+      .filter(
+        ({ row }) =>
+          row.fullName.trim() ||
+          row.email.trim() ||
+          row.niatId.trim() ||
+          row.rollNo.trim() ||
+          row.password
+      )
 
     if (activeEntries.length === 0) {
       toast.error('Please fill in at least one account row.')
@@ -483,7 +529,8 @@ export function BulkAccountsDialog({
       const payload = activeEntries.map(({ row }) => ({
         full_name: row.fullName.trim(),
         email: row.email.trim().toLowerCase(),
-        roll_no: row.rollNo.trim(),
+        niat_id: row.niatId.trim(),
+        roll_no: row.rollNo.trim() || null,
         password: row.password,
         system_role: row.systemRole,
         section: row.section === 'none' ? null : row.section,
@@ -556,6 +603,7 @@ export function BulkAccountsDialog({
       const payload = editRows.map((row) => ({
         user_id: row.userId,
         full_name: row.fullName.trim(),
+        niat_id: row.niatId.trim(),
         roll_no: row.rollNo.trim() || null,
         section: row.section === 'none' ? null : row.section,
         system_role: row.systemRole,
@@ -775,7 +823,7 @@ export function BulkAccountsDialog({
                       <span className="text-[11px] font-mono text-on-surface-variant">
                         Columns (comma, tab, or pipe):{' '}
                         <strong className="text-on-surface">
-                          Full Name, Institutional Email, NIAT ID, Password, Role, Section, Club
+                          Full Name, Institutional Email, NIAT ID, Roll / Reg No, Password, Role, Section, Club
                         </strong>
                       </span>
                     </div>
@@ -784,7 +832,7 @@ export function BulkAccountsDialog({
                       onChange={(e) => setPasteText(e.target.value)}
                       rows={4}
                       placeholder={
-                        'Arun Kumar\tarun@snsct.org\t24NIAT001\tPass@123\tstudent\tA\nPriya Nair\tpriya@snsct.org\t24NIAT002\tPass@123\tstudent\tB'
+                        'Arun Kumar\tarun@snsct.org\tN00A00A0123\t713526TS058\tPass@123\tstudent\tA\nPriya Nair\tpriya@snsct.org\tN00A00A0124\t713526TS059\tPass@123\tstudent\tB'
                       }
                       className="text-xs font-mono rounded-xl border-outline-variant"
                     />
@@ -900,13 +948,14 @@ export function BulkAccountsDialog({
           <div className="flex-1 overflow-auto p-4">
             {mode === 'create' ? (
               <div className="overflow-x-auto border border-outline-variant/40 rounded-xl">
-                <table className="w-full text-left border-collapse min-w-[920px]">
+                <table className="w-full text-left border-collapse min-w-[1060px]">
                   <thead>
                     <tr className="bg-surface-container-low border-b border-outline-variant/40 text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">
                       <th className="py-2.5 px-2.5 w-8">#</th>
                       <th className="py-2.5 px-2">Full Name *</th>
                       <th className="py-2.5 px-2">Institutional Email *</th>
                       <th className="py-2.5 px-2">NIAT ID *</th>
+                      <th className="py-2.5 px-2">Roll / Reg No</th>
                       <th className="py-2.5 px-2">Password *</th>
                       <th className="py-2.5 px-2 w-[140px]">Role</th>
                       <th className="py-2.5 px-2 w-[100px]">Section</th>
@@ -919,6 +968,7 @@ export function BulkAccountsDialog({
                       const hasContent = Boolean(
                         row.fullName.trim() ||
                           row.email.trim() ||
+                          row.niatId.trim() ||
                           row.rollNo.trim() ||
                           row.password
                       )
@@ -966,6 +1016,22 @@ export function BulkAccountsDialog({
                             </td>
                             <td className="py-2 px-1.5">
                               <Input
+                                value={row.niatId}
+                                onChange={(e) =>
+                                  setCreateRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, niatId: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="N00A00A0123"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
                                 value={row.rollNo}
                                 onChange={(e) =>
                                   setCreateRows((prev) =>
@@ -976,7 +1042,7 @@ export function BulkAccountsDialog({
                                     )
                                   )
                                 }
-                                placeholder="24NIAT001"
+                                placeholder="713526TS058"
                                 className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
                               />
                             </td>
@@ -1096,7 +1162,7 @@ export function BulkAccountsDialog({
                           </tr>
                           {rowErr && (
                             <tr className="bg-rose-500/[0.05]">
-                              <td colSpan={9} className="px-3 py-1 text-[11px] text-rose-600 dark:text-rose-400">
+                              <td colSpan={10} className="px-3 py-1 text-[11px] text-rose-600 dark:text-rose-400">
                                 <span className="inline-flex items-center gap-1.5 font-medium">
                                   <AlertCircle className="w-3 h-3 shrink-0" />
                                   Row {idx + 1}: {rowErr}
@@ -1117,12 +1183,13 @@ export function BulkAccountsDialog({
               </div>
             ) : (
               <div className="overflow-x-auto border border-outline-variant/40 rounded-xl">
-                <table className="w-full text-left border-collapse min-w-[920px]">
+                <table className="w-full text-left border-collapse min-w-[1060px]">
                   <thead>
                     <tr className="bg-surface-container-low border-b border-outline-variant/40 text-[11px] font-mono uppercase tracking-wider text-on-surface-variant">
                       <th className="py-2.5 px-2.5 w-8">#</th>
                       <th className="py-2.5 px-2">Full Name *</th>
-                      <th className="py-2.5 px-2">NIAT ID</th>
+                      <th className="py-2.5 px-2">NIAT ID *</th>
+                      <th className="py-2.5 px-2">Roll / Reg No</th>
                       <th className="py-2.5 px-2">Institutional Email</th>
                       <th className="py-2.5 px-2 w-[140px]">Role</th>
                       <th className="py-2.5 px-2 w-[105px]">Section</th>
@@ -1157,6 +1224,22 @@ export function BulkAccountsDialog({
                             </td>
                             <td className="py-2 px-1.5">
                               <Input
+                                value={row.niatId}
+                                onChange={(e) =>
+                                  setEditRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey
+                                        ? { ...r, niatId: e.target.value, serverError: null }
+                                        : r
+                                    )
+                                  )
+                                }
+                                placeholder="N00A00A0123"
+                                className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
+                              />
+                            </td>
+                            <td className="py-2 px-1.5">
+                              <Input
                                 value={row.rollNo}
                                 onChange={(e) =>
                                   setEditRows((prev) =>
@@ -1167,7 +1250,7 @@ export function BulkAccountsDialog({
                                     )
                                   )
                                 }
-                                placeholder="NIAT ID"
+                                placeholder="713526TS058"
                                 className="h-8 text-xs rounded-lg border-outline-variant/70 font-mono"
                               />
                             </td>
@@ -1302,7 +1385,7 @@ export function BulkAccountsDialog({
                           </tr>
                           {rowErr && (
                             <tr className="bg-rose-500/[0.05]">
-                              <td colSpan={9} className="px-3 py-1 text-[11px] text-rose-600 dark:text-rose-400">
+                              <td colSpan={10} className="px-3 py-1 text-[11px] text-rose-600 dark:text-rose-400">
                                 <span className="inline-flex items-center gap-1.5 font-medium">
                                   <AlertCircle className="w-3 h-3 shrink-0" />
                                   {row.fullName || `Row ${idx + 1}`}: {rowErr}

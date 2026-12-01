@@ -109,6 +109,8 @@ export type EventInput = z.infer<typeof eventSchema>
 // ---------------------------------------------------------------------------
 // 3. User Account Creation Schema
 // ---------------------------------------------------------------------------
+const NIAT_ID_PREFIX_ERROR = "Invalid NIAT ID. NIAT ID must start with 'N'."
+
 export const accountCreateSchema = z
   .object({
     fullName: z
@@ -128,10 +130,14 @@ export const accountCreateSchema = z
         message: 'Please select a valid system role.',
       }
     ),
-    rollNo: z
+    rollNo: z.string().trim().optional().nullable(),
+    niatId: z
       .string()
       .trim()
-      .min(1, 'NIAT ID (Roll Number) is mandatory for account creation.'),
+      .min(1, 'NIAT ID is mandatory for account creation.')
+      .refine((val) => val.startsWith('N'), {
+        message: NIAT_ID_PREFIX_ERROR,
+      }),
     section: z.enum(['A', 'B', 'none']).default('none'),
     clubId: z.string().trim().optional().nullable(),
     avatarUrl: z
@@ -174,6 +180,13 @@ export const accountUpdateSchema = z
       }
     ),
     rollNo: z.string().trim().optional().nullable(),
+    niatId: z
+      .string()
+      .trim()
+      .min(1, 'NIAT ID is mandatory.')
+      .refine((val) => val.startsWith('N'), {
+        message: NIAT_ID_PREFIX_ERROR,
+      }),
     section: z.enum(['A', 'B', 'none']).default('none'),
     newEmail: z
       .string()
@@ -198,22 +211,6 @@ export const accountUpdateSchema = z
         message: 'Avatar URL must begin with http:// or https://',
       }),
   })
-  .refine(
-    (data) => {
-      const isStudentOrLeader =
-        data.systemRole === 'student' ||
-        data.systemRole === 'president' ||
-        data.systemRole === 'vice_president'
-      if (isStudentOrLeader) {
-        return Boolean(data.rollNo && data.rollNo.trim().length > 0)
-      }
-      return true
-    },
-    {
-      message: 'NIAT ID (Roll Number) is mandatory for students and club leaders.',
-      path: ['rollNo'],
-    }
-  )
   .refine(
     (data) => {
       if (data.systemRole === 'president') {
@@ -465,6 +462,15 @@ export const studentProfileSchema = z.object({
     .max(120, 'Full name cannot exceed 120 characters.')
     .optional()
     .nullable(),
+  niat_id: z
+    .string()
+    .trim()
+    .max(40, 'NIAT ID cannot exceed 40 characters.')
+    .optional()
+    .nullable()
+    .refine((val) => !val || val.startsWith('N'), {
+      message: NIAT_ID_PREFIX_ERROR,
+    }),
   student_first_name: z.string().trim().max(80).optional().nullable(),
   student_last_name: z.string().trim().max(80).optional().nullable(),
   mother_full_name: z.string().trim().max(120).optional().nullable(),
