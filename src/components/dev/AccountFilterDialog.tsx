@@ -106,7 +106,7 @@ export function AccountFilterDialog({
               <Users className="w-3.5 h-3.5 text-primary" />
               <span>System Role</span>
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { id: 'all', label: 'All Roles' },
                 { id: 'student', label: 'Student' },
@@ -178,7 +178,7 @@ export function AccountFilterDialog({
               <Layers className="w-3.5 h-3.5 text-primary" />
               <span>Class / Section Scope</span>
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { id: 'all', label: 'All' },
                 { id: 'A', label: 'Sec A' },
@@ -226,7 +226,7 @@ export function AccountFilterDialog({
               <ImageIcon className="w-3.5 h-3.5 text-primary" />
               <span>Avatar / Profile Setup</span>
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { id: 'all', label: 'All Accounts' },
                 { id: 'has_avatar', label: 'Has Avatar' },

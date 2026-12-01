@@ -1596,7 +1596,7 @@ export function AccessControlView() {
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-outline-variant/60 bg-surface-container/40">
-                <th className="py-3.5 px-4 text-xs font-bold font-sans text-on-surface min-w-[250px] sticky left-0 bg-surface-container-lowest/95 backdrop-blur-xs z-10 border-r border-outline-variant/40">
+                <th className="py-3.5 px-4 text-xs font-bold font-sans text-on-surface min-w-[140px] sm:min-w-[250px] sticky left-0 bg-surface-container-lowest/95 backdrop-blur-xs z-10 border-r border-outline-variant/40">
                   {viewMode === 'modules' ? 'Campus Module' : 'Permission / Capability'}
                 </th>
                 {activeColumns.map((col) => (

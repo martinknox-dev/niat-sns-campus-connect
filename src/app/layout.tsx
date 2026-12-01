@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
@@ -20,6 +20,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'NIAT × SNSCT Clubs & Compliance Portal',
   description: 'Official student community, notices, circulars, and compliance dashboard for NIAT × SNSCT Clubs.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -48,7 +53,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="bg-surface font-sans text-on-surface antialiased">
+      <body className="bg-surface font-sans text-on-surface antialiased overflow-x-hidden">
         <AuthProvider>
           <CampusAppShell>
             {children}

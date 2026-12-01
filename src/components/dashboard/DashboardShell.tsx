@@ -134,7 +134,7 @@ const AccountManagementView = dynamic(
   () => import('../dev/AccountManagementView').then((m) => m.AccountManagementView),
   {
     loading: () => (
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         <AccountTableSkeleton rows={6} />
       </div>
     ),
@@ -145,7 +145,7 @@ const ClubManagementView = dynamic(
   () => import('../dev/ClubManagementView').then((m) => m.ClubManagementView),
   {
     loading: () => (
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         <ClubManagementGridSkeleton count={6} />
       </div>
     ),
@@ -156,7 +156,7 @@ const SystemLogsView = dynamic(
   () => import('../dev/SystemLogsView').then((m) => m.SystemLogsView),
   {
     loading: () => (
-      <div className="max-w-7xl mx-auto px-6 py-8 flex items-center justify-center min-h-[300px]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 flex items-center justify-center min-h-[300px]">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     ),
@@ -167,7 +167,7 @@ const ClassesManagementView = dynamic(
   () => import('../views/ClassesManagementView').then((m) => m.ClassesManagementView),
   {
     loading: () => (
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         <ClubManagementGridSkeleton count={4} />
       </div>
     ),
@@ -178,7 +178,7 @@ const ReviewSubmissionsView = dynamic(
   () => import('../views/ReviewSubmissionsView').then((m) => m.ReviewSubmissionsView),
   {
     loading: () => (
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         <EventsGridSkeleton count={4} />
       </div>
     ),
@@ -325,7 +325,10 @@ export function DashboardShell({
     return () => unsubscribe();
   }, []);
 
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+
   const handleSelectView = (view: DashboardView) => {
+    setIsMobileNavOpen(false);
     setCurrentView(view);
     const targetRoute = VIEW_TO_ROUTE[view] || '/';
     router.push(targetRoute);
@@ -564,7 +567,7 @@ export function DashboardShell({
 
   return (
     <CampusDataContext.Provider value={campusContextValue}>
-      <div className="min-h-screen bg-surface">
+      <div className="min-h-screen bg-surface overflow-x-clip">
         {/* 1. Global Top Navigation Bar */}
         <TopNavbar
           student={student}
@@ -572,19 +575,23 @@ export function DashboardShell({
           onMarkAsRead={handleMarkNotifRead}
           onMarkAllAsRead={handleMarkAllNotifsRead}
           onClearAll={handleClearAllNotifs}
+          isMobileNavOpen={isMobileNavOpen}
+          onToggleMobileNav={() => setIsMobileNavOpen((prev) => !prev)}
         />
 
-        {/* 2. Side Navigation Rail (w-72 width preventing badge overlap) */}
+        {/* 2. Side Navigation Rail (Slide-over drawer on mobile, fixed rail on desktop) */}
         <SidebarNav
           currentView={currentView}
           onSelectView={handleSelectView}
           pendingFormsCount={pendingFormsCount}
           eventsCount={decoratedEvents.length}
           reportsCount={reports.length}
+          isMobileOpen={isMobileNavOpen}
+          onCloseMobile={() => setIsMobileNavOpen(false)}
         />
 
-        {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 and header h-16) */}
-        <div className="pl-72">
+        {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 on lg+ and header h-16) */}
+        <div className="lg:pl-72 min-w-0">
           <main className="w-full pt-16 bg-surface min-h-screen">
             {children ? (
               children
@@ -655,13 +662,13 @@ export function DashboardShell({
                 )}
 
                 {currentView === 'classes' && (
-                  <div className="max-w-7xl mx-auto px-6 py-8">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
                     <ClassesManagementView />
                   </div>
                 )}
 
                 {currentView === 'reviews' && (
-                  <div className="max-w-7xl mx-auto px-6 py-8">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
                     <ReviewSubmissionsView />
                   </div>
                 )}
@@ -669,19 +676,19 @@ export function DashboardShell({
                 {currentView === 'access-control' && <AccessControlView />}
 
                 {currentView === 'dev-accounts' && (
-                  <div className="max-w-7xl mx-auto px-6 py-8">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
                     <AccountManagementView />
                   </div>
                 )}
 
                 {currentView === 'dev-clubs' && (
-                  <div className="max-w-7xl mx-auto px-6 py-8">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
                     <ClubManagementView />
                   </div>
                 )}
 
                 {currentView === 'dev-logs' && (
-                  <div className="max-w-7xl mx-auto px-6 py-8">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
                     <SystemLogsView />
                   </div>
                 )}

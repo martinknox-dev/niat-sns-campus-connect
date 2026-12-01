@@ -353,9 +353,9 @@ export function SettingsDialog({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-3xl w-full p-0 overflow-hidden bg-surface-container-lowest border border-outline-variant/60 rounded-3xl shadow-2xl">
+        <DialogContent className="max-w-3xl w-[95vw] max-h-[92dvh] flex flex-col p-0 overflow-hidden bg-surface-container-lowest border border-outline-variant/60 rounded-2xl sm:rounded-3xl shadow-2xl">
           {/* Header */}
-          <DialogHeader className="p-6 pb-4 border-b border-surface-container">
+          <DialogHeader className="p-4 sm:p-6 pb-3 sm:pb-4 border-b border-surface-container shrink-0 text-left">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
                 <Sliders className="w-5 h-5" />
@@ -372,9 +372,9 @@ export function SettingsDialog({
           </DialogHeader>
 
           {/* Modal Body with Sidebar Tabs */}
-          <div className="flex flex-col md:flex-row min-h-[460px]">
+          <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
             {/* Sidebar Tab List */}
-            <div className="w-full md:w-60 p-4 border-b md:border-b-0 md:border-r border-surface-container bg-surface-container-low/40 space-y-1.5 shrink-0">
+            <div className="w-full md:w-60 p-3 sm:p-4 border-b md:border-b-0 md:border-r border-surface-container bg-surface-container-low/40 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-visible shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('general')}
@@ -427,7 +427,7 @@ export function SettingsDialog({
             </div>
 
             {/* Tab Content Panel */}
-            <div className="flex-1 p-6 pr-4 overflow-y-auto max-h-[550px]">
+            <div className="flex-1 p-4 sm:p-6 overflow-y-auto">
               {/* TAB 1: GENERAL & THEME */}
               {activeTab === 'general' && (
                 <div className="space-y-6">
@@ -436,11 +436,11 @@ export function SettingsDialog({
                     <label className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
                       Appearance Theme
                     </label>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-3 gap-2 sm:gap-3">
                       <button
                         type="button"
                         onClick={() => handleSetTheme('system')}
-                        className={`flex flex-col items-center justify-center p-3.5 rounded-2xl border transition-all text-center ${
+                        className={`flex flex-col items-center justify-center p-2.5 sm:p-3.5 rounded-2xl border transition-all text-center ${
                           currentTheme === 'system'
                             ? 'border-primary bg-primary/5 text-primary ring-2 ring-primary/20'
                             : 'border-outline-variant/60 bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container'

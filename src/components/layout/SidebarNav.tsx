@@ -28,6 +28,7 @@ import { DashboardView } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { VIEW_TO_ROUTE } from '@/components/dashboard/DashboardShell';
 import { createClient } from '@/lib/supabase/client';
+import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -42,6 +43,8 @@ interface SidebarNavProps {
   pendingFormsCount: number;
   eventsCount?: number;
   reportsCount?: number;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 export function SidebarNav({
@@ -50,6 +53,8 @@ export function SidebarNav({
   pendingFormsCount,
   eventsCount = 0,
   reportsCount = 0,
+  isMobileOpen = false,
+  onCloseMobile,
 }: SidebarNavProps) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
@@ -240,8 +245,21 @@ export function SidebarNav({
   }, [currentView, eventsCount, reportsCount]);
 
   return (
-    <aside className="fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest z-30 flex flex-col justify-between py-space-md shadow-[0_1px_8px_rgba(0,0,0,0.02)] border-r border-surface-container">
-      <div className="flex flex-col px-3 overflow-y-auto custom-scrollbar-thin flex-1 pb-4">
+    <>
+      {isMobileOpen && (
+        <div
+          onClick={onCloseMobile}
+          aria-hidden="true"
+          className="fixed inset-0 top-16 bg-black/45 backdrop-blur-xs z-30 lg:hidden animate-in fade-in duration-150"
+        />
+      )}
+      <aside
+        className={cn(
+          'fixed left-0 top-16 bottom-0 w-72 max-w-[85vw] bg-surface-container-lowest z-40 lg:z-30 flex flex-col justify-between py-space-md shadow-[0_1px_16px_rgba(0,0,0,0.12)] lg:shadow-[0_1px_8px_rgba(0,0,0,0.02)] border-r border-surface-container transition-transform duration-200 ease-out',
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        )}
+      >
+        <div className="flex flex-col px-3 overflow-y-auto custom-scrollbar-thin flex-1 pb-4">
         {/* Core Navigation */}
         <nav className="space-y-1.5">
           {/* 1. Home / Circulars */}
@@ -733,7 +751,10 @@ export function SidebarNav({
             className="w-64 rounded-2xl p-1.5 border border-outline-variant/60 bg-surface-container-lowest shadow-xl"
           >
             <DropdownMenuItem
-              onClick={() => setHelpDialogState({ open: true, mode: 'support' })}
+              onClick={() => {
+                onCloseMobile?.();
+                setHelpDialogState({ open: true, mode: 'support' });
+              }}
               className="rounded-xl px-3 py-2.5 cursor-pointer flex items-start gap-2.5 focus:bg-surface-container"
             >
               <LifeBuoy className="w-4 h-4 text-primary shrink-0 mt-0.5" />
@@ -745,7 +766,10 @@ export function SidebarNav({
               </div>
             </DropdownMenuItem>
             <DropdownMenuItem
-              onClick={() => setHelpDialogState({ open: true, mode: 'suggestion' })}
+              onClick={() => {
+                onCloseMobile?.();
+                setHelpDialogState({ open: true, mode: 'suggestion' });
+              }}
               className="rounded-xl px-3 py-2.5 cursor-pointer flex items-start gap-2.5 focus:bg-surface-container mt-0.5"
             >
               <Lightbulb className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
@@ -760,11 +784,12 @@ export function SidebarNav({
         </DropdownMenu>
       </div>
 
-      <HelpSupportDialog
-        open={helpDialogState.open}
-        mode={helpDialogState.mode}
-        onOpenChange={(open) => setHelpDialogState((prev) => ({ ...prev, open }))}
-      />
-    </aside>
+        <HelpSupportDialog
+          open={helpDialogState.open}
+          mode={helpDialogState.mode}
+          onOpenChange={(open) => setHelpDialogState((prev) => ({ ...prev, open }))}
+        />
+      </aside>
+    </>
   );
 }

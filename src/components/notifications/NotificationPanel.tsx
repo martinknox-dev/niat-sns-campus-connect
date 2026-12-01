@@ -92,7 +92,7 @@ export function NotificationPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-[60] flex justify-end">
       {/* Dimmed backdrop */}
       <div
         onClick={onClose}

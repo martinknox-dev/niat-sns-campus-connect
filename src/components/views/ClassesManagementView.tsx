@@ -1241,7 +1241,7 @@ export function ClassesManagementView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <Label className="text-xs font-semibold text-on-surface">Year</Label>
                 <Select value={String(formYear)} onValueChange={(val) => setFormYear(Number(val))}>
@@ -1386,7 +1386,7 @@ export function ClassesManagementView() {
               </Button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
               <div>
                 <Label className="text-xs font-semibold text-on-surface">Target Year</Label>
                 <Select value={String(promoteYear)} onValueChange={(val) => setPromoteYear(Number(val))}>

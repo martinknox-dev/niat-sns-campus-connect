@@ -595,8 +595,8 @@ export function ReportsManagementView({
           </div>
 
           {/* Search Box & Sort */}
-          <div className="flex items-center gap-2 flex-1 sm:w-auto">
-            <div className="relative min-w-[200px] flex-1 sm:w-64">
+          <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
+            <div className="relative w-full sm:w-64 flex-1">
               <Search className="w-3.5 h-3.5 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"

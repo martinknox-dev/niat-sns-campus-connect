@@ -126,7 +126,7 @@ export function FeedFilterDialog({
               <Layers className="w-3.5 h-3.5 text-primary" />
               <span>Class / Target Section</span>
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { id: 'ALL', label: 'All Sections' },
                 { id: 'A', label: 'Sec A' },
@@ -172,7 +172,7 @@ export function FeedFilterDialog({
             <label className="block font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
               Category
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { id: 'ALL', label: 'All' },
                 { id: 'announcements', label: 'Announcements' },
@@ -222,7 +222,7 @@ export function FeedFilterDialog({
               <Calendar className="w-3.5 h-3.5 text-primary" />
               <span>Timeframe</span>
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { id: 'ALL', label: 'Any Time' },
                 { id: '24h', label: 'Past 24h' },

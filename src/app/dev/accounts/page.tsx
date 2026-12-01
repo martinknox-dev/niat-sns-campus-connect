@@ -12,7 +12,7 @@ const AccountManagementView = dynamic(
 
 export default function DevAccountsPage() {
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
       <AccountManagementView />
     </div>
   )

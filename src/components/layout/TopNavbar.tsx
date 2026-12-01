@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Bell } from 'lucide-react';
+import { Bell, Menu, X } from 'lucide-react';
 import { StudentProfile } from '@/types';
 import { ThemeToggle } from './ThemeToggle';
 import { UserProfileMenu } from './UserProfileMenu';
@@ -14,6 +14,8 @@ interface TopNavbarProps {
   onMarkAsRead?: (id: string) => void;
   onMarkAllAsRead?: () => void;
   onClearAll?: () => void;
+  isMobileNavOpen?: boolean;
+  onToggleMobileNav?: () => void;
 }
 
 export function TopNavbar({
@@ -22,34 +24,48 @@ export function TopNavbar({
   onMarkAsRead = () => {},
   onMarkAllAsRead = () => {},
   onClearAll = () => {},
+  isMobileNavOpen = false,
+  onToggleMobileNav,
 }: TopNavbarProps) {
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-16 bg-surface-container-lowest z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border-b border-surface-container">
-      <div className="h-16 w-full px-gutter-lg flex items-center justify-between">
-        {/* Brand / Logo */}
-        <Link
-          href="/"
-          className="flex items-center gap-space-md hover:opacity-90 transition-opacity"
-        >
-          <img
-            alt="NIAT SNSCT Clubs Emblem"
-            className="h-8 w-auto object-contain"
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuANIhyD9HoxCJzlOEHDLhdNVAYTxJ6p1YfxeBwAIgt7nso65_vdKHNwbAY4rcgNTd6HUTZWkTrz_w8ATtAC-S5T5i6hDAZOXPzW_rpJl04mZDGOQpDlMsR9Nwp-yRYupUeGBg85h7CIB7eFwVy7rkGdcXADp5KzETWQ2skXBmYVeAG1lkeFeKJdnu6vKEng8R23QXA5bCCs4lp5FZsgTIjXcbCifJT8CRZnKJFWnJY0"
-          />
-          <div className="flex items-center gap-space-sm">
-            <span className="font-sans text-headline-sm font-semibold text-primary tracking-tight">
+    <header className="fixed top-0 left-0 right-0 h-16 bg-surface-container-lowest z-50 shadow-[0_1px_8px_rgba(0,0,0,0.04)] border-b border-surface-container">
+      <div className="h-16 w-full px-3 sm:px-6 flex items-center justify-between gap-2">
+        {/* Mobile Menu Trigger + Brand / Logo */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {onToggleMobileNav && (
+            <button
+              type="button"
+              onClick={onToggleMobileNav}
+              aria-label={isMobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMobileNavOpen}
+              className="lg:hidden w-9 h-9 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors active:scale-95 shrink-0"
+            >
+              {isMobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          )}
+
+          <Link
+            href="/"
+            className="flex items-center gap-2 sm:gap-space-md hover:opacity-90 transition-opacity min-w-0"
+          >
+            <img
+              alt="NIAT SNSCT Clubs Emblem"
+              className="h-7 sm:h-8 w-auto object-contain shrink-0"
+              src="https://lh3.googleusercontent.com/aida-public/AB6AXuANIhyD9HoxCJzlOEHDLhdNVAYTxJ6p1YfxeBwAIgt7nso65_vdKHNwbAY4rcgNTd6HUTZWkTrz_w8ATtAC-S5T5i6hDAZOXPzW_rpJl04mZDGOQpDlMsR9Nwp-yRYupUeGBg85h7CIB7eFwVy7rkGdcXADp5KzETWQ2skXBmYVeAG1lkeFeKJdnu6vKEng8R23QXA5bCCs4lp5FZsgTIjXcbCifJT8CRZnKJFWnJY0"
+            />
+            <span className="font-sans text-sm sm:text-headline-sm font-semibold text-primary tracking-tight truncate">
               NIAT × SNSCT Clubs
             </span>
-          </div>
-        </Link>
+          </Link>
+        </div>
 
         {/* Center / Right utilities */}
-        <div className="flex items-center gap-space-md">
-          <div className="flex items-center gap-space-xs">
+        <div className="flex items-center gap-1.5 sm:gap-space-md shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-space-xs">
             <ThemeToggle />
 
             {/* Notification bell button */}
@@ -68,7 +84,7 @@ export function TopNavbar({
             </button>
           </div>
 
-          <div className="h-6 w-px bg-surface-variant" />
+          <div className="hidden sm:block h-6 w-px bg-surface-variant" />
 
           {/* User Profile dropdown with Name, Roll No, Section pill */}
           <UserProfileMenu student={student} />

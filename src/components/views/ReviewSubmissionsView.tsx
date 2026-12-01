@@ -1280,7 +1280,7 @@ export function ReviewSubmissionsView() {
                       <Label className="text-xs font-semibold text-on-surface">Participation Type</Label>
                       <span className="text-[10px] text-on-surface-variant font-mono">Optional</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <button
                         type="button"
                         onClick={() => setEditParticipationType('')}
