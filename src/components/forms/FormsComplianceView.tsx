@@ -54,16 +54,11 @@ import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostVi
 import { usePostViews } from '@/hooks/usePostViews';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import { GoogleFormPrefillBuilder } from '@/components/forms/GoogleFormPrefillBuilder';
-import {
-  MissingProfileFieldsModal,
-  QuickCopyPocketModal,
-} from '@/components/forms/FormRegistrationDialogs';
+import { QuickCopyPocketModal } from '@/components/forms/FormRegistrationDialogs';
 import {
   formatSectionLabel,
-  getMissingProfileFieldsForUrl,
   isGoogleFormUrl,
   resolvePrefillTemplateUrl,
-  type ProfileFieldMeta,
 } from '@/lib/formPrefill';
 
 export type FormSortOption = 'deadline-asc' | 'deadline-desc' | 'title-asc' | 'newest';
@@ -247,13 +242,7 @@ export function FormsComplianceView({
     }
   }, [activeCategories, activeTab]);
 
-  // Dynamic Registration Resolver & Quick-Copy Pocket modals state
-  const [pendingFormLaunch, setPendingFormLaunch] = useState<{
-    title: string;
-    url: string;
-    formType?: string;
-    missingFields: ProfileFieldMeta[];
-  } | null>(null);
+  // Quick-Copy Pocket modal state
   const [pocketDialogState, setPocketDialogState] = useState<{
     title: string;
     url: string;
@@ -304,21 +293,9 @@ export function FormsComplianceView({
     }
   };
 
-  // Student "Register Now" resolver: checks missing {{key}} tokens -> resolves Google Forms OR opens external Quick-Copy Pocket
+  // Student "Register Now" resolver: opens Google Form with filled fields (leaving unfilled fields blank) OR external Quick-Copy Pocket
   const handleRegisterClick = (title: string, rawUrl: string, formType?: string) => {
-    const targetUrl = rawUrl.trim();
-    if (!targetUrl) {
-      toast.error('No registration URL is configured for this form.');
-      return;
-    }
-
-    const missingFields = getMissingProfileFieldsForUrl(targetUrl, student);
-    if (missingFields.length > 0) {
-      setPendingFormLaunch({ title, url: targetUrl, formType, missingFields });
-      return;
-    }
-
-    launchResolvedForm(title, targetUrl, formType, student);
+    launchResolvedForm(title, rawUrl, formType, student);
   };
 
   const isValidUuid = (id?: string) =>
@@ -1507,186 +1484,196 @@ export function FormsComplianceView({
 
       {/* CREATE COMPLIANCE FORM DIALOG (Authorities Only) */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent className="max-w-7xl w-[96vw] h-[94vh] max-h-[94vh] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-2xl flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-outline-variant/30 shrink-0">
             <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
               <Plus className="w-5 h-5 text-primary" />
               <span>Publish Compliance Form</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Create a new campus undertaking, survey, or compliance form for student cohorts.
+              Create a campus undertaking, registration, or compliance form.
             </DialogDescription>
           </DialogHeader>
 
-          {modalError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{modalError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSaveCreate} className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">
-                Form Title <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                value={createTitle}
-                onChange={(e) => setCreateTitle(e.target.value)}
-                placeholder="e.g. Sports & Gymnasium Access Undertaking"
-                className="rounded-xl border-outline-variant text-xs"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Issuer Name <span className="text-rose-500">*</span>
-                </Label>
-                <Input
-                  value={createIssuer}
-                  onChange={(e) => setCreateIssuer(e.target.value)}
-                  placeholder="e.g. Physical Education Director"
-                  className="rounded-xl border-outline-variant text-xs"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
-                <Select
-                  value={createTargetSection}
-                  onValueChange={(val: any) => setCreateTargetSection(val)}
-                  disabled={isScopedClassRep}
-                >
-                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select One..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    {!isScopedClassRep && <SelectItem value="ALL">All Section</SelectItem>}
-                    {(!isScopedClassRep || repSections.includes('A')) && (
-                      <SelectItem value="A">Section A Only</SelectItem>
-                    )}
-                    {(!isScopedClassRep || repSections.includes('B')) && (
-                      <SelectItem value="B">Section B Only</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Category <span className="text-rose-500">*</span>
-                </Label>
-                <Select
-                  value={createCategory}
-                  onValueChange={(val) => setCreateCategory(val)}
-                >
-                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select One..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
-                    <SelectItem value="Placement & Training">Placement & Training</SelectItem>
-                    <SelectItem value="Hostel & Campus Life">Hostel & Campus Life</SelectItem>
-                    <SelectItem value="Sports & Recreation">Sports & Recreation</SelectItem>
-                    <SelectItem value="Administrative">Administrative</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Form Type <span className="text-rose-500">*</span>
-                </Label>
-                <Select
-                  value={createFormType}
-                  onValueChange={(val: any) => setCreateFormType(val)}
-                >
-                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select One..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="google-form">Google Form</SelectItem>
-                    <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
-                    <SelectItem value="others">Others</SelectItem>
-                    <SelectItem value="custom">Custom</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {createFormType === 'custom' && (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Custom Form Type Name <span className="text-rose-500">*</span>
-                </Label>
-                <Input
-                  value={createCustomFormType}
-                  onChange={(e) => setCreateCustomFormType(e.target.value)}
-                  placeholder="e.g. Typeform, Microsoft Form, Notion Sheet"
-                  className="rounded-xl border-outline-variant text-xs"
-                  required
-                />
-              </div>
-            )}
-
-            <GoogleFormPrefillBuilder
-              currentUrl={createPrefillUrl}
-              onApplyUrl={(url) => setCreatePrefillUrl(url)}
-              onSuggestTitle={(suggested) => {
-                if (!createTitle.trim()) setCreateTitle(suggested);
-              }}
-            />
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
-              <Input
-                value={createPrefillUrl}
-                onChange={(e) => setCreatePrefillUrl(e.target.value)}
-                placeholder="https://docs.google.com/forms/..."
-                className="rounded-xl border-outline-variant text-xs font-mono"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
-                <span>Deadline Date &amp; Time</span>
-                <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                type="datetime-local"
-                value={createDeadlinePicker}
-                onChange={(e) => {
-                  setCreateDeadlinePicker(e.target.value);
-                  setCreateDeadline(formatPickerToDeadline(e.target.value));
-                }}
-                className="rounded-xl border-outline-variant text-xs"
-                required
-              />
-              {createDeadline && (
-                <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
-                  <Clock className="w-3 h-3 text-secondary" />
-                  <span>Formatted: {createDeadline}</span>
-                </p>
+          <form onSubmit={handleSaveCreate} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+              {modalError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
               )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface">
+                      Form Title <span className="text-rose-500">*</span>
+                    </Label>
+                    <Input
+                      value={createTitle}
+                      onChange={(e) => setCreateTitle(e.target.value)}
+                      placeholder="e.g. Sports & Gymnasium Access Undertaking"
+                      className="rounded-xl border-outline-variant text-xs"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Issuer Name <span className="text-rose-500">*</span>
+                      </Label>
+                      <Input
+                        value={createIssuer}
+                        onChange={(e) => setCreateIssuer(e.target.value)}
+                        placeholder="e.g. Physical Education Director"
+                        className="rounded-xl border-outline-variant text-xs"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
+                      <Select
+                        value={createTargetSection}
+                        onValueChange={(val: any) => setCreateTargetSection(val)}
+                        disabled={isScopedClassRep}
+                      >
+                        <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                          <SelectValue placeholder="Select One..." />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          {!isScopedClassRep && <SelectItem value="ALL">All Section</SelectItem>}
+                          {(!isScopedClassRep || repSections.includes('A')) && (
+                            <SelectItem value="A">Section A Only</SelectItem>
+                          )}
+                          {(!isScopedClassRep || repSections.includes('B')) && (
+                            <SelectItem value="B">Section B Only</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Category <span className="text-rose-500">*</span>
+                      </Label>
+                      <Select
+                        value={createCategory}
+                        onValueChange={(val) => setCreateCategory(val)}
+                      >
+                        <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                          <SelectValue placeholder="Select One..." />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
+                          <SelectItem value="Placement & Training">Placement & Training</SelectItem>
+                          <SelectItem value="Hostel & Campus Life">Hostel & Campus Life</SelectItem>
+                          <SelectItem value="Sports & Recreation">Sports & Recreation</SelectItem>
+                          <SelectItem value="Administrative">Administrative</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Form Type <span className="text-rose-500">*</span>
+                      </Label>
+                      <Select
+                        value={createFormType}
+                        onValueChange={(val: any) => setCreateFormType(val)}
+                      >
+                        <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                          <SelectValue placeholder="Select One..." />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          <SelectItem value="google-form">Google Form</SelectItem>
+                          <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
+                          <SelectItem value="others">Others</SelectItem>
+                          <SelectItem value="custom">Custom</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {createFormType === 'custom' && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Custom Form Type Name <span className="text-rose-500">*</span>
+                      </Label>
+                      <Input
+                        value={createCustomFormType}
+                        onChange={(e) => setCreateCustomFormType(e.target.value)}
+                        placeholder="e.g. Typeform, Microsoft Form, Notion Sheet"
+                        className="rounded-xl border-outline-variant text-xs"
+                        required
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
+                    <Input
+                      value={createPrefillUrl}
+                      onChange={(e) => setCreatePrefillUrl(e.target.value)}
+                      placeholder="https://docs.google.com/forms/..."
+                      className="rounded-xl border-outline-variant text-xs font-mono"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
+                      <span>Deadline Date &amp; Time</span>
+                      <span className="text-rose-500">*</span>
+                    </Label>
+                    <Input
+                      type="datetime-local"
+                      value={createDeadlinePicker}
+                      onChange={(e) => {
+                        setCreateDeadlinePicker(e.target.value);
+                        setCreateDeadline(formatPickerToDeadline(e.target.value));
+                      }}
+                      className="rounded-xl border-outline-variant text-xs"
+                      required
+                    />
+                    {createDeadline && (
+                      <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
+                        <Clock className="w-3 h-3 text-secondary" />
+                        <span>Formatted: {createDeadline}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface">Description (Optional)</Label>
+                    <Textarea
+                      value={createDescription}
+                      onChange={(e) => setCreateDescription(e.target.value)}
+                      placeholder="Brief summary or guidelines for students..."
+                      className="rounded-xl border-outline-variant text-xs"
+                      rows={3}
+                    />
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7">
+                  <GoogleFormPrefillBuilder
+                    currentUrl={createPrefillUrl}
+                    student={student}
+                    defaultOpen
+                    onApplyUrl={(url) => setCreatePrefillUrl(url)}
+                    onSuggestTitle={(suggested) => {
+                      if (!createTitle.trim()) setCreateTitle(suggested);
+                    }}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Description (Optional)</Label>
-              <Textarea
-                value={createDescription}
-                onChange={(e) => setCreateDescription(e.target.value)}
-                placeholder="Brief summary or guidelines for students..."
-                className="rounded-xl border-outline-variant text-xs"
-                rows={3}
-              />
-            </div>
-
-            <DialogFooter className="gap-2 pt-2">
+            <DialogFooter className="gap-2 px-6 py-4 border-t border-outline-variant/30 bg-surface-container-low/40 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -1711,8 +1698,8 @@ export function FormsComplianceView({
 
       {/* EDIT COMPLIANCE FORM DIALOG */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent className="max-w-7xl w-[96vw] h-[94vh] max-h-[94vh] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-2xl flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-outline-variant/30 shrink-0">
             <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
               <Edit3 className="w-5 h-5 text-blue-600" />
               <span>Edit Compliance Form</span>
@@ -1722,175 +1709,185 @@ export function FormsComplianceView({
             </DialogDescription>
           </DialogHeader>
 
-          {modalError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{modalError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSaveEdit} className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">
-                Form Title <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                placeholder="e.g. Odd Sem Mid-Term Showcase Undertaking"
-                className="rounded-xl border-outline-variant"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Issuer Name <span className="text-rose-500">*</span>
-                </Label>
-                <Input
-                  value={editIssuer}
-                  onChange={(e) => setEditIssuer(e.target.value)}
-                  placeholder="e.g. Dean of Academics"
-                  className="rounded-xl border-outline-variant"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
-                <Select
-                  value={editTargetSection}
-                  onValueChange={(val: any) => setEditTargetSection(val)}
-                  disabled={isScopedClassRep}
-                >
-                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select One..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    {!isScopedClassRep && <SelectItem value="ALL">All Section</SelectItem>}
-                    {(!isScopedClassRep || repSections.includes('A')) && (
-                      <SelectItem value="A">Section A Only</SelectItem>
-                    )}
-                    {(!isScopedClassRep || repSections.includes('B')) && (
-                      <SelectItem value="B">Section B Only</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Category <span className="text-rose-500">*</span>
-                </Label>
-                <Select
-                  value={editCategory}
-                  onValueChange={(val) => setEditCategory(val)}
-                >
-                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select One..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
-                    <SelectItem value="Placement & Training">Placement & Training</SelectItem>
-                    <SelectItem value="Hostel & Campus Life">Hostel & Campus Life</SelectItem>
-                    <SelectItem value="Sports & Recreation">Sports & Recreation</SelectItem>
-                    <SelectItem value="Administrative">Administrative</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Form Type <span className="text-rose-500">*</span>
-                </Label>
-                <Select
-                  value={editFormType}
-                  onValueChange={(val: any) => setEditFormType(val)}
-                >
-                  <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                    <SelectValue placeholder="Select One..." />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="google-form">Google Form</SelectItem>
-                    <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
-                    <SelectItem value="others">Others</SelectItem>
-                    <SelectItem value="custom">Custom</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {editFormType === 'custom' && (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">
-                  Custom Form Type Name <span className="text-rose-500">*</span>
-                </Label>
-                <Input
-                  value={editCustomFormType}
-                  onChange={(e) => setEditCustomFormType(e.target.value)}
-                  placeholder="e.g. Typeform, Microsoft Form, Notion Sheet"
-                  className="rounded-xl border-outline-variant text-xs"
-                  required
-                />
-              </div>
-            )}
-
-            <GoogleFormPrefillBuilder
-              currentUrl={editPrefillUrl}
-              onApplyUrl={(url) => setEditPrefillUrl(url)}
-              onSuggestTitle={(suggested) => {
-                if (!editTitle.trim()) setEditTitle(suggested);
-              }}
-            />
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
-              <Input
-                value={editPrefillUrl}
-                onChange={(e) => setEditPrefillUrl(e.target.value)}
-                placeholder="https://docs.google.com/..."
-                className="rounded-xl border-outline-variant text-xs font-mono"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
-                <span>Deadline Date &amp; Time</span>
-                <span className="text-rose-500">*</span>
-              </Label>
-              <Input
-                type="datetime-local"
-                value={editDeadlinePicker}
-                onChange={(e) => {
-                  setEditDeadlinePicker(e.target.value);
-                  setEditDeadline(formatPickerToDeadline(e.target.value));
-                }}
-                className="rounded-xl border-outline-variant text-xs"
-                required
-              />
-              {editDeadline && (
-                <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
-                  <Clock className="w-3 h-3 text-secondary" />
-                  <span>Formatted: {editDeadline}</span>
-                </p>
+          <form onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+              {modalError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{modalError}</span>
+                </div>
               )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface">
+                      Form Title <span className="text-rose-500">*</span>
+                    </Label>
+                    <Input
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      placeholder="e.g. Odd Sem Mid-Term Showcase Undertaking"
+                      className="rounded-xl border-outline-variant"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Issuer Name <span className="text-rose-500">*</span>
+                      </Label>
+                      <Input
+                        value={editIssuer}
+                        onChange={(e) => setEditIssuer(e.target.value)}
+                        placeholder="e.g. Dean of Academics"
+                        className="rounded-xl border-outline-variant"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
+                      <Select
+                        value={editTargetSection}
+                        onValueChange={(val: any) => setEditTargetSection(val)}
+                        disabled={isScopedClassRep}
+                      >
+                        <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                          <SelectValue placeholder="Select One..." />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          {!isScopedClassRep && <SelectItem value="ALL">All Section</SelectItem>}
+                          {(!isScopedClassRep || repSections.includes('A')) && (
+                            <SelectItem value="A">Section A Only</SelectItem>
+                          )}
+                          {(!isScopedClassRep || repSections.includes('B')) && (
+                            <SelectItem value="B">Section B Only</SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Category <span className="text-rose-500">*</span>
+                      </Label>
+                      <Select
+                        value={editCategory}
+                        onValueChange={(val) => setEditCategory(val)}
+                      >
+                        <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                          <SelectValue placeholder="Select One..." />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          <SelectItem value="Academic & LMS">Academic & LMS</SelectItem>
+                          <SelectItem value="Placement & Training">Placement & Training</SelectItem>
+                          <SelectItem value="Hostel & Campus Life">Hostel & Campus Life</SelectItem>
+                          <SelectItem value="Sports & Recreation">Sports & Recreation</SelectItem>
+                          <SelectItem value="Administrative">Administrative</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Form Type <span className="text-rose-500">*</span>
+                      </Label>
+                      <Select
+                        value={editFormType}
+                        onValueChange={(val: any) => setEditFormType(val)}
+                      >
+                        <SelectTrigger className="rounded-xl border-outline-variant text-xs">
+                          <SelectValue placeholder="Select One..." />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                          <SelectItem value="google-form">Google Form</SelectItem>
+                          <SelectItem value="spreadsheet">Spreadsheet</SelectItem>
+                          <SelectItem value="others">Others</SelectItem>
+                          <SelectItem value="custom">Custom</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {editFormType === 'custom' && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Custom Form Type Name <span className="text-rose-500">*</span>
+                      </Label>
+                      <Input
+                        value={editCustomFormType}
+                        onChange={(e) => setEditCustomFormType(e.target.value)}
+                        placeholder="e.g. Typeform, Microsoft Form, Notion Sheet"
+                        className="rounded-xl border-outline-variant text-xs"
+                        required
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface">Registration / Prefill URL</Label>
+                    <Input
+                      value={editPrefillUrl}
+                      onChange={(e) => setEditPrefillUrl(e.target.value)}
+                      placeholder="https://docs.google.com/..."
+                      className="rounded-xl border-outline-variant text-xs font-mono"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface flex items-center justify-between">
+                      <span>Deadline Date &amp; Time</span>
+                      <span className="text-rose-500">*</span>
+                    </Label>
+                    <Input
+                      type="datetime-local"
+                      value={editDeadlinePicker}
+                      onChange={(e) => {
+                        setEditDeadlinePicker(e.target.value);
+                        setEditDeadline(formatPickerToDeadline(e.target.value));
+                      }}
+                      className="rounded-xl border-outline-variant text-xs"
+                      required
+                    />
+                    {editDeadline && (
+                      <p className="text-[11px] font-mono text-primary flex items-center gap-1 mt-0.5">
+                        <Clock className="w-3 h-3 text-secondary" />
+                        <span>Formatted: {editDeadline}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-on-surface">Description (Optional)</Label>
+                    <Textarea
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      placeholder="Brief summary or guidelines for students..."
+                      className="rounded-xl border-outline-variant text-xs"
+                      rows={3}
+                    />
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7">
+                  <GoogleFormPrefillBuilder
+                    currentUrl={editPrefillUrl}
+                    student={student}
+                    defaultOpen
+                    onApplyUrl={(url) => setEditPrefillUrl(url)}
+                    onSuggestTitle={(suggested) => {
+                      if (!editTitle.trim()) setEditTitle(suggested);
+                    }}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Description (Optional)</Label>
-              <Textarea
-                value={editDescription}
-                onChange={(e) => setEditDescription(e.target.value)}
-                placeholder="Brief summary or guidelines for students..."
-                className="rounded-xl border-outline-variant text-xs"
-                rows={3}
-              />
-            </div>
-
-            <DialogFooter className="gap-2 pt-2">
+            <DialogFooter className="gap-2 px-6 py-4 border-t border-outline-variant/30 bg-surface-container-low/40 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -1960,22 +1957,6 @@ export function FormsComplianceView({
           targetIssuer={reportingForm.issuer}
           onSubmitSuccess={(msg) => {
             toast.success(msg);
-          }}
-        />
-      )}
-
-      {/* Missing Profile Fields Inline Prompt before Registering */}
-      {pendingFormLaunch && (
-        <MissingProfileFieldsModal
-          isOpen={Boolean(pendingFormLaunch)}
-          formTitle={pendingFormLaunch.title}
-          student={student}
-          missingFields={pendingFormLaunch.missingFields}
-          onClose={() => setPendingFormLaunch(null)}
-          onSavedAndProceed={(updatedStudent) => {
-            const next = pendingFormLaunch;
-            setPendingFormLaunch(null);
-            launchResolvedForm(next.title, next.url, next.formType, updatedStudent);
           }}
         />
       )}

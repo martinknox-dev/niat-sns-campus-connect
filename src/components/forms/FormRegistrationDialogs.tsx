@@ -37,7 +37,7 @@ export function MissingProfileFieldsModal({
 }: MissingFieldsModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+      <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-primary" />
@@ -77,7 +77,7 @@ export function QuickCopyPocketModal({
 }: QuickCopyPocketModalProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[88vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
             <Copy className="w-5 h-5 text-primary" />

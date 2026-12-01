@@ -794,9 +794,41 @@ export function getProfileFieldValue(
 ): string {
   if (!student) return '';
   if (key === 'section') return formatSectionLabel(student.section);
+
   const prop = SNAKE_TO_STUDENT_PROP[key];
   const raw = prop ? student[prop] : undefined;
-  return typeof raw === 'string' ? raw.trim() : '';
+  const direct = typeof raw === 'string' ? raw.trim() : '';
+  if (direct) return direct;
+
+  // Smart fallbacks across synonymous identity fields so forms don't miss values
+  if (key === 'personal_email') {
+    return typeof student.email === 'string' ? student.email.trim() : '';
+  }
+  if (key === 'student_first_name' && typeof student.fullName === 'string' && student.fullName.trim()) {
+    return student.fullName.trim().split(/\s+/)[0] || '';
+  }
+  if (key === 'student_last_name' && typeof student.fullName === 'string' && student.fullName.trim()) {
+    const parts = student.fullName.trim().split(/\s+/);
+    return parts.length > 1 ? parts.slice(1).join(' ') : '';
+  }
+  if (key === 'father_name') {
+    if (student.fatherFullName?.trim()) return student.fatherFullName.trim();
+    return [student.fatherFirstName, student.fatherLastName].filter(Boolean).join(' ').trim();
+  }
+  if (key === 'father_full_name') {
+    if (student.fatherName?.trim()) return student.fatherName.trim();
+    return [student.fatherFirstName, student.fatherLastName].filter(Boolean).join(' ').trim();
+  }
+  if (key === 'mother_name') {
+    if (student.motherFullName?.trim()) return student.motherFullName.trim();
+    return [student.motherFirstName, student.motherLastName].filter(Boolean).join(' ').trim();
+  }
+  if (key === 'mother_full_name') {
+    if (student.motherName?.trim()) return student.motherName.trim();
+    return [student.motherFirstName, student.motherLastName].filter(Boolean).join(' ').trim();
+  }
+
+  return '';
 }
 
 export function getStudentPropForKey(
@@ -816,6 +848,9 @@ export interface ParsedGoogleFormField {
   fieldType: string;
   options: string[];
   mappedKey: ProfileFieldKey | null;
+  useDefaultValue?: boolean;
+  defaultValue?: string;
+  defaultValues?: string[];
 }
 
 export interface ParsedGoogleFormResult {
@@ -839,14 +874,17 @@ const GOOGLE_FIELD_TYPES: Record<number, string> = {
   13: 'File Upload',
 };
 
-function matchGradeScopedField(label: string): ProfileFieldKey | null {
+function matchGradeScopedField(
+  label: string,
+  sectionContext = ''
+): ProfileFieldKey | null {
   const gradePatterns: { cfg: SchoolGradeConfig; regex: RegExp }[] = [
-    { cfg: SCHOOL_HISTORY_GRADES[5], regex: /\b(12th|class\s*12|std\.?\s*12|xii|hsc)\b/i },
-    { cfg: SCHOOL_HISTORY_GRADES[4], regex: /\b(11th|class\s*11|std\.?\s*11|xi)\b/i },
-    { cfg: SCHOOL_HISTORY_GRADES[3], regex: /\b(10th|class\s*10|std\.?\s*10|sslc|x)\b/i },
-    { cfg: SCHOOL_HISTORY_GRADES[2], regex: /\b(9th|class\s*9|std\.?\s*9|ix)\b/i },
-    { cfg: SCHOOL_HISTORY_GRADES[1], regex: /\b(8th|class\s*8|std\.?\s*8|viii)\b/i },
-    { cfg: SCHOOL_HISTORY_GRADES[0], regex: /\b(7th|class\s*7|std\.?\s*7|vii)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[5], regex: /\b(12th|class\s*12|std\.?\s*12|grade\s*12|xii|hsc|\+2)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[4], regex: /\b(11th|class\s*11|std\.?\s*11|grade\s*11|xi)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[3], regex: /\b(10th|class\s*10|std\.?\s*10|grade\s*10|sslc|x)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[2], regex: /\b(9th|class\s*9|std\.?\s*9|grade\s*9|ix)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[1], regex: /\b(8th|class\s*8|std\.?\s*8|grade\s*8|viii)\b/i },
+    { cfg: SCHOOL_HISTORY_GRADES[0], regex: /\b(7th|class\s*7|std\.?\s*7|grade\s*7|vii)\b/i },
   ];
 
   // Skip matching combined multi-grade survey questions as single-grade fields
@@ -854,9 +892,16 @@ function matchGradeScopedField(label: string): ProfileFieldKey | null {
     return null;
   }
 
+  // Prefer grade indicator inside the question label first, otherwise fall back to section header
+  const combinedSource = gradePatterns.some((g) => g.regex.test(label))
+    ? label
+    : sectionContext;
+
+  if (!combinedSource) return null;
+
   for (const { cfg, regex } of gradePatterns) {
-    if (!regex.test(label)) continue;
-    if (/year.*pass|passing\s*year|\byop\b/.test(label)) return cfg.prefillKeys.year;
+    if (!regex.test(combinedSource)) continue;
+    if (/year.*pass|passing\s*year|\byop\b|passed\s*year/.test(label)) return cfg.prefillKeys.year;
     if (/\bblock\b/.test(label) && cfg.prefillKeys.block) return cfg.prefillKeys.block;
     if (/\bdistrict\b/.test(label)) return cfg.prefillKeys.district;
     if (/\bstate\b/.test(label)) return cfg.prefillKeys.state;
@@ -866,21 +911,47 @@ function matchGradeScopedField(label: string): ProfileFieldKey | null {
 }
 
 /**
- * Specific-before-general keyword matcher for Google Form labels and spreadsheet headers.
+ * Specific-before-general keyword matcher for Google Form labels, section context, and spreadsheet headers.
  */
-export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null {
+export function matchLabelToProfileKey(
+  rawLabel: string,
+  rawSectionContext = ''
+): ProfileFieldKey | null {
   const label = rawLabel.trim().toLowerCase();
+  const section = rawSectionContext.trim().toLowerCase();
   if (!label) return null;
 
   // Grade-specific school history fields (7th - 12th)
-  const gradeMatch = matchGradeScopedField(label);
+  const gradeMatch = matchGradeScopedField(label, section);
   if (gradeMatch) return gradeMatch;
+
+  // Section-scoped Father / Mother / Address hints when question label is short ("First Name", "Mobile", "Email")
+  const inFatherSection = /\bfather\b/.test(section) && !/\bmother\b/.test(label);
+  const inMotherSection = /\bmother\b/.test(section) && !/\bfather\b/.test(label);
+
+  if (inFatherSection) {
+    if (/first\s*name/.test(label)) return 'father_first_name';
+    if (/last\s*name|surname|initial/.test(label)) return 'father_last_name';
+    if (/full\s*name|\bname\b/.test(label)) return 'father_full_name';
+    if (/mobile|phone|number|contact|whatsapp|cell/.test(label)) return 'father_phone';
+    if (/e?-?mail|mail\s*id/.test(label)) return 'father_email';
+    if (/occupation/.test(label)) return 'parent_occupation';
+    if (/income/.test(label)) return 'parent_annual_income';
+  }
+
+  if (inMotherSection) {
+    if (/first\s*name/.test(label)) return 'mother_first_name';
+    if (/last\s*name|surname|initial/.test(label)) return 'mother_last_name';
+    if (/full\s*name|\bname\b/.test(label)) return 'mother_full_name';
+    if (/mobile|phone|number|contact|whatsapp|cell/.test(label)) return 'mother_phone';
+    if (/e?-?mail|mail\s*id/.test(label)) return 'mother_email';
+  }
 
   // Scholarship, Loan & General School Compliance
   if (/pmss|post\s*matric\s*scholarship/.test(label)) {
     return 'pmss_scholarship_eligible';
   }
-  if (/educational?\s*loan|education\s*loan|avail.*loan/.test(label)) {
+  if (/educational?\s*loan|education\s*loan|avail.*loan|bank\s*loan/.test(label)) {
     return 'planning_educational_loan';
   }
   if (/rte|vi\s*to\s*viii.*ix\s*to\s*xii|private.*rte/.test(label)) {
@@ -897,18 +968,18 @@ export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null
   }
 
   // Parent Occupation & Income
-  if (/annual\s*income|family\s*income|parent.*income/.test(label)) {
+  if (/annual\s*income|monthly\s*income|family\s*income|parent.*income|father.*income|\bincome\b/.test(label)) {
     return 'parent_annual_income';
   }
-  if (/parent.*occupation|father.*occupation|\boccupation\b/.test(label)) {
+  if (/parent.*occupation|father.*occupation|mother.*occupation|\boccupation\b/.test(label)) {
     return 'parent_occupation';
   }
 
   // Drive pic links (check before profile / name)
-  if (/(sign|signature).*(pic|photo|image|drive|link|url)|student\s*sign/.test(label)) {
+  if (/(sign|signature).*(pic|photo|image|drive|link|url)|student\s*sign|\bsignature\b/.test(label)) {
     return 'sign_pic_drive_url';
   }
-  if (/(profile|student|passport).*(pic|photo|image|drive|link|url)/.test(label)) {
+  if (/(profile|student|passport|candidate|applicant).*(pic|photo|photograph|image|drive|link|url)|passport\s*size\s*photo/.test(label)) {
     return 'profile_pic_drive_url';
   }
 
@@ -918,10 +989,10 @@ export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null
   }
 
   // Parent Mobile Numbers (match before student phone / name)
-  if (/mother.*(mobile|phone|number|contact|whatsapp|cell)/.test(label)) {
+  if (/mother.*(mobile|phone|number|no\b|contact|whatsapp|cell)/.test(label)) {
     return 'mother_phone';
   }
-  if (/father.*(mobile|phone|number|contact|whatsapp|cell)/.test(label)) {
+  if (/(father|parent).*(mobile|phone|number|no\b|contact|whatsapp|cell)/.test(label)) {
     return 'father_phone';
   }
   if (/(student|your|applicant|candidate)?\s*(mobile|phone|whatsapp|contact)\s*(no|num|number)?|cell\s*(no|number)?/.test(label)) {
@@ -929,13 +1000,13 @@ export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null
   }
 
   // Community Certificate Number MUST match before Community Name
-  if (/community\s*cert(ificate)?\s*(no|num|number)|cert(ificate)?\s*(no|num|number)/.test(label)) {
+  if (/community\s*cert(ificate)?|caste\s*cert(ificate)?|cert(ificate)?\s*(no|num|number)/.test(label)) {
     return 'community_certificate_no';
   }
-  if (/\bcommunity\b/.test(label)) {
+  if (/\bcommunity\b|social\s*category|reservation\s*category/.test(label)) {
     return 'community_name';
   }
-  if (/\bcaste\b/.test(label)) {
+  if (/\bcaste\b|sub\s*-?\s*caste/.test(label)) {
     return 'caste_name';
   }
   if (/\breligion\b/.test(label)) {
@@ -949,22 +1020,22 @@ export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null
   }
 
   // Address, Pin Code & Geography
-  if (/pin\s*code|pincode|postal\s*code|zip\s*code/.test(label)) {
+  if (/pin\s*code|\bpincode\b|postal\s*code|zip\s*code/.test(label)) {
     return 'communication_pincode';
   }
   if (/native\s*district|home\s*district/.test(label)) {
     return 'native_district';
   }
-  if (/permanent\s*address/.test(label)) {
+  if (/permanent\s*address/.test(label) || (/permanent/.test(section) && /\baddress\b/.test(label))) {
     return 'permanent_address';
   }
-  if (/communication\s*address|correspondence\s*address|present\s*address|address/.test(label)) {
+  if (/communication\s*address|correspondence\s*address|present\s*address|residential\s*address|current\s*address|mailing\s*address|\baddress\b/.test(label)) {
     return 'communication_address';
   }
   if (/civic\s*status|urban\s*\/?\s*rural|rural\s*\/?\s*urban|locality\s*type/.test(label)) {
     return 'civic_status';
   }
-  if (/\btaluk\b|\btaluka\b/.test(label)) {
+  if (/\btaluk\b|\btaluka\b|\btehsil\b/.test(label)) {
     return 'taluk';
   }
   if (/\bdistrict\b/.test(label)) {
@@ -975,34 +1046,37 @@ export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null
   }
 
   // Documents & Academics
-  if (/aadhar|aadhaar|uidai/.test(label)) {
+  if (/aadhar|aadhaar|uidai|\buid\b/.test(label)) {
     return 'aadhar_number';
   }
-  if (/qualifying\s*exam|matric|cbse|board\s*exam|10th\s*board/.test(label)) {
+  if (/qualifying\s*exam|matric|cbse|board\s*exam|10th\s*board|name\s*of\s*the?\s*board/.test(label)) {
     return 'qualifying_exam';
   }
-  if (/branch|department|\bdept\b|degree|course|programme/.test(label)) {
+  if (/branch|department|\bdept\b|degree|course|programme|\bprogram\b|\bstream\b|specialization/.test(label)) {
     return 'branch';
   }
+
+  // Emails: Mother -> Father -> Explicitly Institutional/College -> Personal / Default Email
   if (/mother.*(e?-?mail|mail\s*id)/.test(label)) {
     return 'mother_email';
   }
   if (/father.*(e?-?mail|mail\s*id)/.test(label)) {
     return 'father_email';
   }
-  if (/personal.*(e?-?mail|mail)|\bgmail\b|alternate\s*e?-?mail|secondary\s*e?-?mail/.test(label)) {
-    return 'personal_email';
-  }
-  if (/institutional|college\s*(e?-?mail|mail)|e?-?mail|mail\s*id/.test(label)) {
+  if (/institutional|college\s*(e?-?mail|mail)|official\s*(e?-?mail|mail)|snsct\s*(e?-?mail|mail)|niat\s*(e?-?mail|mail)/.test(label)) {
     return 'email';
   }
+  if (/e?-?mail|mail\s*id|\bgmail\b/.test(label)) {
+    return 'personal_email';
+  }
+
   if (/^dob$|\bdob\b|d[\s.-]*o[\s.-]*b|date\s*of\s*birth|birth\s*date/.test(label)) {
     return 'dob';
   }
   if (/\bgender\b|\bsex\b/.test(label)) {
     return 'gender';
   }
-  if (/roll\s*(no|num|number)|student\s*id/.test(label)) {
+  if (/roll\s*(no|num|number)|register\s*(no|num|number)|\breg\s*(no|num)\b|niat\s*id|student\s*id|admission\s*(no|num|number)/.test(label)) {
     return 'roll_no';
   }
   if (/\bsection\b|\bsec\b/.test(label)) {
@@ -1013,38 +1087,38 @@ export function matchLabelToProfileKey(rawLabel: string): ProfileFieldKey | null
   if (/mother.*first\s*name|first\s*name.*mother/.test(label)) {
     return 'mother_first_name';
   }
-  if (/mother.*last\s*name|last\s*name.*mother/.test(label)) {
+  if (/mother.*(last\s*name|surname|initial)|(last\s*name|surname).*mother/.test(label)) {
     return 'mother_last_name';
   }
   if (/mother.*full\s*name|full\s*name.*mother/.test(label)) {
     return 'mother_full_name';
   }
-  if (/mother'?s?\s*name/.test(label)) {
+  if (/mother'?s?\s*name|name\s*of\s*(the\s*)?mother/.test(label)) {
     return 'mother_name';
   }
 
   if (/father.*first\s*name|first\s*name.*father/.test(label)) {
     return 'father_first_name';
   }
-  if (/father.*last\s*name|last\s*name.*father/.test(label)) {
+  if (/father.*(last\s*name|surname|initial)|(last\s*name|surname).*father/.test(label)) {
     return 'father_last_name';
   }
   if (/father.*full\s*name|full\s*name.*father/.test(label)) {
     return 'father_full_name';
   }
-  if (/father'?s?\s*name/.test(label)) {
+  if (/father'?s?\s*name|name\s*of\s*(the\s*)?father/.test(label)) {
     return 'father_name';
   }
 
-  if (/(student'?s?|your|candidate'?s?)?\s*first\s*name/.test(label)) {
+  if (/(student'?s?|your|candidate'?s?|applicant'?s?)?\s*first\s*name/.test(label)) {
     return 'student_first_name';
   }
-  if (/(student'?s?|your|candidate'?s?)?\s*last\s*name/.test(label)) {
+  if (/(student'?s?|your|candidate'?s?|applicant'?s?)?\s*(last\s*name|surname|initial)/.test(label)) {
     return 'student_last_name';
   }
   if (
-    /name/.test(label) &&
-    !/club|team|college|company|mentor|coordinator|project|event|form|community|caste|school/.test(
+    (/\bname\b/.test(label) || /full\s*name/.test(label)) &&
+    !/club|team|college|company|mentor|coordinator|project|event|form|community|caste|school|quota|preference|course|branch/.test(
       label
     )
   ) {
@@ -1078,6 +1152,20 @@ export function buildTemplatedPrefillUrl(
   const params: string[] = ['usp=pp_url'];
 
   for (const field of fields) {
+    if (field.useDefaultValue) {
+      if (field.defaultValues && field.defaultValues.length > 0) {
+        for (const val of field.defaultValues) {
+          const trimmed = val.trim();
+          if (trimmed) {
+            params.push(`${field.entryId}=${encodeURIComponent(trimmed)}`);
+          }
+        }
+      } else if (field.defaultValue && field.defaultValue.trim()) {
+        params.push(`${field.entryId}=${encodeURIComponent(field.defaultValue.trim())}`);
+      }
+      continue;
+    }
+
     if (!field.mappedKey) continue;
     params.push(`${field.entryId}={{${field.mappedKey}}}`);
   }
@@ -1133,7 +1221,7 @@ export function parseGoogleFormInput(
 ): { ok: true; data: ParsedGoogleFormResult } | { ok: false; error: string } {
   const input = rawInput.trim();
   if (!input) {
-    return { ok: false, error: 'Paste Google Form page source (Ctrl+U) or Bookmarklet JSON first.' };
+    return { ok: false, error: 'Paste Google Form page source first.' };
   }
 
   let fbData: any = null;
@@ -1196,8 +1284,7 @@ export function parseGoogleFormInput(
   if (!Array.isArray(fbData) || !Array.isArray(fbData[1])) {
     return {
       ok: false,
-      error:
-        'Could not locate FB_PUBLIC_LOAD_DATA_ inside the pasted content. Make sure you copy the live Google Form (/viewform) source via Ctrl+U or use the Extract Form Fields bookmarklet.',
+      error: 'Could not extract form fields from the pasted content.',
     };
   }
 
@@ -1221,17 +1308,28 @@ export function parseGoogleFormInput(
       label: 'Email Address (Google Form Header)',
       fieldType: 'Email Collection',
       options: [],
-      mappedKey: 'email',
+      mappedKey: 'personal_email',
     });
   }
 
+  let currentSectionContext = '';
   const items = Array.isArray(formMeta[1]) ? formMeta[1] : [];
   for (const item of items) {
     if (!Array.isArray(item)) continue;
     const typeCode = typeof item[3] === 'number' ? item[3] : -1;
-    if (typeCode === 6 || typeCode === 8 || typeCode === 11) continue;
+
+    // Capture Section Headers (type 8) so subsequent un-prefixed questions ("Name of School", "District", etc.) get accurate context
+    if (typeCode === 8) {
+      const sectionHeading = typeof item[1] === 'string' ? item[1].trim() : '';
+      const sectionDesc = typeof item[2] === 'string' ? item[2].trim() : '';
+      currentSectionContext = [sectionHeading, sectionDesc].filter(Boolean).join(' ').trim();
+      continue;
+    }
+
+    if (typeCode === 6 || typeCode === 11) continue;
 
     const label = typeof item[1] === 'string' ? item[1].trim() : '';
+    const helpText = typeof item[2] === 'string' ? item[2].trim() : '';
     const entryBlocks = Array.isArray(item[4]) ? item[4] : [];
     if (!entryBlocks.length) continue;
 
@@ -1239,17 +1337,24 @@ export function parseGoogleFormInput(
       if (!Array.isArray(block) || typeof block[0] !== 'number') continue;
       const entryId = `entry.${block[0]}`;
       const rawOptions = Array.isArray(block[1]) ? block[1] : [];
-      const options = rawOptions
-        .map((opt: any) => (Array.isArray(opt) && typeof opt[0] === 'string' ? opt[0].trim() : ''))
-        .filter(Boolean);
+      const options = Array.from(
+        new Set(
+          rawOptions
+            .map((opt: any) =>
+              Array.isArray(opt) && typeof opt[0] === 'string' ? opt[0].trim() : ''
+            )
+            .filter(Boolean)
+        )
+      );
 
       const finalLabel = label || `Field ${entryId}`;
+      const contextWithHelp = [currentSectionContext, helpText].filter(Boolean).join(' ').trim();
       fields.push({
         entryId,
         label: finalLabel,
         fieldType: GOOGLE_FIELD_TYPES[typeCode] || 'Text Field',
         options,
-        mappedKey: matchLabelToProfileKey(finalLabel),
+        mappedKey: matchLabelToProfileKey(finalLabel, contextWithHelp),
       });
     }
   }
@@ -1316,13 +1421,31 @@ export function resolvePrefillTemplateUrl(
   student: StudentProfile
 ): string {
   if (!urlTemplate) return '';
-  return urlTemplate.replace(/\{\{([a-z0-9_]+)\}\}/gi, (_, rawKey: string) => {
+  const resolved = urlTemplate.replace(/\{\{([a-z0-9_]+)\}\}/gi, (_, rawKey: string) => {
     const key = rawKey.toLowerCase() as ProfileFieldKey;
     if (key in PROFILE_FIELD_MAP) {
       return encodeURIComponent(getProfileFieldValue(student, key));
     }
     return '';
   });
+
+  const qIdx = resolved.indexOf('?');
+  if (qIdx === -1) return resolved;
+
+  const base = resolved.slice(0, qIdx);
+  const rawPairs = resolved.slice(qIdx + 1).split('&').filter(Boolean);
+  const keptPairs = rawPairs.filter((pair) => {
+    const eqIdx = pair.indexOf('=');
+    if (eqIdx === -1) return true;
+    const paramKey = pair.slice(0, eqIdx);
+    const paramVal = pair.slice(eqIdx + 1);
+    if ((/^entry\./i.test(paramKey) || paramKey === 'emailAddress') && paramVal === '') {
+      return false;
+    }
+    return true;
+  });
+
+  return keptPairs.length > 0 ? `${base}?${keptPairs.join('&')}` : base;
 }
 
 export interface TsvColumnMatch {
