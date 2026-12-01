@@ -28,6 +28,9 @@ import {
   Briefcase,
   Archive,
   Users,
+  LifeBuoy,
+  Lightbulb,
+  Building2,
 } from 'lucide-react';
 import {
   Dialog,
@@ -171,7 +174,8 @@ export function ReportsManagementView({
         const matchesDesc = report.description?.toLowerCase().includes(query);
         const matchesReporter = report.reporterName?.toLowerCase().includes(query);
         const matchesRoll = report.reporterRollNo?.toLowerCase().includes(query);
-        return Boolean(matchesTitle || matchesIssuer || matchesReason || matchesDesc || matchesReporter || matchesRoll);
+        const matchesClub = report.clubNames?.some((c) => c.toLowerCase().includes(query));
+        return Boolean(matchesTitle || matchesIssuer || matchesReason || matchesDesc || matchesReporter || matchesRoll || matchesClub);
       }
 
       return true;
@@ -259,11 +263,18 @@ export function ReportsManagementView({
     if (!isDeveloper) return;
     setIsDeleteAllSubmitting(true);
     try {
-      const { error } = await supabase
-        .from('campus_reports')
-        .delete()
-        .neq('id', '00000000-0000-0000-0000-000000000000');
-      if (error) throw error;
+      const [reportsDel, supportDel] = await Promise.all([
+        supabase
+          .from('campus_reports')
+          .delete()
+          .neq('id', '00000000-0000-0000-0000-000000000000'),
+        supabase
+          .from('support_submissions')
+          .delete()
+          .neq('id', '00000000-0000-0000-0000-000000000000'),
+      ]);
+      if (reportsDel.error) throw reportsDel.error;
+      if (supportDel.error) throw supportDel.error;
 
       await logClientAction(supabase, {
         actionType: 'report.delete',
@@ -347,6 +358,22 @@ export function ReportsManagementView({
           style: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
           href: `/vault#item-${report.targetId}`,
           actionLabel: 'Inspect Resource',
+        };
+      case 'support_ticket':
+        return {
+          icon: <LifeBuoy className="w-3.5 h-3.5 text-primary" />,
+          label: 'Contact Support',
+          style: 'bg-primary/10 text-primary border-primary/25',
+          href: '',
+          actionLabel: '',
+        };
+      case 'suggestion_box':
+        return {
+          icon: <Lightbulb className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />,
+          label: 'Suggestion Box',
+          style: 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+          href: '',
+          actionLabel: '',
         };
       default:
         return {
@@ -540,10 +567,12 @@ export function ReportsManagementView({
         {/* Right side: Type Filter & Search Bar */}
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
           {/* Target Type Filter */}
-          <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-xl border border-surface-container shrink-0">
+          <div className="flex items-center gap-1 flex-wrap bg-surface-container-low p-1 rounded-xl border border-surface-container shrink-0">
             {(
               [
                 { key: 'all', label: 'All Items' },
+                { key: 'support_ticket', label: 'Support' },
+                { key: 'suggestion_box', label: 'Suggestions' },
                 { key: 'notice', label: 'Circulars' },
                 { key: 'form', label: 'Forms' },
                 { key: 'event', label: 'Events' },
@@ -654,14 +683,19 @@ export function ReportsManagementView({
                     {/* Priority Level */}
                     <span
                       className={`font-mono text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                        report.priority === 'high'
+                        report.priority === 'suggestion'
+                          ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800'
+                          : report.priority === 'high'
                           ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
                           : report.priority === 'low'
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
                           : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
                       }`}
                     >
-                      Priority: {report.priority?.toUpperCase() || 'MEDIUM'}
+                      Priority:{' '}
+                      {report.priority === 'suggestion'
+                        ? 'Suggestion'
+                        : report.priority?.toUpperCase() || 'HIGH'}
                     </span>
                   </div>
 
@@ -675,14 +709,30 @@ export function ReportsManagementView({
                 {/* Target Item Card Preview (Shows what the user reported about!) */}
                 <div className="p-4 rounded-xl bg-surface-container/60 border border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono text-[10px] text-secondary font-bold uppercase tracking-wider">
-                        Reported Item
+                        {report.sourceTable === 'support_submissions'
+                          ? report.targetType === 'suggestion_box'
+                            ? 'Suggestion Topic'
+                            : 'Support Request'
+                          : 'Reported Item'}
                       </span>
-                      {report.targetIssuer && (
-                        <span className="font-mono text-xs text-on-surface-variant truncate">
-                          • {report.targetIssuer}
-                        </span>
+                      {report.clubNames && report.clubNames.length > 0 ? (
+                        report.clubNames.map((clubName) => (
+                          <span
+                            key={clubName}
+                            className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-surface-container-lowest text-on-surface border border-outline-variant/40 inline-flex items-center gap-1"
+                          >
+                            <Building2 className="w-3 h-3 text-secondary" />
+                            <span>{clubName}</span>
+                          </span>
+                        ))
+                      ) : (
+                        report.targetIssuer && (
+                          <span className="font-mono text-xs text-on-surface-variant truncate">
+                            • {report.targetIssuer}
+                          </span>
+                        )
                       )}
                     </div>
                     <h3 className="font-sans text-sm sm:text-base font-semibold text-primary truncate">
@@ -691,13 +741,15 @@ export function ReportsManagementView({
                   </div>
 
                   {/* Direct Link to View / Inspect the Item (Scrolls + double blinks) */}
-                  <Link
-                    href={typeBadge.href}
-                    className="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-primary border border-surface-container-high rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors shrink-0 self-start sm:self-auto"
-                  >
-                    <span>{typeBadge.actionLabel}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
+                  {typeBadge.href && typeBadge.actionLabel && (
+                    <Link
+                      href={typeBadge.href}
+                      className="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-primary border border-surface-container-high rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors shrink-0 self-start sm:self-auto"
+                    >
+                      <span>{typeBadge.actionLabel}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
                 </div>
 
                 {/* Reporter Strip */}
@@ -719,6 +771,11 @@ export function ReportsManagementView({
                   {report.reporterEmail && (
                     <span className="font-mono text-on-surface-variant/70 text-[11px]">
                       • {report.reporterEmail}
+                    </span>
+                  )}
+                  {isDeveloper && report.isAnonymous && report.reporterName !== 'Anonymous' && (
+                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/40 ml-auto">
+                      Anonymous
                     </span>
                   )}
                 </div>

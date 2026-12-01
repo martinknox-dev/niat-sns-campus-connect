@@ -19,11 +19,22 @@ import {
   BookOpen,
   Camera,
   ShieldCheck,
+  HelpCircle,
+  ChevronRight,
+  LifeBuoy,
+  Lightbulb,
 } from 'lucide-react';
 import { DashboardView } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { VIEW_TO_ROUTE } from '@/components/dashboard/DashboardShell';
 import { createClient } from '@/lib/supabase/client';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
+import { HelpSupportDialog, type HelpSupportMode } from '@/components/modals/HelpSupportDialog';
 
 interface SidebarNavProps {
   currentView: DashboardView;
@@ -63,6 +74,10 @@ export function SidebarNav({
     canSeeForms || canSeeOpportunities || canSeeClubs || canSeeVault || canSeeTeams;
 
   const [pendingReviewsCount, setPendingReviewsCount] = useState<number>(0);
+  const [helpDialogState, setHelpDialogState] = useState<{ open: boolean; mode: HelpSupportMode }>({
+    open: false,
+    mode: 'support',
+  });
 
   // Poll/sync pending review counts for authorities
   useEffect(() => {
@@ -695,6 +710,61 @@ export function SidebarNav({
           <div className="h-px bg-surface-container-high" />
         </div>
       </div>
+
+      {/* Pinned Bottom Help & Support Menu */}
+      <div className="px-3 pt-2.5 border-t border-surface-container bg-surface-container-lowest shrink-0">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <HelpCircle className="w-5 h-5 shrink-0 text-primary" />
+                <span className="font-sans text-sm truncate font-medium">Help and Support</span>
+              </div>
+              <ChevronRight className="w-4 h-4 shrink-0 text-on-surface-variant" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side="top"
+            align="start"
+            sideOffset={8}
+            className="w-64 rounded-2xl p-1.5 border border-outline-variant/60 bg-surface-container-lowest shadow-xl"
+          >
+            <DropdownMenuItem
+              onClick={() => setHelpDialogState({ open: true, mode: 'support' })}
+              className="rounded-xl px-3 py-2.5 cursor-pointer flex items-start gap-2.5 focus:bg-surface-container"
+            >
+              <LifeBuoy className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-on-surface">Contact Support</div>
+                <div className="text-[11px] text-on-surface-variant leading-snug">
+                  Send a help message or club inquiry
+                </div>
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => setHelpDialogState({ open: true, mode: 'suggestion' })}
+              className="rounded-xl px-3 py-2.5 cursor-pointer flex items-start gap-2.5 focus:bg-surface-container mt-0.5"
+            >
+              <Lightbulb className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-on-surface">Suggestion Box</div>
+                <div className="text-[11px] text-on-surface-variant leading-snug">
+                  Share ideas for clubs or campus
+                </div>
+              </div>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <HelpSupportDialog
+        open={helpDialogState.open}
+        mode={helpDialogState.mode}
+        onOpenChange={(open) => setHelpDialogState((prev) => ({ ...prev, open }))}
+      />
     </aside>
   );
 }

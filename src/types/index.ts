@@ -253,10 +253,13 @@ export interface CampusReport {
   reason: string;
   description: string;
   status: 'pending' | 'investigating' | 'resolved' | 'dismissed';
-  priority?: 'low' | 'medium' | 'high';
+  priority?: 'low' | 'medium' | 'high' | 'suggestion';
   resolutionNotes?: string | null;
   resolvedBy?: string | null;
   resolvedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+  sourceTable?: 'campus_reports' | 'support_submissions';
+  clubNames?: string[];
+  isAnonymous?: boolean;
 }

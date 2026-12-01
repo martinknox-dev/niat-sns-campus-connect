@@ -1880,6 +1880,99 @@ export type Database = {
           },
         ]
       }
+      support_submissions: {
+        Row: {
+          club_ids: string[]
+          club_names: string[]
+          created_at: string
+          display_email: string | null
+          display_name: string
+          display_roll_no: string | null
+          display_section: string | null
+          id: string
+          is_anonymous: boolean
+          message: string
+          public_submitter_id: string | null
+          resolution_notes: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          subject: string | null
+          submission_type: string
+          updated_at: string
+        }
+        Insert: {
+          club_ids?: string[]
+          club_names?: string[]
+          created_at?: string
+          display_email?: string | null
+          display_name?: string
+          display_roll_no?: string | null
+          display_section?: string | null
+          id?: string
+          is_anonymous?: boolean
+          message: string
+          public_submitter_id?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          subject?: string | null
+          submission_type: string
+          updated_at?: string
+        }
+        Update: {
+          club_ids?: string[]
+          club_names?: string[]
+          created_at?: string
+          display_email?: string | null
+          display_name?: string
+          display_roll_no?: string | null
+          display_section?: string | null
+          id?: string
+          is_anonymous?: boolean
+          message?: string
+          public_submitter_id?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          subject?: string | null
+          submission_type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      support_submission_identities: {
+        Row: {
+          created_at: string
+          email: string | null
+          full_name: string
+          roll_no: string | null
+          section: string | null
+          submission_id: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          full_name: string
+          roll_no?: string | null
+          section?: string | null
+          submission_id: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          full_name?: string
+          roll_no?: string | null
+          section?: string | null
+          submission_id?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       user_form_submissions: {
         Row: {
           form_id: string
@@ -2124,6 +2217,16 @@ export type Database = {
       update_media_hub_access_config: {
         Args: { p_access_config: Json }
         Returns: Database["public"]["Tables"]["media_season_config"]["Row"]
+      }
+      submit_help_support: {
+        Args: {
+          p_club_ids?: string[]
+          p_is_anonymous?: boolean
+          p_message?: string
+          p_subject?: string | null
+          p_submission_type: string
+        }
+        Returns: string
       }
     }
     Enums: {

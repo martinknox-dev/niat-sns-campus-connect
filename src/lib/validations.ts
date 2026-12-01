@@ -603,5 +603,23 @@ export const studentProfileSchema = z.object({
 
 export type StudentProfileInput = z.infer<typeof studentProfileSchema>
 
+// ---------------------------------------------------------------------------
+// 10. Help & Support / Suggestion Box Submission Schema
+// ---------------------------------------------------------------------------
+export const helpSupportSchema = z.object({
+  submissionType: z.enum(['support', 'suggestion']),
+  clubIds: z.array(z.string().uuid()).default([]),
+  subject: z.string().trim().max(150, 'Subject must be 150 characters or fewer.').optional().nullable(),
+  message: z
+    .string()
+    .trim()
+    .min(5, 'Please write at least 5 characters before submitting.')
+    .max(3000, 'Message cannot exceed 3000 characters.'),
+  isAnonymous: z.boolean().default(false),
+})
+
+export type HelpSupportInput = z.infer<typeof helpSupportSchema>
+
+
 
 

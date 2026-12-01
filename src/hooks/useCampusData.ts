@@ -24,6 +24,7 @@ import { getInitials } from '@/lib/utils'
 import { logClientAction } from '@/lib/auditLogger'
 import { playCampusSound } from '@/lib/soundEffects'
 import { showBrowserNotification } from '@/lib/notificationService'
+import { useAuth } from '@/context/AuthContext'
 import { toast } from 'sonner'
 
 interface SessionSpecs {
@@ -56,6 +57,7 @@ const isValidUuid = (id?: string) =>
 
 export function useCampusData(student: StudentProfile) {
   const [supabase] = useState(() => createClient())
+  const { isDeveloper } = useAuth()
   const [notices, setNotices] = useState<Notice[]>(() => memoryCache?.notices || [])
   const [forms, setForms] = useState<ComplianceForm[]>(() => memoryCache?.forms || [])
   const [history, setHistory] = useState<SubmittedFormRecord[]>(() => memoryCache?.history || [])
@@ -308,41 +310,111 @@ export function useCampusData(student: StudentProfile) {
         setEvents(mappedEvents)
       }
 
-      // 4. Fetch campus reports from Supabase (visible based on RLS policy)
-      const { data: reportsData, error: reportsErr } = await supabase
-        .from('campus_reports')
-        .select('*')
-        .order('created_at', { ascending: false })
+      // 4. Fetch campus reports + Help & Support / Suggestion Box submissions in parallel
+      const [reportsRes, supportRes] = await Promise.all([
+        supabase
+          .from('campus_reports')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('support_submissions')
+          .select('*')
+          .order('created_at', { ascending: false }),
+      ])
 
-      if (reportsErr) {
-        console.error('Error fetching campus reports:', reportsErr)
+      if (reportsRes.error) {
+        console.error('Error fetching campus reports:', reportsRes.error)
+      }
+      if (supportRes.error) {
+        console.error('Error fetching support submissions:', supportRes.error)
       }
 
-      let mappedReports: CampusReport[] = []
-      if (reportsData) {
-        mappedReports = reportsData.map((row: any) => ({
+      const supportRows = (supportRes.data || []) as any[]
+      const anonIdentityMap = new Map<
+        string,
+        { full_name: string; email: string | null; roll_no: string | null; section: string | null }
+      >()
+
+      if (isDeveloper && supportRows.some((r) => r.is_anonymous)) {
+        const anonIds = supportRows.filter((r) => r.is_anonymous).map((r) => r.id)
+        const { data: identitiesData } = await supabase
+          .from('support_submission_identities')
+          .select('submission_id, full_name, email, roll_no, section')
+          .in('submission_id', anonIds)
+
+        ;(identitiesData || []).forEach((ident: any) => {
+          anonIdentityMap.set(ident.submission_id, {
+            full_name: ident.full_name,
+            email: ident.email,
+            roll_no: ident.roll_no,
+            section: ident.section,
+          })
+        })
+      }
+
+      const mappedContentReports: CampusReport[] = (reportsRes.data || []).map((row: any) => ({
+        id: row.id,
+        reporterId: row.reporter_id,
+        reporterName: row.reporter_name,
+        reporterEmail: row.reporter_email,
+        reporterRollNo: row.reporter_roll_no,
+        reporterSection: row.reporter_section,
+        targetType: row.target_type,
+        targetId: row.target_id,
+        targetTitle: row.target_title,
+        targetIssuer: row.target_issuer,
+        reason: row.reason,
+        description: row.description,
+        status: row.status as any,
+        priority: (row.priority as any) || 'medium',
+        resolutionNotes: row.resolution_notes,
+        resolvedBy: row.resolved_by,
+        resolvedAt: row.resolved_at,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        sourceTable: 'campus_reports',
+      }))
+
+      const mappedSupportReports: CampusReport[] = supportRows.map((row: any) => {
+        const devResolved =
+          isDeveloper && row.is_anonymous
+            ? anonIdentityMap.get(row.id)
+            : undefined
+        const clubNames: string[] = Array.isArray(row.club_names) ? row.club_names : []
+        const isSuggestion = row.submission_type === 'suggestion'
+
+        return {
           id: row.id,
-          reporterId: row.reporter_id,
-          reporterName: row.reporter_name,
-          reporterEmail: row.reporter_email,
-          reporterRollNo: row.reporter_roll_no,
-          reporterSection: row.reporter_section,
-          targetType: row.target_type,
-          targetId: row.target_id,
-          targetTitle: row.target_title,
-          targetIssuer: row.target_issuer,
-          reason: row.reason,
-          description: row.description,
-          status: row.status as any,
-          priority: (row.priority as any) || 'medium',
-          resolutionNotes: row.resolution_notes,
-          resolvedBy: row.resolved_by,
-          resolvedAt: row.resolved_at,
+          reporterId: row.public_submitter_id || null,
+          reporterName: devResolved ? devResolved.full_name : row.display_name || 'Anonymous',
+          reporterEmail: devResolved ? devResolved.email : row.display_email || null,
+          reporterRollNo: devResolved ? devResolved.roll_no : row.display_roll_no || null,
+          reporterSection: devResolved ? devResolved.section : row.display_section || null,
+          targetType: isSuggestion ? 'suggestion_box' : 'support_ticket',
+          targetId: row.id,
+          targetTitle:
+            row.subject ||
+            (isSuggestion ? 'Campus / Club Suggestion' : 'Contact Support Request'),
+          targetIssuer: clubNames.length > 0 ? clubNames.join(', ') : 'General Campus',
+          reason: isSuggestion ? 'Suggestion Box' : 'Contact Support',
+          description: row.message,
+          status: (row.status as any) || 'pending',
+          priority: isSuggestion ? 'suggestion' : 'high',
+          resolutionNotes: row.resolution_notes || null,
+          resolvedBy: row.resolved_by || null,
+          resolvedAt: row.resolved_at || null,
           createdAt: row.created_at,
           updatedAt: row.updated_at,
-        }))
-        setReports(mappedReports)
-      }
+          sourceTable: 'support_submissions',
+          clubNames,
+          isAnonymous: Boolean(row.is_anonymous),
+        }
+      })
+
+      const mappedReports = [...mappedContentReports, ...mappedSupportReports].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      )
+      setReports(mappedReports)
 
       // Update in-memory cache for instant subsequent page renders
       memoryCache = {
@@ -358,7 +430,7 @@ export function useCampusData(student: StudentProfile) {
     } finally {
       setIsLoading(false)
     }
-  }, [supabase, student.id, student.fullName, student.rollNo, student.section])
+  }, [supabase, student.id, student.fullName, student.rollNo, student.section, isDeveloper])
 
   // Realtime subscription & initial load with auditory & visual alerts
   useEffect(() => {
@@ -505,6 +577,11 @@ export function useCampusData(student: StudentProfile) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_reports' },
+        () => fetchAllData()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'support_submissions' },
         () => fetchAllData()
       )
       .subscribe()
@@ -936,12 +1013,15 @@ export function useCampusData(student: StudentProfile) {
     }
   }
 
-  // Update report status (investigating, resolved, dismissed)
+  // Update report / support status (investigating, resolved, dismissed)
   const updateReportStatus = async (
     reportId: string,
     status: 'pending' | 'investigating' | 'resolved' | 'dismissed',
     notes?: string
   ): Promise<boolean> => {
+    const targetItem = reports.find((r) => r.id === reportId)
+    const tableName =
+      targetItem?.sourceTable === 'support_submissions' ? 'support_submissions' : 'campus_reports'
     const now = new Date().toISOString()
     setReports((prev) => {
       const next = prev.map((r) =>
@@ -978,7 +1058,7 @@ export function useCampusData(student: StudentProfile) {
         }
 
         const { error: updErr } = await supabase
-          .from('campus_reports')
+          .from(tableName)
           .update(updatePayload)
           .eq('id', reportId)
 
@@ -996,8 +1076,11 @@ export function useCampusData(student: StudentProfile) {
     }
   }
 
-  // Delete a report
+  // Delete a report or support submission
   const deleteReport = async (reportId: string): Promise<boolean> => {
+    const targetItem = reports.find((r) => r.id === reportId)
+    const tableName =
+      targetItem?.sourceTable === 'support_submissions' ? 'support_submissions' : 'campus_reports'
     setReports((prev) => {
       const next = prev.filter((r) => r.id !== reportId)
       if (memoryCache) memoryCache.reports = next
@@ -1007,7 +1090,7 @@ export function useCampusData(student: StudentProfile) {
     try {
       if (isValidUuid(reportId)) {
         const { error: delErr } = await supabase
-          .from('campus_reports')
+          .from(tableName)
           .delete()
           .eq('id', reportId)
 
