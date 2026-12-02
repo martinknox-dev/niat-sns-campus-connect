@@ -312,16 +312,16 @@ export function SettingsDialog({
   }, [isOpen, activeTab, loadDevices]);
 
   const handleConfirmRevoke = async () => {
-    if (!revokingDevice) return;
+    if (!revokingDevice || revokingDevice.id === currentDeviceId) return;
     setIsRevoking(true);
     const success = await revokeDevice(revokingDevice.id);
     setIsRevoking(false);
     if (success) {
-      toast.success(`Session for "${revokingDevice.device_name}" terminated.`);
+      toast.success(`Access revoked for "${revokingDevice.device_name}".`);
       setRevokingDevice(null);
       loadDevices();
     } else {
-      toast.error('Failed to revoke device session.');
+      toast.error('Failed to revoke device access.');
     }
   };
 
@@ -817,56 +817,62 @@ export function SettingsDialog({
                     </div>
                   ) : (
                     <div className="space-y-2.5">
-                      {devices.map((dev) => {
-                        const isCurrentDevice = dev.id === currentDeviceId || dev.is_current;
-                        return (
-                          <div
-                            key={dev.id}
-                            className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
-                              isCurrentDevice
-                                ? 'bg-primary/5 border-primary/40 shadow-xs'
-                                : 'bg-surface-container-lowest border-outline-variant/60 hover:bg-surface-container'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
-                                {getDeviceIcon(dev.device_type)}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-sans text-xs font-semibold text-on-surface truncate">
-                                    {dev.device_name}
-                                  </span>
-                                  {isCurrentDevice && (
-                                    <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold shrink-0">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                      This Device
-                                    </span>
-                                  )}
+                      {[...devices]
+                        .sort((a, b) => {
+                          if (a.id === currentDeviceId) return -1;
+                          if (b.id === currentDeviceId) return 1;
+                          return 0;
+                        })
+                        .map((dev) => {
+                          const isCurrentDevice = Boolean(currentDeviceId && dev.id === currentDeviceId);
+                          return (
+                            <div
+                              key={dev.id}
+                              className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                                isCurrentDevice
+                                  ? 'bg-primary/5 border-primary/40 shadow-xs'
+                                  : 'bg-surface-container-lowest border-outline-variant/60 hover:bg-surface-container'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
+                                  {getDeviceIcon(dev.device_type)}
                                 </div>
-                                <span className="font-mono text-[11px] text-on-surface-variant block mt-0.5">
-                                  {isCurrentDevice
-                                    ? 'Active right now'
-                                    : `Last active ${formatRelativeTime(dev.last_active_at)}`}
-                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-sans text-xs font-semibold text-on-surface truncate">
+                                      {dev.device_name}
+                                    </span>
+                                    {isCurrentDevice && (
+                                      <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold shrink-0">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                        This Device
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="font-mono text-[11px] text-on-surface-variant block mt-0.5">
+                                    {isCurrentDevice
+                                      ? 'Active right now'
+                                      : `Last active ${formatRelativeTime(dev.last_active_at)}`}
+                                  </span>
+                                </div>
                               </div>
-                            </div>
 
-                            {!isCurrentDevice && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setRevokingDevice(dev)}
-                                className="rounded-xl h-8 px-2.5 text-xs text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
-                              >
-                                <LogOut className="w-3.5 h-3.5 mr-1" />
-                                Revoke
-                              </Button>
-                            )}
-                          </div>
-                        );
-                      })}
+                              {!isCurrentDevice && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setRevokingDevice(dev)}
+                                  className="rounded-xl h-8 px-2.5 text-xs text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
+                                >
+                                  <LogOut className="w-3.5 h-3.5 mr-1" />
+                                  Revoke Access
+                                </Button>
+                              )}
+                            </div>
+                          );
+                        })}
 
                       {devices.length === 0 && (
                         <div className="p-4 rounded-2xl bg-surface-container-low border border-surface-container text-center text-xs text-on-surface-variant">
@@ -875,7 +881,7 @@ export function SettingsDialog({
                         </div>
                       )}
 
-                      {devices.length > 1 && (
+                      {devices.some((d) => d.id !== currentDeviceId) && (
                         <div className="pt-3 border-t border-surface-container flex justify-end">
                           <Button
                             type="button"

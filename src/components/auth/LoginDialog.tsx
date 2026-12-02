@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, Loader2, AlertCircle, Eye, EyeOff, ShieldAlert } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
@@ -22,8 +22,20 @@ export function LoginDialog() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [sessionTerminated, setSessionTerminated] = useState(false)
   const [emailError, setEmailError] = useState(false)
   const [emailErrorMessage, setEmailErrorMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('terminated') === '1') {
+        setSessionTerminated(true)
+      }
+    } catch {
+      // Ignore query inspection errors
+    }
+  }, [])
 
   // Redirect to dashboard if user is already authenticated
   useEffect(() => {
@@ -138,6 +150,19 @@ export function LoginDialog() {
 
       {/* Subtle Divider */}
       <div className="border-b border-surface-container my-5" />
+
+      {/* Session Terminated Banner */}
+      {sessionTerminated && !errorMessage && (
+        <div className="mb-5 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3 text-amber-800 dark:text-amber-300 text-xs sm:text-sm animate-in fade-in duration-200">
+          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+          <div>
+            <p className="font-semibold text-on-surface">Session Terminated</p>
+            <p className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
+              Your access on this device was revoked from another active session. Please sign in again to continue.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Error Alert Banner */}
       {errorMessage && (

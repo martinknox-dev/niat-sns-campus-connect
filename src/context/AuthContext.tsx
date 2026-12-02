@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
+import { parseUserAgent, revokeDevice } from '@/lib/deviceTracker'
 import type { Profile, ClubMembership } from '@/types/database.types'
 import type { DashboardView } from '@/types'
 import {
@@ -59,7 +60,7 @@ export interface AuthContextType {
   canAccessView: (view: DashboardView) => boolean
   refreshRolePermissions: () => Promise<void>
   isLoading: boolean
-  signOut: () => Promise<void>
+  signOut: (options?: { localOnly?: boolean }) => Promise<void>
   refreshProfile: () => Promise<void>
 }
 
@@ -378,10 +379,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await fetchUserData(currentUser)
   }, [supabase, fetchUserData])
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (options?: { localOnly?: boolean }) => {
     try {
       setIsLoading(true)
-      await supabase.auth.signOut()
+      if (!options?.localOnly) {
+        const currentDeviceId =
+          typeof window !== 'undefined' ? parseUserAgent().deviceId : ''
+        if (currentDeviceId) {
+          await revokeDevice(currentDeviceId)
+        }
+      }
+      await supabase.auth.signOut({ scope: 'local' })
     } catch (err) {
       console.error('Sign out error:', err)
     } finally {

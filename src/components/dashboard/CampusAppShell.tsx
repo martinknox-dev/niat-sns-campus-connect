@@ -1,12 +1,17 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
 import { AppShellLoadingSkeleton } from '@/components/skeletons/CampusSkeletons';
+import { CampusStatusScreen } from '@/components/feedback/CampusStatusScreen';
 import type { StudentProfile, DashboardView } from '@/types';
-import { registerCurrentDevice } from '@/lib/deviceTracker';
+import {
+  parseUserAgent,
+  registerCurrentDevice,
+} from '@/lib/deviceTracker';
+import { createClient } from '@/lib/supabase/client';
 
 interface CampusAppShellProps {
   children?: React.ReactNode;
@@ -27,7 +32,9 @@ export function CampusAppShell({
 }: CampusAppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, authUser, isLoading, isDeveloper, canAccessReports, canAccessView } = useAuth();
+  const { user, authUser, isLoading, isDeveloper, canAccessReports, canAccessView, signOut } =
+    useAuth();
+  const [isSessionTerminated, setIsSessionTerminated] = useState(false);
   const canAccessClasses = isDeveloper || canAccessView('classes');
   const canAccessReviews = isDeveloper || canAccessView('reviews');
   const canAccessAccounts = isDeveloper || canAccessView('dev-accounts');
@@ -40,7 +47,7 @@ export function CampusAppShell({
   const isReviewsRoute = pathname?.startsWith('/reviews') || requireReviewsAccess;
 
   useEffect(() => {
-    if (isLoading || isLoginPage) return;
+    if (isLoading || isLoginPage || isSessionTerminated) return;
 
     if (!authUser && !user) {
       router.replace('/login');
@@ -71,19 +78,108 @@ export function CampusAppShell({
       router.replace('/?error=unauthorized&msg=Access+denied.+Review+management+is+restricted+to+campus+authorities.');
       return;
     }
-  }, [isLoading, authUser, user, isAccountsRoute, isDevRoute, isReportsRoute, isClassesRoute, isReviewsRoute, isDeveloper, canAccessAccounts, canAccessReports, canAccessClasses, canAccessReviews, isLoginPage, router]);
+  }, [isLoading, authUser, user, isSessionTerminated, isAccountsRoute, isDevRoute, isReportsRoute, isClassesRoute, isReviewsRoute, isDeveloper, canAccessAccounts, canAccessReports, canAccessClasses, canAccessReviews, isLoginPage, router]);
 
-  // Automatically register and heartbeat the active device
+  // Reset terminated guard once navigated to login
+  useEffect(() => {
+    if (isLoginPage && isSessionTerminated) {
+      setIsSessionTerminated(false);
+    }
+  }, [isLoginPage, isSessionTerminated]);
+
+  // Automatically register active device and enforce remote session revocation
   useEffect(() => {
     const activeUserId = user?.id || authUser?.id;
-    if (activeUserId && !isLoginPage) {
-      registerCurrentDevice(activeUserId);
-    }
-  }, [user?.id, authUser?.id, isLoginPage]);
+    if (!activeUserId || isLoginPage || isSessionTerminated) return;
+
+    let cancelled = false;
+    const currentDeviceId = parseUserAgent().deviceId;
+    const supabase = createClient();
+
+    const handleRevokedSession = async () => {
+      if (cancelled) return;
+      cancelled = true;
+      setIsSessionTerminated(true);
+      try {
+        await signOut({ localOnly: true });
+      } catch {
+        // Session may already be cleared on the backend
+      }
+    };
+
+    const verifyDeviceSession = async () => {
+      const res = await registerCurrentDevice(activeUserId);
+      if (!cancelled && res.revoked) {
+        await handleRevokedSession();
+      }
+    };
+
+    void verifyDeviceSession();
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void verifyDeviceSession();
+      }
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    const deviceChannel = supabase
+      .channel(`user-device:${currentDeviceId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'user_devices',
+          filter: `user_id=eq.${activeUserId}`,
+        },
+        (payload) => {
+          const nextRow = payload.new as { id?: string; revoked_at?: string | null } | null;
+          if (nextRow?.id === currentDeviceId && nextRow.revoked_at) {
+            void handleRevokedSession();
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'user_devices',
+          filter: `user_id=eq.${activeUserId}`,
+        },
+        (payload) => {
+          const deletedId = (payload.old as { id?: string } | null)?.id;
+          if (deletedId === currentDeviceId) {
+            void handleRevokedSession();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      supabase.removeChannel(deviceChannel);
+    };
+  }, [user?.id, authUser?.id, isLoginPage, isSessionTerminated, signOut]);
 
   // Login page bypasses the campus app shell completely
   if (isLoginPage) {
     return <>{children}</>;
+  }
+
+  // Show dedicated themed Session Terminated screen when access was revoked remotely
+  if (isSessionTerminated) {
+    return (
+      <CampusStatusScreen
+        mode="terminated"
+        onSignIn={() => router.replace('/login?terminated=1')}
+      />
+    );
   }
 
   // Only show credential verification skeleton if neither authUser nor user profile is known yet

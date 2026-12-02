@@ -1800,6 +1800,7 @@ export type Database = {
       }
       user_devices: {
         Row: {
+          auth_session_id: string | null
           browser: string | null
           created_at: string
           device_name: string
@@ -1809,9 +1810,11 @@ export type Database = {
           is_current: boolean
           last_active_at: string
           os: string | null
+          revoked_at: string | null
           user_id: string
         }
         Insert: {
+          auth_session_id?: string | null
           browser?: string | null
           created_at?: string
           device_name: string
@@ -1821,9 +1824,11 @@ export type Database = {
           is_current?: boolean
           last_active_at?: string
           os?: string | null
+          revoked_at?: string | null
           user_id: string
         }
         Update: {
+          auth_session_id?: string | null
           browser?: string | null
           created_at?: string
           device_name?: string
@@ -1833,6 +1838,7 @@ export type Database = {
           is_current?: boolean
           last_active_at?: string
           os?: string | null
+          revoked_at?: string | null
           user_id?: string
         }
         Relationships: [
@@ -2156,6 +2162,24 @@ export type Database = {
           p_student_id: string
           p_target_class_id: string
         }
+        Returns: boolean
+      }
+      register_current_device: {
+        Args: {
+          p_browser?: string | null
+          p_device_id: string
+          p_device_name: string
+          p_device_type?: string
+          p_os?: string | null
+        }
+        Returns: Json
+      }
+      revoke_other_device_sessions: {
+        Args: { p_current_device_id: string }
+        Returns: boolean
+      }
+      revoke_user_device: {
+        Args: { p_device_id: string }
         Returns: boolean
       }
       toggle_opportunity_like: {

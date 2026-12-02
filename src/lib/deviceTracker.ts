@@ -73,67 +73,39 @@ export function parseUserAgent(): DeviceInfo {
   };
 }
 
-export async function registerCurrentDevice(userId: string): Promise<UserDeviceRow | null> {
-  if (!userId || typeof window === 'undefined') return null;
+export interface RegisterDeviceResult {
+  device: UserDeviceRow | null;
+  revoked: boolean;
+}
+
+export async function registerCurrentDevice(userId: string): Promise<RegisterDeviceResult> {
+  if (!userId || typeof window === 'undefined') return { device: null, revoked: false };
 
   try {
     const supabase = createClient();
     const info = parseUserAgent();
 
-    // Check if device is already registered
-    const { data: existing } = await supabase
-      .from('user_devices')
-      .select('*')
-      .eq('id', info.deviceId)
-      .maybeSingle();
-
-    if (existing) {
-      const { data, error } = await supabase
-        .from('user_devices')
-        .update({
-          device_name: info.deviceName,
-          device_type: info.deviceType,
-          browser: info.browser,
-          os: info.os,
-          last_active_at: new Date().toISOString(),
-          is_current: true,
-        })
-        .eq('id', info.deviceId)
-        .select()
-        .single();
-
-      if (error) {
-        console.error('Failed to update active device:', error);
-        return null;
-      }
-      return data;
-    }
-
-    // Insert new device registration
-    const { data, error } = await supabase
-      .from('user_devices')
-      .insert({
-        id: info.deviceId,
-        user_id: userId,
-        device_name: info.deviceName,
-        device_type: info.deviceType,
-        browser: info.browser,
-        os: info.os,
-        ip_address: 'Current Session',
-        is_current: true,
-        last_active_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
+    const { data, error } = await supabase.rpc('register_current_device', {
+      p_device_id: info.deviceId,
+      p_device_name: info.deviceName,
+      p_device_type: info.deviceType,
+      p_browser: info.browser,
+      p_os: info.os,
+    });
 
     if (error) {
-      console.error('Failed to register device:', error);
-      return null;
+      console.error('Failed to sync active device:', error);
+      return { device: null, revoked: false };
     }
-    return data;
+
+    const payload = (data || {}) as { revoked?: boolean; device?: UserDeviceRow | null };
+    return {
+      device: payload.device ?? null,
+      revoked: Boolean(payload.revoked),
+    };
   } catch (err) {
     console.error('Error registering device:', err);
-    return null;
+    return { device: null, revoked: false };
   }
 }
 
@@ -145,6 +117,7 @@ export async function fetchUserDevices(userId: string): Promise<UserDeviceRow[]>
       .from('user_devices')
       .select('*')
       .eq('user_id', userId)
+      .is('revoked_at', null)
       .order('last_active_at', { ascending: false });
 
     if (error) throw error;
@@ -159,13 +132,12 @@ export async function revokeDevice(deviceId: string): Promise<boolean> {
   if (!deviceId) return false;
   try {
     const supabase = createClient();
-    const { error } = await supabase
-      .from('user_devices')
-      .delete()
-      .eq('id', deviceId);
+    const { data, error } = await supabase.rpc('revoke_user_device', {
+      p_device_id: deviceId,
+    });
 
     if (error) throw error;
-    return true;
+    return Boolean(data);
   } catch (err) {
     console.error('Failed to revoke device:', err);
     return false;
@@ -176,14 +148,14 @@ export async function revokeAllOtherDevices(userId: string, currentDeviceId: str
   if (!userId || !currentDeviceId) return false;
   try {
     const supabase = createClient();
-    const { error } = await supabase
-      .from('user_devices')
-      .delete()
-      .eq('user_id', userId)
-      .neq('id', currentDeviceId);
+    const { data, error } = await supabase.rpc('revoke_other_device_sessions', {
+      p_current_device_id: currentDeviceId,
+    });
 
     if (error) throw error;
-    return true;
+
+    await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
+    return Boolean(data);
   } catch (err) {
     console.error('Failed to revoke all other devices:', err);
     return false;
