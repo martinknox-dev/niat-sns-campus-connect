@@ -92,7 +92,7 @@ export function EventAttendanceModal({
 
   const scannerInstanceRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const scanCooldownRef = useRef<number>(0);
+  const scanCooldownRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
   const startTokenRef = useRef<number>(0);
 
   // Play auditory tone feedback for scan confirmations
@@ -360,14 +360,9 @@ export function EventAttendanceModal({
     [user, event, supabase, playAudioCue, onAttendanceChanged]
   );
 
-  // Process code extracted from Barcode / QR Scan or File
+  // Process code extracted from QR Scan or uploaded image
   const processScannedPayload = useCallback(
     async (rawText: string, method: 'camera_scanner' | 'file_upload' = 'camera_scanner') => {
-      const now = Date.now();
-      // Debounce fast repeats within 2 seconds
-      if (now - scanCooldownRef.current < 2000) return;
-      scanCooldownRef.current = now;
-
       let cleanCode = (rawText || '').trim();
       if (!cleanCode) return;
 
@@ -379,7 +374,19 @@ export function EventAttendanceModal({
         } catch {}
       }
 
-      const query = cleanCode.toUpperCase();
+      const normalizedKey = cleanCode.toUpperCase();
+      const now = Date.now();
+      // Debounce repeated frames of the exact same QR code for 3 seconds while letting different codes scan immediately
+      if (
+        method === 'camera_scanner' &&
+        scanCooldownRef.current.code === normalizedKey &&
+        now - scanCooldownRef.current.time < 3000
+      ) {
+        return;
+      }
+      scanCooldownRef.current = { code: normalizedKey, time: now };
+
+      const query = normalizedKey;
       const match = registrations.find(
         (r) =>
           r.passCode.toUpperCase() === query ||
@@ -459,7 +466,7 @@ export function EventAttendanceModal({
         let element: HTMLElement | null = null;
         for (let attempt = 0; attempt < 15; attempt++) {
           if (token !== startTokenRef.current) return;
-          const candidate = document.getElementById('attendance-barcode-viewport');
+          const candidate = document.getElementById('attendance-qr-viewport');
           if (candidate && candidate.clientWidth > 0) {
             element = candidate;
             break;
@@ -473,27 +480,21 @@ export function EventAttendanceModal({
           return;
         }
 
-        const scanner = new Html5Qrcode('attendance-barcode-viewport', {
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.QR_CODE,
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39,
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.UPC_A,
-          ],
+        // QR-only mode with native BarcodeDetector acceleration where supported
+        const scanner = new Html5Qrcode('attendance-qr-viewport', {
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true,
+          },
           verbose: false,
         });
 
         scannerInstanceRef.current = scanner;
 
+        // Full-frame QR scanning at 15fps avoids qrbox cropping misses on zoomed/close phones
         const config = {
-          fps: 12,
-          qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-            const minEdge = Math.max(200, Math.min(viewfinderWidth, viewfinderHeight));
-            const edge = Math.min(minEdge - 24, Math.max(160, Math.floor(minEdge * 0.72)));
-            return { width: edge, height: edge };
-          },
-          aspectRatio: 1,
+          fps: 15,
+          disableFlip: false,
         };
 
         const onDecode = (decodedText: string) => {
@@ -604,13 +605,10 @@ export function EventAttendanceModal({
       let shouldCleanup = false;
       if (!scanner) {
         scanner = new Html5Qrcode('attendance-file-scratch', {
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.QR_CODE,
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39,
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.UPC_A,
-          ],
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true,
+          },
           verbose: false,
         });
         shouldCleanup = true;
@@ -624,7 +622,7 @@ export function EventAttendanceModal({
       }
     } catch {
       playAudioCue('error');
-      toast.error('Could not detect a valid QR or Barcode in the uploaded image.');
+      toast.error('Could not detect a valid QR code in the uploaded image.');
     } finally {
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
@@ -900,7 +898,7 @@ export function EventAttendanceModal({
             </div>
           </div>
 
-          {/* 2. Fast Check-In: Camera Barcode Scanner & Manual Entry Hub */}
+          {/* 2. Fast Check-In: QR Scanner & Manual Entry Hub */}
           <div className="bg-surface-container-low p-4 rounded-2xl border border-surface-container space-y-3">
             {/* Mode Switcher & Quick Controls */}
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -920,7 +918,7 @@ export function EventAttendanceModal({
                   }`}
                 >
                   <Camera className="w-3.5 h-3.5" />
-                  <span>Camera Scanner</span>
+                  <span>QR Scanner</span>
                 </button>
 
                 <button
@@ -984,11 +982,11 @@ export function EventAttendanceModal({
                   variant="outline"
                   size="sm"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Scan QR/Barcode from screenshot or photo"
+                  title="Scan QR code from screenshot or photo"
                   className="h-8 px-2.5 rounded-xl text-xs bg-surface-container-lowest text-on-surface-variant hover:text-on-surface gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Upload Image</span>
+                  <span className="hidden sm:inline">Upload QR</span>
                 </Button>
               </div>
             </div>
@@ -1030,10 +1028,10 @@ export function EventAttendanceModal({
                     </div>
                     <div className="space-y-1">
                       <h4 className="text-xs font-bold text-on-surface uppercase tracking-wider font-mono">
-                        Ready to Scan Digital Passes
+                        Ready to Scan QR Passes
                       </h4>
                       <p className="text-xs text-on-surface-variant max-w-sm mx-auto">
-                        Activate your camera to scan attendees&apos; QR codes or barcodes in real time. Continuous scanning is enabled.
+                        Activate your camera to scan attendees&apos; QR passes in real time. Continuous scanning is enabled.
                       </p>
                     </div>
                     <Button
@@ -1042,7 +1040,7 @@ export function EventAttendanceModal({
                       className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl text-xs px-5 shadow-xs gap-2"
                     >
                       <ScanLine className="w-4 h-4" />
-                      <span>Start Camera Scanner</span>
+                      <span>Start QR Scanner</span>
                     </Button>
                   </div>
                 ) : (
@@ -1050,7 +1048,7 @@ export function EventAttendanceModal({
                     {/* Viewfinder Container */}
                     <div className="relative w-full max-w-[300px] aspect-square mx-auto rounded-2xl overflow-hidden bg-black border-2 border-primary/40 shadow-inner flex items-center justify-center">
                       <div
-                        id="attendance-barcode-viewport"
+                        id="attendance-qr-viewport"
                         className="w-full h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover [&_#qr-shaded-region]:hidden"
                       />
 
@@ -1095,7 +1093,7 @@ export function EventAttendanceModal({
                     </div>
 
                     <p className="text-center font-mono text-[11px] text-on-surface-variant">
-                      Align QR Code or Barcode inside the viewfinder to verify attendee automatically.
+                      Align the attendee&apos;s QR code inside the frame to check in automatically.
                     </p>
                   </div>
                 )}

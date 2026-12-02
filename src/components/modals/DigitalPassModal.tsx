@@ -31,8 +31,8 @@ export function DigitalPassModal({
     if (!pass || !isOpen) return;
 
     QRCode.toDataURL(effectivePassCode, {
-      width: 200,
-      margin: 1,
+      width: 260,
+      margin: 2,
       color: {
         dark: '#000000',
         light: '#ffffff',
@@ -47,9 +47,9 @@ export function DigitalPassModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm w-full p-0 overflow-hidden bg-surface-container-lowest rounded-3xl shadow-2xl border-none">
+      <DialogContent className="max-w-sm w-full p-0 gap-0 overflow-hidden bg-surface-container-lowest rounded-3xl shadow-2xl border border-outline-variant/40 [&>button:last-child]:top-3.5 [&>button:last-child]:right-3.5 [&>button:last-child]:text-white/90 [&>button:last-child]:hover:text-white [&>button:last-child]:hover:bg-white/15">
         {/* Modal Top Brand Header */}
-        <div className="bg-primary text-on-primary p-space-md flex items-center justify-between">
+        <div className="bg-primary text-on-primary p-space-md pr-12 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BadgeCheck className="w-5 h-5 text-secondary-container" />
             <DialogTitle className="font-sans text-headline-sm text-on-primary font-semibold">
@@ -111,61 +111,30 @@ export function DigitalPassModal({
               )}
             </div>
 
-            {/* Scannable QR Code & Barcode Container */}
-            <div className="bg-surface-container-low p-4 rounded-2xl flex flex-col items-center justify-center border border-surface-container space-y-2">
-              {/* Real High-Contrast QR Code */}
+            {/* Scannable QR Code Container */}
+            <div className="bg-surface-container-low p-4 rounded-2xl flex flex-col items-center justify-center border border-surface-container space-y-2.5">
+              {/* High-Contrast QR Code */}
               {qrDataUrl ? (
-                <div className="bg-white p-2 rounded-xl shadow-xs">
+                <div className="bg-white p-3 rounded-2xl shadow-xs">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={qrDataUrl}
                     alt={`QR Pass for ${effectivePassCode}`}
-                    className="w-32 h-32 object-contain"
+                    className="w-36 h-36 object-contain"
                   />
                 </div>
               ) : (
-                <div className="w-32 h-32 bg-white/50 rounded-xl flex items-center justify-center">
+                <div className="w-40 h-40 bg-white/50 rounded-2xl flex items-center justify-center">
                   <QrCode className="w-8 h-8 text-on-surface-variant animate-pulse" />
                 </div>
               )}
 
-              {/* Barcode code & simulated bars */}
-              <div className="flex flex-col items-center pt-1 space-y-0.5">
-                <svg
-                  className="w-32 h-6 text-on-surface"
-                  fill="currentColor"
-                  viewBox="0 0 100 24"
-                >
-                  <rect height="24" width="2" x="0" y="0" />
-                  <rect height="24" width="1" x="4" y="0" />
-                  <rect height="24" width="3" x="7" y="0" />
-                  <rect height="24" width="1" x="12" y="0" />
-                  <rect height="24" width="4" x="15" y="0" />
-                  <rect height="24" width="2" x="21" y="0" />
-                  <rect height="24" width="1" x="25" y="0" />
-                  <rect height="24" width="3" x="28" y="0" />
-                  <rect height="24" width="2" x="33" y="0" />
-                  <rect height="24" width="4" x="37" y="0" />
-                  <rect height="24" width="1" x="43" y="0" />
-                  <rect height="24" width="3" x="46" y="0" />
-                  <rect height="24" width="2" x="51" y="0" />
-                  <rect height="24" width="4" x="55" y="0" />
-                  <rect height="24" width="1" x="61" y="0" />
-                  <rect height="24" width="2" x="64" y="0" />
-                  <rect height="24" width="3" x="68" y="0" />
-                  <rect height="24" width="1" x="73" y="0" />
-                  <rect height="24" width="4" x="76" y="0" />
-                  <rect height="24" width="2" x="82" y="0" />
-                  <rect height="24" width="3" x="86" y="0" />
-                  <rect height="24" width="1" x="91" y="0" />
-                  <rect height="24" width="2" x="94" y="0" />
-                  <rect height="24" width="1" x="98" y="0" />
-                </svg>
+              <div className="flex flex-col items-center space-y-0.5 text-center">
                 <span className="font-mono text-label-code-sm text-[11px] tracking-widest text-on-surface font-bold">
                   {effectivePassCode}
                 </span>
                 <span className="font-sans text-[10px] text-on-surface-variant">
-                  Hold up to scanner camera for instant check-in
+                  Show this QR code to scanner for instant check-in
                 </span>
               </div>
             </div>
