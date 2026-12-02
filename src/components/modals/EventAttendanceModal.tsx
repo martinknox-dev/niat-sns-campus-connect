@@ -78,6 +78,7 @@ export function EventAttendanceModal({
 
   // Real-time Camera Scanner states
   const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isCameraStarting, setIsCameraStarting] = useState(false);
   const [cameraFacingMode, setCameraFacingMode] = useState<'environment' | 'user'>('environment');
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -92,6 +93,7 @@ export function EventAttendanceModal({
   const scannerInstanceRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scanCooldownRef = useRef<number>(0);
+  const startTokenRef = useRef<number>(0);
 
   // Play auditory tone feedback for scan confirmations
   const playAudioCue = useCallback(
@@ -403,35 +405,71 @@ export function EventAttendanceModal({
     [registrations, performCheckIn, playAudioCue]
   );
 
+  const processScannedPayloadRef = useRef(processScannedPayload);
+  processScannedPayloadRef.current = processScannedPayload;
+
+  const cleanupScannerInstance = useCallback(async () => {
+    const scanner = scannerInstanceRef.current;
+    scannerInstanceRef.current = null;
+    if (!scanner) return;
+    try {
+      if (scanner.isScanning) {
+        await scanner.stop();
+      }
+      scanner.clear();
+    } catch (err) {
+      console.error('Error stopping camera scanner:', err);
+    }
+  }, []);
+
   // Stop camera stream safely
   const stopCamera = useCallback(async () => {
-    if (scannerInstanceRef.current) {
-      try {
-        const scanner = scannerInstanceRef.current;
-        if (scanner.isScanning) {
-          await scanner.stop();
-        }
-        await scanner.clear();
-      } catch (err) {
-        console.error('Error stopping camera scanner:', err);
-      } finally {
-        scannerInstanceRef.current = null;
-      }
-    }
+    startTokenRef.current += 1;
+    await cleanupScannerInstance();
+    setIsCameraStarting(false);
     setIsCameraActive(false);
-  }, []);
+  }, [cleanupScannerInstance]);
 
   // Start live camera scanner
   const startCamera = useCallback(
     async (facing: 'environment' | 'user' = cameraFacingMode) => {
+      if (typeof window === 'undefined') return;
+
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        setCameraError(
+          'Camera access is unavailable in this browser context. Ensure the site is opened over HTTPS or localhost.'
+        );
+        setIsCameraStarting(false);
+        setIsCameraActive(false);
+        return;
+      }
+
+      const token = ++startTokenRef.current;
+
       try {
         setCameraError(null);
-        await stopCamera();
+        await cleanupScannerInstance();
 
-        // Small tick to ensure container DOM element exists
-        const element = document.getElementById('attendance-barcode-viewport');
-        if (!element) {
-          setTimeout(() => startCamera(facing), 100);
+        if (token !== startTokenRef.current) return;
+
+        // Mount the viewport container before measuring & starting Html5Qrcode
+        setIsCameraActive(true);
+        setIsCameraStarting(true);
+
+        let element: HTMLElement | null = null;
+        for (let attempt = 0; attempt < 15; attempt++) {
+          if (token !== startTokenRef.current) return;
+          const candidate = document.getElementById('attendance-barcode-viewport');
+          if (candidate && candidate.clientWidth > 0) {
+            element = candidate;
+            break;
+          }
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+
+        if (!element || token !== startTokenRef.current) {
+          setIsCameraStarting(false);
+          setIsCameraActive(false);
           return;
         }
 
@@ -447,39 +485,104 @@ export function EventAttendanceModal({
         });
 
         scannerInstanceRef.current = scanner;
-        setIsCameraActive(true);
 
         const config = {
           fps: 12,
           qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-            const edge = Math.max(180, Math.floor(minEdge * 0.72));
+            const minEdge = Math.max(200, Math.min(viewfinderWidth, viewfinderHeight));
+            const edge = Math.min(minEdge - 24, Math.max(160, Math.floor(minEdge * 0.72)));
             return { width: edge, height: edge };
           },
+          aspectRatio: 1,
         };
 
-        await scanner.start(
-          { facingMode: facing },
-          config,
-          (decodedText) => {
-            processScannedPayload(decodedText, 'camera_scanner');
-          },
-          () => {
-            // Silence frame scanning errors
+        const onDecode = (decodedText: string) => {
+          void processScannedPayloadRef.current(decodedText, 'camera_scanner');
+        };
+        const onFrameError = () => {
+          // Ignore per-frame decode misses
+        };
+
+        try {
+          await scanner.start({ facingMode: facing }, config, onDecode, onFrameError);
+        } catch (primaryErr: any) {
+          if (token !== startTokenRef.current) {
+            await cleanupScannerInstance();
+            return;
           }
-        );
+
+          const errName = primaryErr?.name || '';
+          const errMsg = String(primaryErr?.message || primaryErr || '').toLowerCase();
+          const isPermissionDenied =
+            errName === 'NotAllowedError' ||
+            errName === 'PermissionDeniedError' ||
+            errMsg.includes('permission');
+
+          if (isPermissionDenied) {
+            throw primaryErr;
+          }
+
+          // Fallback for laptops/devices lacking the requested facing camera
+          const fallbackFacing: 'environment' | 'user' =
+            facing === 'environment' ? 'user' : 'environment';
+
+          try {
+            await scanner.start({ facingMode: fallbackFacing }, config, onDecode, onFrameError);
+            if (token === startTokenRef.current) {
+              setCameraFacingMode(fallbackFacing);
+            }
+          } catch {
+            const cameras = await Html5Qrcode.getCameras().catch(() => []);
+            if (cameras.length > 0) {
+              await scanner.start(cameras[0].id, config, onDecode, onFrameError);
+            } else {
+              throw primaryErr;
+            }
+          }
+        }
+
+        if (token !== startTokenRef.current) {
+          await cleanupScannerInstance();
+          return;
+        }
+
+        setIsCameraStarting(false);
       } catch (err: any) {
+        if (token !== startTokenRef.current) return;
         console.error('Failed to initialize camera scanner:', err);
-        const isPerm = err?.name === 'NotAllowedError' || err?.message?.toLowerCase().includes('permission');
+        await cleanupScannerInstance();
+
+        const errName = err?.name || '';
+        const errMsg = String(err?.message || err || '');
+        const lower = errMsg.toLowerCase();
+        const isPerm =
+          errName === 'NotAllowedError' ||
+          errName === 'PermissionDeniedError' ||
+          lower.includes('permission');
+        const isInUse =
+          errName === 'NotReadableError' ||
+          errName === 'AbortError' ||
+          lower.includes('in use') ||
+          lower.includes('could not start video source');
+        const isNotFound =
+          errName === 'NotFoundError' ||
+          errName === 'OverconstrainedError' ||
+          lower.includes('requested device not found');
+
         setCameraError(
           isPerm
             ? 'Camera permission denied. Please allow camera access in browser permissions or use manual check-in.'
-            : err?.message || 'Unable to access camera. Please check device camera availability.'
+            : isInUse
+            ? 'Camera is currently in use by another app or tab. Close the other video app and retry.'
+            : isNotFound
+            ? 'No camera device was detected on this device. Use Upload Image or Manual Input instead.'
+            : errMsg || 'Unable to access camera. Please check device camera availability.'
         );
+        setIsCameraStarting(false);
         setIsCameraActive(false);
       }
     },
-    [cameraFacingMode, stopCamera, processScannedPayload]
+    [cameraFacingMode, cleanupScannerInstance]
   );
 
   // Switch between back and front camera
@@ -500,15 +603,24 @@ export function EventAttendanceModal({
       let scanner = scannerInstanceRef.current;
       let shouldCleanup = false;
       if (!scanner) {
-        scanner = new Html5Qrcode('attendance-file-scratch');
+        scanner = new Html5Qrcode('attendance-file-scratch', {
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.QR_CODE,
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.UPC_A,
+          ],
+          verbose: false,
+        });
         shouldCleanup = true;
       }
 
-      const decodedText = await scanner.scanFile(file, true);
+      const decodedText = await scanner.scanFile(file, false);
       await processScannedPayload(decodedText, 'file_upload');
 
       if (shouldCleanup) {
-        await scanner.clear();
+        scanner.clear();
       }
     } catch {
       playAudioCue('error');
@@ -937,26 +1049,36 @@ export function EventAttendanceModal({
                   <div className="space-y-3">
                     {/* Viewfinder Container */}
                     <div className="relative w-full max-w-[300px] aspect-square mx-auto rounded-2xl overflow-hidden bg-black border-2 border-primary/40 shadow-inner flex items-center justify-center">
-                      <div id="attendance-barcode-viewport" className="w-full h-full" />
+                      <div
+                        id="attendance-barcode-viewport"
+                        className="w-full h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover [&_#qr-shaded-region]:hidden"
+                      />
 
-                      {/* Viewfinder Targeting Overlays */}
-                      <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                        <div className="relative w-48 h-48 border-2 border-primary/60 rounded-xl">
-                          {/* Corner Markers */}
-                          <div className="absolute -top-1 -left-1 w-4 h-4 border-t-3 border-l-3 border-primary" />
-                          <div className="absolute -top-1 -right-1 w-4 h-4 border-t-3 border-r-3 border-primary" />
-                          <div className="absolute -bottom-1 -left-1 w-4 h-4 border-b-3 border-l-3 border-primary" />
-                          <div className="absolute -bottom-1 -right-1 w-4 h-4 border-b-3 border-r-3 border-primary" />
-
-                          {/* Animated Scan Line */}
-                          <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-primary to-transparent shadow-[0_0_8px_rgba(59,130,246,0.8)] animate-pulse" />
+                      {isCameraStarting ? (
+                        <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-2 text-white text-xs font-mono">
+                          <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                          <span>Starting camera...</span>
                         </div>
-                      </div>
+                      ) : (
+                        /* Viewfinder Targeting Overlays */
+                        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                          <div className="relative w-48 h-48 border border-primary/40 rounded-xl">
+                            {/* Corner Markers */}
+                            <div className="absolute -top-0.5 -left-0.5 w-5 h-5 border-t-4 border-l-4 border-primary rounded-tl-md" />
+                            <div className="absolute -top-0.5 -right-0.5 w-5 h-5 border-t-4 border-r-4 border-primary rounded-tr-md" />
+                            <div className="absolute -bottom-0.5 -left-0.5 w-5 h-5 border-b-4 border-l-4 border-primary rounded-bl-md" />
+                            <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 border-b-4 border-r-4 border-primary rounded-br-md" />
+
+                            {/* Animated Scan Line */}
+                            <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-primary to-transparent shadow-[0_0_8px_rgba(59,130,246,0.8)] animate-pulse" />
+                          </div>
+                        </div>
+                      )}
 
                       {/* Camera Active Badge */}
                       <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-full flex items-center gap-1.5 text-[10px] text-emerald-400 font-mono">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                        <span>Live Scanner</span>
+                        <span>{isCameraStarting ? 'Initializing' : 'Live Scanner'}</span>
                       </div>
 
                       {/* Camera Off Button */}
