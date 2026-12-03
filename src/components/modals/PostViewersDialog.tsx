@@ -77,33 +77,57 @@ export function PostViewersDialog({
         viewer_id,
         view_count,
         first_viewed_at,
-        last_viewed_at,
-        viewer:profiles!viewer_id (
-          id,
-          full_name,
-          roll_no,
-          section,
-          system_role,
-          avatar_url,
-          class_id
-        )
+        last_viewed_at
       `)
       .eq('target_type', targetType)
       .eq('target_id', targetId)
       .order('last_viewed_at', { ascending: false })
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (cancelled) return;
         if (error) {
           setErrorMsg(error.message || 'Unable to load viewers.');
           setViewers([]);
-        } else {
-          const rawRows = (data || []) as ViewerRecord[];
-          setViewers(
-            isScopedClassRep
-              ? rawRows.filter((row) => row.viewer?.class_id && repClassIds.includes(row.viewer.class_id))
-              : rawRows
-          );
+          setIsLoading(false);
+          return;
         }
+
+        const rawList = data || [];
+        const viewerIds = Array.from(new Set(rawList.map((r) => r.viewer_id).filter(Boolean)));
+        type DirectoryProfile = NonNullable<ViewerRecord['viewer']>;
+        const dirMap = new Map<string, DirectoryProfile>();
+
+        if (viewerIds.length > 0) {
+          const { data: dirData } = await supabase
+            .from('public_profile_directory')
+            .select('id, full_name, roll_no, section, system_role, avatar_url, class_id')
+            .in('id', viewerIds);
+
+          (dirData || []).forEach((p) => {
+            if (p.id && p.full_name && p.system_role) {
+              dirMap.set(p.id, {
+                id: p.id,
+                full_name: p.full_name,
+                roll_no: p.roll_no,
+                section: p.section,
+                system_role: p.system_role,
+                avatar_url: p.avatar_url,
+                class_id: p.class_id ?? null,
+              });
+            }
+          });
+        }
+
+        if (cancelled) return;
+        const hydrated: ViewerRecord[] = rawList.map((row) => ({
+          ...row,
+          viewer: dirMap.get(row.viewer_id) ?? null,
+        })) as ViewerRecord[];
+
+        setViewers(
+          isScopedClassRep
+            ? hydrated.filter((row) => row.viewer?.class_id && repClassIds.includes(row.viewer.class_id))
+            : hydrated
+        );
         setIsLoading(false);
       });
 

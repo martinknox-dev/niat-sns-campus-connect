@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import {
@@ -21,8 +22,7 @@ import {
   MediaFeatureKey,
   normalizeMediaAccessConfig,
 } from '@/lib/mediaAccess';
-import type { Json } from '@/types/database.types';
-import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/utils';
 import {
   FolderOpen,
   Images,
@@ -34,7 +34,7 @@ import {
   SlidersHorizontal,
   UploadCloud,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 
 interface MediaHubAccessDialogProps {
   open: boolean;
@@ -155,7 +155,7 @@ export function MediaHubAccessDialog({
     try {
       const normalizedPayload = normalizeMediaAccessConfig(draft);
       const { error } = await supabase.rpc('update_media_hub_access_config', {
-        p_access_config: normalizedPayload as unknown as Json,
+        p_access_config: normalizedPayload,
       });
 
       if (error) {
@@ -172,8 +172,8 @@ export function MediaHubAccessDialog({
       onSaved(normalizedPayload);
       toast.success('Media Hub access settings saved.');
       onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.message || 'Unable to update Media Hub access settings.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Unable to update Media Hub access settings.'));
     } finally {
       setIsSaving(false);
     }
@@ -310,24 +310,13 @@ export function MediaHubAccessDialog({
                           const enabled = Boolean(rule[col.key]);
                           return (
                             <td key={col.key} className="py-2.5 px-3 text-center">
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={enabled}
-                                aria-label={`${row.label} ${col.label}`}
-                                onClick={() => toggleFeature(row.key, col.key)}
-                                className={cn(
-                                  'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-                                  enabled ? 'bg-primary' : 'bg-outline-variant/60'
-                                )}
-                              >
-                                <span
-                                  className={cn(
-                                    'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-150',
-                                    enabled ? 'translate-x-4' : 'translate-x-0'
-                                  )}
+                              <div className="flex justify-center">
+                                <Switch
+                                  checked={enabled}
+                                  aria-label={`${row.label} ${col.label}`}
+                                  onCheckedChange={() => toggleFeature(row.key, col.key)}
                                 />
-                              </button>
+                              </div>
                             </td>
                           );
                         })}

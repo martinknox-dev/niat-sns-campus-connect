@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/select';
 import { createClient } from '@/lib/supabase/client';
 import { helpSupportSchema } from '@/lib/validations';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export type HelpSupportMode = 'support' | 'suggestion';
@@ -134,7 +134,7 @@ export function HelpSupportDialog({
       const { error } = await supabase.rpc('submit_help_support', {
         p_submission_type: mode,
         p_club_ids: parsed.data.clubIds,
-        p_subject: parsed.data.subject || null,
+        p_subject: parsed.data.subject || undefined,
         p_message: parsed.data.message,
         p_is_anonymous: parsed.data.isAnonymous,
       });
@@ -150,8 +150,8 @@ export function HelpSupportDialog({
           : 'Thank you! Your suggestion has been submitted.'
       );
       onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.message || 'Unexpected error while submitting.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Unexpected error while submitting.'));
     } finally {
       setIsSubmitting(false);
     }

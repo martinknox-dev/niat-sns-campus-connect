@@ -1,12 +1,15 @@
 import type { Config } from "tailwindcss";
 
-const withOpacity = (variableName: string): any => {
-  return ({ opacityValue }: { opacityValue?: string }) => {
+type OpacityColorFn = (params: { opacityValue?: string }) => string;
+
+const withOpacity = (variableName: string): string => {
+  const fn: OpacityColorFn = ({ opacityValue }) => {
     if (opacityValue !== undefined) {
       return `color-mix(in srgb, var(${variableName}) calc(${opacityValue} * 100%), transparent)`;
     }
     return `var(${variableName})`;
   };
+  return fn as unknown as string;
 };
 
 const config: Config = {
@@ -14,6 +17,7 @@ const config: Config = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/features/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {

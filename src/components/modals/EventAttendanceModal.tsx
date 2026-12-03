@@ -11,7 +11,6 @@ import {
   Loader2,
   RefreshCw,
   XCircle,
-  Building2,
   MapPin,
   Calendar,
   Sparkles,
@@ -28,7 +27,6 @@ import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
@@ -37,8 +35,12 @@ import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { logClientAction } from '@/lib/auditLogger';
-import { formatDateWithTime, formatRelativeTime } from '@/lib/dateUtils';
-import { getInitials } from '@/lib/utils';
+import { formatDateWithTime, formatRelativeTime, formatTimeWithSeconds } from '@/lib/dateUtils';
+import { downloadCsv, getErrorMessage } from '@/lib/utils';
+import { playCampusSound } from '@/lib/soundEffects';
+import { UserAvatar } from '@/components/ui/user-avatar';
+import { SectionBadge } from '@/components/shared/SectionBadge';
+import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { toast } from 'sonner';
 import type { EventPass, EventRegistration } from '@/types';
 
@@ -75,6 +77,8 @@ export function EventAttendanceModal({
   const [quickCodeInput, setQuickCodeInput] = useState('');
   const [isScanning, setIsScanning] = useState(false);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
+  const [isMarkAllConfirmOpen, setIsMarkAllConfirmOpen] = useState(false);
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
 
   // Real-time Camera Scanner states
   const [isCameraActive, setIsCameraActive] = useState(false);
@@ -93,52 +97,17 @@ export function EventAttendanceModal({
   const scannerInstanceRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scanCooldownRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
+  const inFlightScansRef = useRef<Set<string>>(new Set());
   const startTokenRef = useRef<number>(0);
 
   // Play auditory tone feedback for scan confirmations
   const playAudioCue = useCallback(
     (type: 'success' | 'warning' | 'error') => {
-      if (isAudioMuted || typeof window === 'undefined') return;
-      try {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-
-        const now = ctx.currentTime;
-        if (type === 'success') {
-          // Cheerful high double tone
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, now);
-          osc.frequency.exponentialRampToValueAtTime(1760, now + 0.12);
-          gain.gain.setValueAtTime(0.25, now);
-          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
-          osc.start(now);
-          osc.stop(now + 0.18);
-        } else if (type === 'warning') {
-          // Medium advisory tone
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(520, now);
-          gain.gain.setValueAtTime(0.2, now);
-          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
-          osc.start(now);
-          osc.stop(now + 0.2);
-        } else {
-          // Low buzz error tone
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(240, now);
-          osc.frequency.exponentialRampToValueAtTime(180, now + 0.25);
-          gain.gain.setValueAtTime(0.25, now);
-          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-          osc.start(now);
-          osc.stop(now + 0.25);
-        }
-      } catch {
-        // Fallback gracefully if Web Audio is blocked
-      }
+      if (isAudioMuted) return;
+      playCampusSound(
+        type === 'success' ? 'success' : type === 'warning' ? 'pop' : 'alert',
+        true
+      );
     },
     [isAudioMuted]
   );
@@ -158,17 +127,10 @@ export function EventAttendanceModal({
           registered_at,
           attended_at,
           checked_in_by,
-          notes,
-          profiles:user_id (
-            id,
-            full_name,
-            roll_no,
-            section,
-            avatar_url,
-            class_id
-          )
+          notes
         `)
         .eq('event_id', event.id)
+        .in('status', ['registered', 'waitlist', 'attended'])
         .order('registered_at', { ascending: true });
 
       if (regErr) {
@@ -178,24 +140,73 @@ export function EventAttendanceModal({
       }
 
       if (regData) {
+        const activeRows = regData.filter(
+          (row) =>
+            row.status === 'registered' ||
+            row.status === 'waitlist' ||
+            row.status === 'attended'
+        );
+        const userIds = Array.from(
+          new Set(activeRows.map((row) => row.user_id).filter(Boolean))
+        );
+
+        const dirMap = new Map<
+          string,
+          {
+            full_name: string | null;
+            niat_id: string | null;
+            roll_no: string | null;
+            section: string | null;
+            avatar_url: string | null;
+            class_id: string | null;
+          }
+        >();
+        if (userIds.length > 0) {
+          const { data: dirData } = await supabase
+            .from('public_profile_directory')
+            .select('id, full_name, niat_id, roll_no, section, avatar_url, class_id')
+            .in('id', userIds);
+
+          (dirData || []).forEach((p) => {
+            if (p.id) {
+              dirMap.set(p.id, {
+                full_name: p.full_name,
+                niat_id: p.niat_id ?? null,
+                roll_no: p.roll_no,
+                section: p.section,
+                avatar_url: p.avatar_url,
+                class_id: p.class_id ?? null,
+              });
+            }
+          });
+        }
+
         const scopedRows = isScopedClassRep
-          ? regData.filter((row: any) => row.profiles?.class_id && repClassIds.includes(row.profiles.class_id))
-          : regData;
-        const mapped: EventRegistration[] = scopedRows.map((row: any) => ({
-          id: row.id,
-          eventId: row.event_id,
-          userId: row.user_id,
-          passCode: row.pass_code,
-          status: row.status,
-          registeredAt: row.registered_at,
-          attendedAt: row.attended_at,
-          checkedInBy: row.checked_in_by,
-          notes: row.notes,
-          attendeeName: row.profiles?.full_name || 'Anonymous Student',
-          attendeeRollNo: row.profiles?.roll_no || null,
-          attendeeSection: row.profiles?.section || null,
-          attendeeAvatarUrl: row.profiles?.avatar_url || null,
-        }));
+          ? activeRows.filter((row) => {
+              const clsId = dirMap.get(row.user_id)?.class_id;
+              return Boolean(clsId && repClassIds.includes(clsId));
+            })
+          : activeRows;
+
+        const mapped: EventRegistration[] = scopedRows.map((row) => {
+          const prof = dirMap.get(row.user_id);
+          return {
+            id: row.id,
+            eventId: row.event_id,
+            userId: row.user_id,
+            passCode: row.pass_code,
+            status: row.status as EventRegistration['status'],
+            registeredAt: row.registered_at,
+            attendedAt: row.attended_at,
+            checkedInBy: row.checked_in_by,
+            notes: row.notes,
+            attendeeName: prof?.full_name || 'Anonymous Student',
+            attendeeNiatId: prof?.niat_id || null,
+            attendeeRollNo: prof?.roll_no || null,
+            attendeeSection: prof?.section || null,
+            attendeeAvatarUrl: prof?.avatar_url || null,
+          };
+        });
         setRegistrations(mapped);
       }
     } catch (err) {
@@ -213,6 +224,31 @@ export function EventAttendanceModal({
     }
   }, [isOpen, event, fetchAttendees]);
 
+  // Realtime sync for event_registrations updates while modal is open
+  useEffect(() => {
+    if (!isOpen || !event?.id) return;
+
+    const channel = supabase
+      .channel(`event-attendance:${event.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'event_registrations',
+          filter: `event_id=eq.${event.id}`,
+        },
+        () => {
+          void fetchAttendees();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isOpen, event?.id, supabase, fetchAttendees]);
+
   // One-click Toggle Attendance for an individual attendee
   const handleToggleAttendance = async (reg: EventRegistration) => {
     if (!user || !event) return;
@@ -223,16 +259,20 @@ export function EventAttendanceModal({
     setTogglingUserId(reg.userId);
 
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('event_registrations')
         .update({
           status: newStatus,
           attended_at: attendedAtTimestamp,
           checked_in_by: isCurrentlyAttended ? null : user.id,
         })
-        .eq('id', reg.id);
+        .eq('id', reg.id)
+        .select('id');
 
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('Attendance record could not be updated or permission was denied.');
+      }
 
       // Optimistically update local state
       setRegistrations((prev) =>
@@ -262,59 +302,83 @@ export function EventAttendanceModal({
       );
 
       if (onAttendanceChanged) onAttendanceChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error toggling attendance:', err);
-      toast.error(`Failed to update attendance: ${err.message || 'Unknown error'}`);
+      toast.error(`Failed to update attendance: ${getErrorMessage(err, 'Unknown error')}`);
     } finally {
       setTogglingUserId(null);
     }
   };
 
-  // Unified Attendee Check-In Worker
-  const performCheckIn = useCallback(
-    async (match: EventRegistration, method: 'camera_scanner' | 'manual_code' | 'file_upload') => {
-      if (!user || !event) return;
-
-      const nowTimeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-      if (match.status === 'attended') {
-        playAudioCue('warning');
-        setLastScanFeedback({
-          status: 'warning',
-          name: match.attendeeName,
-          code: match.passCode,
-          message: `${match.attendeeName} (${match.attendeeRollNo || match.passCode}) is already checked in.`,
-          time: nowTimeStr,
-        });
-        toast.info(`${match.attendeeName} is already checked in.`);
-        return;
-      }
+  // Unified Event-Bound RPC Check-In Worker
+  const verifyPassCheckIn = useCallback(
+    async (
+      rawPayload: string,
+      method: 'camera_scanner' | 'manual_code' | 'file_upload'
+    ): Promise<boolean> => {
+      if (!user || !event) return false;
+      const nowTimeStr = formatTimeWithSeconds();
 
       try {
-        const attendedAtTimestamp = new Date().toISOString();
-        const { error } = await supabase
-          .from('event_registrations')
-          .update({
-            status: 'attended',
-            attended_at: attendedAtTimestamp,
-            checked_in_by: user.id,
-          })
-          .eq('id', match.id);
+        const { data, error } = await supabase.rpc('verify_event_pass_checkin', {
+          p_event_id: event.id,
+          p_pass_payload: rawPayload,
+        });
 
         if (error) throw error;
+        const result = (data || {}) as {
+          already_attended?: boolean;
+          registration_id?: string;
+          user_id?: string;
+          pass_code?: string;
+          attended_at?: string | null;
+          checked_in_by?: string | null;
+        };
 
-        setRegistrations((prev) =>
-          prev.map((r) =>
-            r.id === match.id
-              ? {
-                  ...r,
-                  status: 'attended',
-                  attendedAt: attendedAtTimestamp,
-                  checkedInBy: user.id,
-                }
-              : r
-          )
+        const matchedReg = registrations.find(
+          (r) =>
+            r.id === result.registration_id ||
+            (result.pass_code &&
+              r.passCode.toUpperCase() === result.pass_code.toUpperCase())
         );
+        const displayName = matchedReg?.attendeeName || 'Attendee';
+        const displayId =
+          matchedReg?.attendeeNiatId ||
+          matchedReg?.attendeeRollNo ||
+          result.pass_code ||
+          rawPayload;
+        const resolvedCode = result.pass_code || rawPayload;
+
+        if (result.already_attended) {
+          playAudioCue('warning');
+          setLastScanFeedback({
+            status: 'warning',
+            name: displayName,
+            code: resolvedCode,
+            message: `${displayName} (${displayId}) is already checked in.`,
+            time: nowTimeStr,
+          });
+          toast.info(`${displayName} is already checked in.`);
+          return true;
+        }
+
+        const attendedAtTimestamp = result.attended_at || new Date().toISOString();
+        if (matchedReg) {
+          setRegistrations((prev) =>
+            prev.map((r) =>
+              r.id === matchedReg.id
+                ? {
+                    ...r,
+                    status: 'attended',
+                    attendedAt: attendedAtTimestamp,
+                    checkedInBy: result.checked_in_by || user.id,
+                  }
+                : r
+            )
+          );
+        } else {
+          void fetchAttendees();
+        }
 
         playAudioCue('success');
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -325,56 +389,55 @@ export function EventAttendanceModal({
 
         setLastScanFeedback({
           status: 'success',
-          name: match.attendeeName,
-          code: match.passCode,
-          message: `Verified: ${match.attendeeName} (${match.attendeeRollNo || 'Pass: ' + match.passCode}) checked in!`,
+          name: displayName,
+          code: resolvedCode,
+          message: `Verified: ${displayName} (${displayId}) checked in!`,
           time: nowTimeStr,
         });
 
         await logClientAction(supabase, {
           actionType: 'event.attendance_checkin',
           category: 'club',
-          description: `Checked in ${match.attendeeName} via ${method} for "${event.title}"`,
+          description: `Checked in ${displayName} via ${method} for "${event.title}"`,
           metadata: {
             event_id: event.id,
-            attendee_id: match.userId,
-            pass_code: match.passCode,
+            attendee_id: result.user_id || matchedReg?.userId || null,
+            pass_code: resolvedCode,
             method,
           },
         });
 
-        toast.success(`Verified & Checked in: ${match.attendeeName}!`);
+        toast.success(`Verified & Checked in: ${displayName}!`);
         if (onAttendanceChanged) onAttendanceChanged();
-      } catch (err: any) {
+        return true;
+      } catch (err: unknown) {
+        const msg = getErrorMessage(err, 'Pass verification failed.');
         console.error('Check-in error:', err);
         playAudioCue('error');
         setLastScanFeedback({
           status: 'error',
-          code: match.passCode,
-          message: `Check-in failed: ${err.message || 'Database error'}`,
+          code: rawPayload,
+          message: msg,
           time: nowTimeStr,
         });
-        toast.error(`Check-in failed: ${err.message || 'Unknown error'}`);
+        toast.error(msg);
+        return false;
       }
     },
-    [user, event, supabase, playAudioCue, onAttendanceChanged]
+    [user, event, supabase, registrations, fetchAttendees, playAudioCue, onAttendanceChanged]
   );
 
   // Process code extracted from QR Scan or uploaded image
   const processScannedPayload = useCallback(
     async (rawText: string, method: 'camera_scanner' | 'file_upload' = 'camera_scanner') => {
-      let cleanCode = (rawText || '').trim();
-      if (!cleanCode) return;
-
-      // Handle JSON payload formatted passes (e.g. { "passCode": "...", "rollNo": "..." })
-      if (cleanCode.startsWith('{') && cleanCode.endsWith('}')) {
-        try {
-          const parsed = JSON.parse(cleanCode);
-          cleanCode = parsed.passCode || parsed.pass_code || parsed.rollNo || parsed.roll_no || cleanCode;
-        } catch {}
-      }
+      const cleanCode = (rawText || '').trim();
+      if (!cleanCode || !event) return;
 
       const normalizedKey = cleanCode.toUpperCase();
+      if (inFlightScansRef.current.has(normalizedKey)) {
+        return;
+      }
+
       const now = Date.now();
       // Debounce repeated frames of the exact same QR code for 3 seconds while letting different codes scan immediately
       if (
@@ -385,39 +448,25 @@ export function EventAttendanceModal({
         return;
       }
       scanCooldownRef.current = { code: normalizedKey, time: now };
+      inFlightScansRef.current.add(normalizedKey);
 
-      const query = normalizedKey;
-      const match = registrations.find(
-        (r) =>
-          r.passCode.toUpperCase() === query ||
-          (r.attendeeRollNo && r.attendeeRollNo.toUpperCase() === query)
-      );
-
-      const nowTimeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-      if (!match) {
-        playAudioCue('error');
-        setLastScanFeedback({
-          status: 'error',
-          code: cleanCode,
-          message: `Unrecognized Pass or Roll No: "${cleanCode}" is not registered for this event.`,
-          time: nowTimeStr,
-        });
-        toast.error(`No registration found matching "${cleanCode}".`);
-        return;
+      try {
+        await verifyPassCheckIn(cleanCode, method);
+      } finally {
+        inFlightScansRef.current.delete(normalizedKey);
       }
-
-      await performCheckIn(match, method);
     },
-    [registrations, performCheckIn, playAudioCue]
+    [event, verifyPassCheckIn]
   );
 
   const processScannedPayloadRef = useRef(processScannedPayload);
   processScannedPayloadRef.current = processScannedPayload;
 
-  const cleanupScannerInstance = useCallback(async () => {
-    const scanner = scannerInstanceRef.current;
-    scannerInstanceRef.current = null;
+  const cleanupScannerInstance = useCallback(async (target?: Html5Qrcode | null) => {
+    const scanner = target ?? scannerInstanceRef.current;
+    if (!target || scannerInstanceRef.current === target) {
+      scannerInstanceRef.current = null;
+    }
     if (!scanner) return;
     try {
       if (scanner.isScanning) {
@@ -452,6 +501,7 @@ export function EventAttendanceModal({
       }
 
       const token = ++startTokenRef.current;
+      let localScanner: Html5Qrcode | null = null;
 
       try {
         setCameraError(null);
@@ -489,6 +539,7 @@ export function EventAttendanceModal({
           verbose: false,
         });
 
+        localScanner = scanner;
         scannerInstanceRef.current = scanner;
 
         // Full-frame QR scanning at 15fps avoids qrbox cropping misses on zoomed/close phones
@@ -506,14 +557,14 @@ export function EventAttendanceModal({
 
         try {
           await scanner.start({ facingMode: facing }, config, onDecode, onFrameError);
-        } catch (primaryErr: any) {
+        } catch (primaryErr: unknown) {
           if (token !== startTokenRef.current) {
-            await cleanupScannerInstance();
+            await cleanupScannerInstance(localScanner);
             return;
           }
 
-          const errName = primaryErr?.name || '';
-          const errMsg = String(primaryErr?.message || primaryErr || '').toLowerCase();
+          const errName = primaryErr instanceof Error ? primaryErr.name : '';
+          const errMsg = getErrorMessage(primaryErr, '').toLowerCase();
           const isPermissionDenied =
             errName === 'NotAllowedError' ||
             errName === 'PermissionDeniedError' ||
@@ -533,7 +584,15 @@ export function EventAttendanceModal({
               setCameraFacingMode(fallbackFacing);
             }
           } catch {
+            if (token !== startTokenRef.current) {
+              await cleanupScannerInstance(localScanner);
+              return;
+            }
             const cameras = await Html5Qrcode.getCameras().catch(() => []);
+            if (token !== startTokenRef.current) {
+              await cleanupScannerInstance(localScanner);
+              return;
+            }
             if (cameras.length > 0) {
               await scanner.start(cameras[0].id, config, onDecode, onFrameError);
             } else {
@@ -543,18 +602,21 @@ export function EventAttendanceModal({
         }
 
         if (token !== startTokenRef.current) {
-          await cleanupScannerInstance();
+          await cleanupScannerInstance(localScanner);
           return;
         }
 
         setIsCameraStarting(false);
-      } catch (err: any) {
-        if (token !== startTokenRef.current) return;
+      } catch (err: unknown) {
+        if (token !== startTokenRef.current) {
+          await cleanupScannerInstance(localScanner);
+          return;
+        }
         console.error('Failed to initialize camera scanner:', err);
-        await cleanupScannerInstance();
+        await cleanupScannerInstance(localScanner);
 
-        const errName = err?.name || '';
-        const errMsg = String(err?.message || err || '');
+        const errName = err instanceof Error ? err.name : '';
+        const errMsg = getErrorMessage(err, '');
         const lower = errMsg.toLowerCase();
         const isPerm =
           errName === 'NotAllowedError' ||
@@ -641,70 +703,79 @@ export function EventAttendanceModal({
   // Clean up scanner on unmount
   useEffect(() => {
     return () => {
-      if (scannerInstanceRef.current) {
-        try {
-          if (scannerInstanceRef.current.isScanning) {
-            scannerInstanceRef.current.stop();
-          }
-          scannerInstanceRef.current.clear();
-        } catch {}
-      }
+      startTokenRef.current += 1;
+      const scanner = scannerInstanceRef.current;
+      scannerInstanceRef.current = null;
+      if (!scanner) return;
+      Promise.resolve(scanner.isScanning ? scanner.stop() : undefined)
+        .catch(() => {})
+        .finally(() => {
+          try {
+            scanner.clear();
+          } catch {}
+        });
     };
   }, []);
 
-  // Quick Pass Code or Roll Number Check-In (Manual Form)
+  // Quick Event Pass Code Check-In (Manual Form — roll numbers alone are disallowed)
   const handleQuickCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    const query = quickCodeInput.trim().toUpperCase();
-    if (!query || !user || !event) return;
+    const rawPayload = quickCodeInput.trim();
+    if (!rawPayload || !user || !event) return;
+    const key = rawPayload.toUpperCase();
+    if (inFlightScansRef.current.has(key)) return;
 
+    inFlightScansRef.current.add(key);
     setIsScanning(true);
-    const match = registrations.find(
-      (r) =>
-        r.passCode.toUpperCase() === query ||
-        (r.attendeeRollNo && r.attendeeRollNo.toUpperCase() === query)
-    );
-
-    if (!match) {
-      playAudioCue('error');
-      toast.error(`No registration found matching "${query}".`);
+    try {
+      const ok = await verifyPassCheckIn(rawPayload, 'manual_code');
+      if (ok) {
+        setQuickCodeInput('');
+      }
+    } finally {
+      inFlightScansRef.current.delete(key);
       setIsScanning(false);
-      return;
     }
-
-    await performCheckIn(match, 'manual_code');
-    setQuickCodeInput('');
-    setIsScanning(false);
   };
 
   // Mark all not-yet-attended attendees as present
-  const handleMarkAllPresent = async () => {
+  const handleMarkAllPresent = () => {
     if (!user || !event) return;
     const pendingAttendees = registrations.filter((r) => r.status !== 'attended');
     if (pendingAttendees.length === 0) {
       toast.info('All attendees are already checked in!');
       return;
     }
+    setIsMarkAllConfirmOpen(true);
+  };
 
-    const confirm = window.confirm(
-      `Mark all ${pendingAttendees.length} remaining registered attendees as present?`
-    );
-    if (!confirm) return;
+  const confirmMarkAllPresent = async () => {
+    if (!user || !event) return;
+    const pendingAttendees = registrations.filter((r) => r.status !== 'attended');
+    if (pendingAttendees.length === 0) {
+      setIsMarkAllConfirmOpen(false);
+      return;
+    }
 
+    setIsMarkingAll(true);
     try {
       const now = new Date().toISOString();
       const pendingIds = pendingAttendees.map((r) => r.id);
 
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('event_registrations')
         .update({
           status: 'attended',
           attended_at: now,
           checked_in_by: user.id,
         })
-        .in('id', pendingIds);
+        .in('id', pendingIds)
+        .select('id');
 
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('No attendance records were updated or permission was denied.');
+      }
 
       setRegistrations((prev) =>
         prev.map((r) =>
@@ -722,10 +793,13 @@ export function EventAttendanceModal({
       });
 
       toast.success(`Successfully checked in all ${pendingAttendees.length} attendees!`);
+      setIsMarkAllConfirmOpen(false);
       if (onAttendanceChanged) onAttendanceChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Bulk check-in failed:', err);
       toast.error('Failed to complete bulk attendance.');
+    } finally {
+      setIsMarkingAll(false);
     }
   };
 
@@ -737,6 +811,7 @@ export function EventAttendanceModal({
     }
 
     const headers = [
+      'NIAT ID',
       'Roll Number',
       'Student Name',
       'Section',
@@ -747,27 +822,22 @@ export function EventAttendanceModal({
     ];
 
     const rows = registrations.map((r) => [
-      `"${r.attendeeRollNo || ''}"`,
-      `"${r.attendeeName || ''}"`,
-      `"${r.attendeeSection || ''}"`,
-      `"${r.passCode}"`,
-      `"${r.status === 'attended' ? 'Attended' : 'Registered / Not Attended'}"`,
-      `"${r.registeredAt ? formatDateWithTime(r.registeredAt) : ''}"`,
-      `"${r.attendedAt ? formatDateWithTime(r.attendedAt) : 'N/A'}"`,
+      r.attendeeNiatId || '',
+      r.attendeeRollNo || '',
+      r.attendeeName || '',
+      r.attendeeSection || '',
+      r.passCode,
+      r.status === 'attended'
+        ? 'Attended'
+        : r.status === 'waitlist'
+          ? 'Waitlist / Not Attended'
+          : 'Registered / Not Attended',
+      r.registeredAt ? formatDateWithTime(r.registeredAt) : '',
+      r.attendedAt ? formatDateWithTime(r.attendedAt) : 'N/A',
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
     const sanitizedTitle = event.title.replace(/[^a-zA-Z0-9]/g, '_');
-    link.setAttribute('download', `${sanitizedTitle}_Attendance_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(`${sanitizedTitle}_Attendance_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
 
     toast.success('Attendance spreadsheet exported successfully!');
   };
@@ -781,11 +851,12 @@ export function EventAttendanceModal({
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const matchesName = (r.attendeeName || '').toLowerCase().includes(q);
+        const matchesNiat = (r.attendeeNiatId || '').toLowerCase().includes(q);
         const matchesRoll = (r.attendeeRollNo || '').toLowerCase().includes(q);
         const matchesCode = (r.passCode || '').toLowerCase().includes(q);
         const matchesSection = (r.attendeeSection || '').toLowerCase().includes(q);
 
-        if (!matchesName && !matchesRoll && !matchesCode && !matchesSection) {
+        if (!matchesName && !matchesNiat && !matchesRoll && !matchesCode && !matchesSection) {
           return false;
         }
       }
@@ -1114,7 +1185,7 @@ export function EventAttendanceModal({
                     <Input
                       value={quickCodeInput}
                       onChange={(e) => setQuickCodeInput(e.target.value)}
-                      placeholder="e.g. SNSCT-EVT-XXXX-1234 or 7376231CS101"
+                      placeholder="e.g. SNSCT-EVT-XXXX-1234 (Pass Code)"
                       className="rounded-xl border-outline-variant/60 font-mono text-xs bg-surface-container-lowest"
                     />
                   </div>
@@ -1287,24 +1358,32 @@ export function EventAttendanceModal({
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      {/* Avatar Initials */}
-                      <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary font-bold text-xs flex items-center justify-center shrink-0">
-                        {getInitials(reg.attendeeName || 'Student')}
-                      </div>
+                      <UserAvatar
+                        name={reg.attendeeName || 'Student'}
+                        avatarUrl={reg.attendeeAvatarUrl}
+                        size="md"
+                        className="rounded-xl ring-0"
+                      />
 
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-xs text-on-surface truncate">
                             {reg.attendeeName}
                           </span>
+                          {reg.attendeeNiatId && (
+                            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-semibold shrink-0">
+                              {reg.attendeeNiatId}
+                            </span>
+                          )}
                           {reg.attendeeRollNo && (
                             <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-surface-container text-on-surface-variant shrink-0">
                               {reg.attendeeRollNo}
                             </span>
                           )}
-                          {reg.attendeeSection && (
-                            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-surface-container-high text-on-surface-variant shrink-0">
-                              Sec {reg.attendeeSection}
+                          <SectionBadge section={reg.attendeeSection} />
+                          {reg.status === 'waitlist' && (
+                            <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold shrink-0">
+                              Waitlist
                             </span>
                           )}
                         </div>
@@ -1325,30 +1404,32 @@ export function EventAttendanceModal({
                       </div>
                     </div>
 
-                    {/* Toggle Button */}
-                    <div className="shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={isAttended ? 'outline' : 'default'}
-                        onClick={() => handleToggleAttendance(reg)}
-                        disabled={isToggling}
-                        className={`rounded-xl text-xs h-8 px-3 gap-1.5 transition-all ${
-                          isAttended
-                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300'
-                            : 'bg-primary text-on-primary hover:bg-primary/90'
-                        }`}
-                      >
-                        {isToggling ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : isAttended ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <UserCheck className="w-3.5 h-3.5" />
-                        )}
-                        <span>{isAttended ? 'Attended' : 'Check In'}</span>
-                      </Button>
-                    </div>
+                    {/* Toggle Button (hidden for section-scoped class reps who use QR scan check-in) */}
+                    {!isScopedClassRep && (
+                      <div className="shrink-0">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isAttended ? 'outline' : 'default'}
+                          onClick={() => handleToggleAttendance(reg)}
+                          disabled={isToggling}
+                          className={`rounded-xl text-xs h-8 px-3 gap-1.5 transition-all ${
+                            isAttended
+                              ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300'
+                              : 'bg-primary text-on-primary hover:bg-primary/90'
+                          }`}
+                        >
+                          {isToggling ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : isAttended ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <UserCheck className="w-3.5 h-3.5" />
+                          )}
+                          <span>{isAttended ? 'Attended' : 'Check In'}</span>
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1371,7 +1452,7 @@ export function EventAttendanceModal({
               <span>Export CSV</span>
             </Button>
 
-            {notAttendedCount > 0 && (
+            {!isScopedClassRep && notAttendedCount > 0 && (
               <Button
                 type="button"
                 variant="outline"
@@ -1396,6 +1477,17 @@ export function EventAttendanceModal({
           </Button>
         </div>
       </DialogContent>
+      <ConfirmDeleteDialog
+        isOpen={isMarkAllConfirmOpen}
+        onClose={() => !isMarkingAll && setIsMarkAllConfirmOpen(false)}
+        onConfirm={confirmMarkAllPresent}
+        variant="primary"
+        title="Confirm Bulk Check-In"
+        description={`Mark all ${notAttendedCount} remaining registered attendees as present for "${event?.title}"?`}
+        confirmLabel={`Mark All Present (${notAttendedCount})`}
+        loadingLabel="Marking Present..."
+        isLoading={isMarkingAll}
+      />
     </Dialog>
   );
 }

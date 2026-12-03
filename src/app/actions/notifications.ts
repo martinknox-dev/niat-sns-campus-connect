@@ -1,7 +1,7 @@
 'use server';
 
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { createClient } from '@/lib/supabase/server';
+import { getErrorMessage } from '@/lib/utils';
 import {
   sendFcmPushToTokens,
   sendFcmPushToUser,
@@ -14,19 +14,7 @@ export async function sendTestPushNotification(clientToken?: string): Promise<{
   delivered?: number;
 }> {
   try {
-    const cookieStore = cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-          setAll() {},
-        },
-      }
-    );
+    const supabase = createClient();
 
     const {
       data: { user },
@@ -48,7 +36,7 @@ export async function sendTestPushNotification(clientToken?: string): Promise<{
       const token = clientToken.trim();
 
       // Ensure token is attached to this user in database (bypasses any sync delays)
-      await supabase.from('user_fcm_tokens').upsert(
+      const { error: upsertError } = await supabase.from('user_fcm_tokens').upsert(
         {
           user_id: user.id,
           token,
@@ -57,6 +45,14 @@ export async function sendTestPushNotification(clientToken?: string): Promise<{
         },
         { onConflict: 'token' }
       );
+
+      if (upsertError) {
+        console.error('Failed to register FCM token before test push:', upsertError);
+        return {
+          success: false,
+          message: upsertError.message || 'Failed to register notification token on this device.',
+        };
+      }
 
       const result = await sendFcmPushToTokens([token], {
         title: 'NIAT Campus Connect',
@@ -111,8 +107,8 @@ export async function sendTestPushNotification(clientToken?: string): Promise<{
       message: `Test notification sent to ${result.delivered} device(s)!`,
       delivered: result.delivered,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('sendTestPushNotification error:', err);
-    return { success: false, message: err?.message || 'An unexpected error occurred.' };
+    return { success: false, message: getErrorMessage(err) };
   }
 }

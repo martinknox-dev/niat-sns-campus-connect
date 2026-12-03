@@ -34,7 +34,7 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { formatDateWithTime } from '@/lib/dateUtils';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 function isAdvisoryLive(row: CampusAdvisoryRow, nowMs: number): boolean {
@@ -151,8 +151,8 @@ export function AdvisoryBanner() {
         metadata: { advisory_id: row.id, is_active: nextActive },
       });
       toast.success(nextActive ? 'Advisory activated.' : 'Advisory paused.');
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to update advisory status.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update advisory status.'));
     } finally {
       setBusyId(null);
     }
@@ -171,16 +171,24 @@ export function AdvisoryBanner() {
     setAdvisories(nextList);
 
     try {
-      await Promise.all([
+      const results = await Promise.all([
         supabase
           .from('campus_advisories')
           .update({ sort_order: index, updated_at: new Date().toISOString() })
-          .eq('id', itemB.id),
+          .eq('id', itemB.id)
+          .select('id'),
         supabase
           .from('campus_advisories')
           .update({ sort_order: targetIdx, updated_at: new Date().toISOString() })
-          .eq('id', itemA.id),
+          .eq('id', itemA.id)
+          .select('id'),
       ]);
+      const failed = results.some(
+        (res) => res.error || !res.data || res.data.length === 0
+      );
+      if (failed) {
+        throw new Error('Failed to persist advisory display order.');
+      }
       toast.success('Advisory display order updated.');
     } catch {
       fetchAdvisories();
@@ -209,8 +217,8 @@ export function AdvisoryBanner() {
       });
       toast.success('Campus advisory deleted.');
       setDeletingAdvisory(null);
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to delete advisory.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to delete advisory.'));
     } finally {
       setIsDeleting(false);
     }

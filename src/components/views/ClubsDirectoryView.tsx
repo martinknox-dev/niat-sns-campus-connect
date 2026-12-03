@@ -3,17 +3,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users,
-  Search,
   Crown,
   Award,
   UserPlus,
 } from 'lucide-react';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
+import { registerCacheReset } from '@/lib/cacheRegistry';
 import { useAuth } from '@/context/AuthContext';
 import { ClubsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog';
+import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
+import { FilterToolbar } from '@/components/shared/FilterToolbar';
+import { EmptyState } from '@/components/shared/EmptyState';
 import { getInitials } from '@/lib/utils';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import type { Club } from '@/types/database.types';
@@ -35,6 +37,12 @@ interface ClubWithLeadership extends Club {
 
 let clubsMemoryCache: ClubWithLeadership[] | null = null;
 
+export function clearClubsMemoryCache() {
+  clubsMemoryCache = null;
+}
+
+registerCacheReset(clearClubsMemoryCache);
+
 export function ClubsDirectoryView() {
   const [supabase] = useState(() => createClient());
   const { isDeveloper, isFaculty, canManageClub, hasPermission } = useAuth();
@@ -51,27 +59,45 @@ export function ClubsDirectoryView() {
     try {
       const { data: clubsData, error } = await supabase
         .from('clubs')
-        .select('*')
+        .select('*, club_memberships(count)')
         .order('name', { ascending: true });
 
       if (!error && clubsData) {
-        const [{ data: profiles }, { data: membershipRows }] = await Promise.all([
-          supabase.from('profiles').select('id, full_name'),
-          supabase.from('club_memberships').select('club_id'),
-        ]);
+        const leaderIds = Array.from(
+          new Set(
+            clubsData
+              .flatMap((c) => [c.president_id, c.vice_president_id])
+              .filter((id): id is string => Boolean(id))
+          )
+        );
 
-        const profileMap = new Map((profiles || []).map((p) => [p.id, p.full_name]));
-        const countMap = new Map<string, number>();
-        (membershipRows || []).forEach((m) => {
-          countMap.set(m.club_id, (countMap.get(m.club_id) || 0) + 1);
+        const { data: profiles } =
+          leaderIds.length > 0
+            ? await supabase
+                .from('public_profile_directory')
+                .select('id, full_name')
+                .in('id', leaderIds)
+            : { data: [] as Array<{ id: string | null; full_name: string | null }> };
+
+        const profileMap = new Map(
+          (profiles || [])
+            .filter((p): p is { id: string; full_name: string | null } => Boolean(p.id))
+            .map((p) => [p.id, p.full_name])
+        );
+
+        const enriched = clubsData.map((club) => {
+          const membershipsRel = (club as { club_memberships?: Array<{ count?: number }> })
+            .club_memberships;
+          const memberCount = Array.isArray(membershipsRel)
+            ? membershipsRel[0]?.count ?? 0
+            : 0;
+          return {
+            ...club,
+            president_name: club.president_id ? profileMap.get(club.president_id) : null,
+            vice_president_name: club.vice_president_id ? profileMap.get(club.vice_president_id) : null,
+            member_count: memberCount,
+          };
         });
-
-        const enriched = clubsData.map((club) => ({
-          ...club,
-          president_name: club.president_id ? profileMap.get(club.president_id) : null,
-          vice_president_name: club.vice_president_id ? profileMap.get(club.vice_president_id) : null,
-          member_count: countMap.get(club.id) || 0,
-        }));
         clubsMemoryCache = enriched;
         setClubs(enriched);
       }
@@ -121,51 +147,40 @@ export function ClubsDirectoryView() {
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
       {/* Top Header */}
-      <div className="bg-surface-container-lowest p-4 sm:p-6 rounded-2xl border border-outline-variant/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold font-sans text-on-surface">
-              Clubs &amp; Student Chapters Directory
-            </h2>
-            <p className="text-sm text-on-surface-variant font-sans">
-              Discover official campus technical societies, sports teams, and cultural collectives
-            </p>
-          </div>
-        </div>
-        <span className="font-mono text-xs px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold self-start sm:self-auto">
-          {filtered.length} Registered Clubs
-        </span>
-      </div>
+      <PageHeaderCard
+        icon={<Users className="w-5 h-5" />}
+        title="Clubs & Student Chapters Directory"
+        description="Discover official campus technical societies, sports teams, and cultural collectives"
+        actions={
+          <span className="font-mono text-xs px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+            {filtered.length} Registered Clubs
+          </span>
+        }
+      />
 
       {/* Search Input & Sort */}
-      <div className="flex items-center gap-2 w-full max-w-lg">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search club name, slug, president, vice president..."
-            className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-xs"
-          />
-        </div>
+      <FilterToolbar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search club name, slug, president, vice president..."
+        searchMaxWidthClass="max-w-lg"
+        className="justify-start"
+      >
         <SortDropdown
           options={CLUB_DIRECTORY_SORT_OPTIONS}
           value={sortOption}
           onChange={setSortOption}
         />
-      </div>
+      </FilterToolbar>
 
       {/* Clubs Grid */}
       {isLoading ? (
         <ClubsGridSkeleton count={6} />
       ) : filtered.length === 0 ? (
-        <div className="bg-surface-container-lowest rounded-2xl border border-surface-container p-12 text-center text-on-surface-variant">
-          <Users className="w-10 h-10 mx-auto text-outline mb-2" />
-          <p className="text-sm font-medium">No clubs found matching your criteria</p>
-        </div>
+        <EmptyState
+          icon={<Users className="w-10 h-10" />}
+          title="No clubs found matching your criteria"
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((club) => (

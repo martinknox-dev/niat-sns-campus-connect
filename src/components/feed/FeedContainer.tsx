@@ -11,15 +11,17 @@ import {
 } from 'lucide-react';
 import { StudentProfile, Notice, ComplianceForm, EventPass } from '@/types';
 import { AdvisoryBanner } from './AdvisoryBanner';
-import { FeedControlBar, FeedCategoryTab } from './FeedControlBar';
+import { FeedControlBar } from './FeedControlBar';
 import { FeedFilterDialog, FeedFilterState, INITIAL_FEED_FILTERS } from './FeedFilterDialog';
 import { CircularItem } from './CircularItem';
 import { RightUtilityRail } from '../dashboard/RightUtilityRail';
-import { DigitalPassModal } from '../modals/DigitalPassModal';
+import { useCampus } from '../dashboard/CampusDataContext';
 import { CreateNoticeDialog } from './CreateNoticeDialog';
 import { NoticeFeedSkeleton, RightRailSkeleton } from '@/components/skeletons/CampusSkeletons';
+import { EmptyState } from '@/components/shared/EmptyState';
 import { useAuth } from '@/context/AuthContext';
 import { usePostViews } from '@/hooks/usePostViews';
+import { useHashHighlight } from '@/hooks/useHashHighlight';
 
 const CASUAL_EMPTY_MESSAGES = [
   {
@@ -70,11 +72,10 @@ export function FeedContainer({
   isLoading = false,
 }: FeedContainerProps) {
   const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, memberships, hasPermission } = useAuth();
+  const { handleViewPass } = useCampus();
   const [notices, setNotices] = useState<Notice[]>(initialNotices);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedPass, setSelectedPass] = useState<EventPass | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCreateNoticeOpen, setIsCreateNoticeOpen] = useState(false);
   const [emptyIndex, setEmptyIndex] = useState(0);
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
@@ -159,6 +160,7 @@ export function FeedContainer({
 
       const audienceMatch =
         isDeveloper ||
+        isFaculty ||
         notice.targetSection === 'ALL' ||
         notice.targetSection === student.section;
 
@@ -191,11 +193,13 @@ export function FeedContainer({
       }
 
       if (filterMatrix.recency !== 'ALL') {
-        const noticeTime = new Date(notice.createdAt).getTime();
+        const noticeTime = new Date(notice.createdAtIso || notice.createdAt).getTime();
         const now = Date.now();
-        if (filterMatrix.recency === '24h' && now - noticeTime > 24 * 60 * 60 * 1000) return false;
-        if (filterMatrix.recency === '7d' && now - noticeTime > 7 * 24 * 60 * 60 * 1000) return false;
-        if (filterMatrix.recency === '30d' && now - noticeTime > 30 * 24 * 60 * 60 * 1000) return false;
+        if (!Number.isNaN(noticeTime)) {
+          if (filterMatrix.recency === '24h' && now - noticeTime > 24 * 60 * 60 * 1000) return false;
+          if (filterMatrix.recency === '7d' && now - noticeTime > 7 * 24 * 60 * 60 * 1000) return false;
+          if (filterMatrix.recency === '30d' && now - noticeTime > 30 * 24 * 60 * 60 * 1000) return false;
+        }
       }
 
       // Search query filter
@@ -239,39 +243,17 @@ export function FeedContainer({
   }, [visibleNotices.length, selectedCategories]);
 
   // Highlight referenced notice on hash change (e.g. #notice-{id}) with scroll + double blink
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const triggerHighlight = () => {
-      const hash = window.location.hash;
-      if (hash && hash.startsWith('#notice-')) {
-        if (selectedCategories.length > 0) {
-          setSelectedCategories([]);
-        }
-        if (searchQuery) {
-          setSearchQuery('');
-        }
-        setTimeout(() => {
-          const el = document.getElementById(hash.slice(1));
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            el.classList.add('animate-double-blink');
-            setTimeout(() => {
-              el.classList.remove('animate-double-blink');
-            }, 1800);
-          }
-        }, 250);
-      }
-    };
-
-    triggerHighlight();
-    window.addEventListener('hashchange', triggerHighlight);
-    return () => window.removeEventListener('hashchange', triggerHighlight);
-  }, [visibleNotices.length, selectedCategories, searchQuery]);
+  useHashHighlight({
+    prefix: '#notice-',
+    onBeforeHighlight: () => {
+      if (selectedCategories.length > 0) setSelectedCategories([]);
+      if (searchQuery) setSearchQuery('');
+    },
+    deps: [visibleNotices.length, selectedCategories, searchQuery],
+  });
 
   const handleOpenPass = (pass: EventPass) => {
-    setSelectedPass(pass);
-    setIsModalOpen(true);
+    handleViewPass(pass);
   };
 
   const availableNoticeCategories = useMemo(() => {
@@ -304,8 +286,6 @@ export function FeedContainer({
         onToggleCategory={handleToggleCategory}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        studentSection={student.section}
-        noticeCount={visibleNotices.length}
         canPostNotice={canPostNotice}
         onOpenCreateNotice={() => setIsCreateNoticeOpen(true)}
         availableCategories={availableNoticeCategories}
@@ -337,28 +317,29 @@ export function FeedContainer({
             ))
           ) : isFiltering ? (
             /* Filtering empty state */
-            <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-10 text-center space-y-3 border border-surface-container animate-in fade-in duration-200">
-              <div className="w-12 h-12 rounded-2xl bg-surface-container flex items-center justify-center mx-auto text-on-surface-variant">
-                <SearchX className="w-6 h-6" />
-              </div>
-              <h3 className="font-sans text-headline-sm font-semibold text-on-surface">
-                No matching circulars found
-              </h3>
-              <p className="font-sans text-body-md text-on-surface-variant max-w-md mx-auto">
-                No announcements match your current filters. Try resetting or selecting another category.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategories([]);
-                  setSearchQuery('');
-                  setFilterMatrix(INITIAL_FEED_FILTERS);
-                }}
-                className="mt-2 px-5 py-2 bg-primary text-on-primary rounded-full font-sans text-label-md font-medium shadow-xs hover:bg-primary-container transition-all active:scale-95"
-              >
-                Reset Filters
-              </button>
-            </div>
+            <EmptyState
+              icon={
+                <div className="w-12 h-12 rounded-2xl bg-surface-container flex items-center justify-center text-on-surface-variant">
+                  <SearchX className="w-6 h-6" />
+                </div>
+              }
+              title="No matching circulars found"
+              description="No announcements match your current filters. Try resetting or selecting another category."
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategories([]);
+                    setSearchQuery('');
+                    setFilterMatrix(INITIAL_FEED_FILTERS);
+                  }}
+                  className="px-5 py-2 bg-primary text-on-primary rounded-full font-sans text-label-md font-medium shadow-xs hover:bg-primary-container transition-all active:scale-95"
+                >
+                  Reset Filters
+                </button>
+              }
+              className="shadow-sm border-surface-container animate-in fade-in duration-200"
+            />
           ) : (
             /* Casual "You're all caught up" friendly random state */
             (() => {
@@ -367,19 +348,18 @@ export function FeedContainer({
                 CASUAL_EMPTY_MESSAGES[0];
               const EmptyIcon = emptyState.icon;
               return (
-                <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-12 text-center space-y-3 border border-surface-container animate-in fade-in duration-300">
-                  <div
-                    className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${emptyState.color}`}
-                  >
-                    <EmptyIcon className="w-7 h-7" />
-                  </div>
-                  <h3 className="font-sans text-headline-sm font-semibold text-on-surface">
-                    {emptyState.title}
-                  </h3>
-                  <p className="font-sans text-body-md text-on-surface-variant max-w-md mx-auto leading-relaxed">
-                    {emptyState.subtitle}
-                  </p>
-                </div>
+                <EmptyState
+                  icon={
+                    <div
+                      className={`w-14 h-14 rounded-2xl flex items-center justify-center border ${emptyState.color}`}
+                    >
+                      <EmptyIcon className="w-7 h-7" />
+                    </div>
+                  }
+                  title={emptyState.title}
+                  description={emptyState.subtitle}
+                  className="shadow-sm border-surface-container animate-in fade-in duration-300"
+                />
               );
             })()
           )}
@@ -392,23 +372,14 @@ export function FeedContainer({
               <RightRailSkeleton />
             ) : (
               <RightUtilityRail
-                student={student}
                 events={eventPasses}
                 forms={complianceForms}
                 onViewPass={handleOpenPass}
-                showFormsWidget={true}
               />
             )}
           </aside>
         )}
       </div>
-
-      {/* Micro Interaction Modal: Digital Event Pass Preview */}
-      <DigitalPassModal
-        pass={selectedPass}
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-      />
 
       {/* Create Circular / Notice Modal */}
       <CreateNoticeDialog

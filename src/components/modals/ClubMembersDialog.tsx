@@ -7,9 +7,6 @@ import {
   Search,
   Trash2,
   Loader2,
-  Crown,
-  Award,
-  User,
   ArrowRightLeft,
   X,
 } from 'lucide-react';
@@ -33,6 +30,8 @@ import {
 import { StudentSelectDropdown, type StudentOption } from '@/components/ui/student-select-dropdown';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { fetchClubOccupancyMap } from '@/lib/clubRoster';
+import { RoleBadge } from '@/components/shared/RoleBadge';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { logClientAction } from '@/lib/auditLogger';
@@ -80,28 +79,6 @@ const ROLE_ORDER: Record<ClubRole, number> = {
   member: 2,
 };
 
-function getRoleBadgeStyle(role: ClubRole): string {
-  switch (role) {
-    case 'president':
-      return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25';
-    case 'vice_president':
-      return 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25';
-    default:
-      return 'bg-surface-container text-on-surface-variant border-outline-variant/40';
-  }
-}
-
-function renderRoleIcon(role: ClubRole) {
-  switch (role) {
-    case 'president':
-      return <Crown className="w-3 h-3 shrink-0" />;
-    case 'vice_president':
-      return <Award className="w-3 h-3 shrink-0" />;
-    default:
-      return <User className="w-3 h-3 shrink-0" />;
-  }
-}
-
 export function ClubMembersDialog({
   club,
   isOpen,
@@ -110,7 +87,8 @@ export function ClubMembersDialog({
   onMembershipChanged,
 }: ClubMembersDialogProps) {
   const [supabase] = useState(() => createClient());
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, isDeveloper, isFaculty } = useAuth();
+  const canAssignLeadershipRoles = isDeveloper || isFaculty;
   const [members, setMembers] = useState<ClubMemberEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -143,48 +121,15 @@ export function ClubMembersDialog({
     if (!club?.id) return;
     setIsLoading(true);
     try {
-      const [
-        { data: membershipsData, error },
-        { data: allClubsData },
-        { data: allMembershipsData },
-      ] = await Promise.all([
+      const [{ data: membershipsData, error }, occupancy] = await Promise.all([
         supabase
           .from('club_memberships')
           .select('id, club_id, user_id, role, joined_at')
           .eq('club_id', club.id),
-        supabase.from('clubs').select('id, name, president_id, vice_president_id'),
-        supabase.from('club_memberships').select('club_id, user_id, role'),
+        fetchClubOccupancyMap(supabase),
       ]);
 
-      const clubNameById = new Map<string, string>();
-      const occupiedMap: Record<string, { clubId: string; clubName: string; role: string }> = {};
-      (allClubsData || []).forEach((c: any) => {
-        clubNameById.set(c.id, c.name);
-        if (c.president_id) {
-          occupiedMap[c.president_id] = {
-            clubId: c.id,
-            clubName: c.name,
-            role: 'president',
-          };
-        }
-        if (c.vice_president_id) {
-          occupiedMap[c.vice_president_id] = {
-            clubId: c.id,
-            clubName: c.name,
-            role: 'vice_president',
-          };
-        }
-      });
-      (allMembershipsData || []).forEach((m: any) => {
-        if (!occupiedMap[m.user_id]) {
-          occupiedMap[m.user_id] = {
-            clubId: m.club_id,
-            clubName: clubNameById.get(m.club_id) || 'Another Club',
-            role: m.role || 'member',
-          };
-        }
-      });
-      setOccupiedMemberships(occupiedMap);
+      setOccupiedMemberships(occupancy.occupiedMap);
 
       if (error) {
         toast.error(error.message || 'Failed to load club members.');
@@ -200,11 +145,25 @@ export function ClubMembersDialog({
 
       const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
       const { data: profilesData } = await supabase
-        .from('profiles')
+        .from('public_profile_directory')
         .select('id, full_name, roll_no, section, avatar_url')
         .in('id', userIds);
 
-      const profileMap = new Map((profilesData || []).map((p) => [p.id, p]));
+      const profileMap = new Map<
+        string,
+        { id: string; full_name: string | null; roll_no: string | null; section: string | null; avatar_url: string | null }
+      >();
+      (profilesData || []).forEach((p) => {
+        if (p.id) {
+          profileMap.set(p.id, {
+            id: p.id,
+            full_name: p.full_name,
+            roll_no: p.roll_no,
+            section: p.section,
+            avatar_url: p.avatar_url,
+          });
+        }
+      });
 
       const merged: ClubMemberEntry[] = rows
         .map((row) => {
@@ -267,9 +226,23 @@ export function ClubMembersDialog({
     role: ClubRole
   ) => {
     if (role === 'president') {
-      await supabase.from('clubs').update({ president_id: userId }).eq('id', clubId);
+      const { data, error } = await supabase
+        .from('clubs')
+        .update({ president_id: userId })
+        .eq('id', clubId)
+        .select('id');
+      if (error || !data || data.length === 0) {
+        toast.error(error?.message || 'Could not update club president leadership column.');
+      }
     } else if (role === 'vice_president') {
-      await supabase.from('clubs').update({ vice_president_id: userId }).eq('id', clubId);
+      const { data, error } = await supabase
+        .from('clubs')
+        .update({ vice_president_id: userId })
+        .eq('id', clubId)
+        .select('id');
+      if (error || !data || data.length === 0) {
+        toast.error(error?.message || 'Could not update club vice president leadership column.');
+      }
     }
   };
 
@@ -289,12 +262,17 @@ export function ClubMembersDialog({
         role: effectiveRole,
       }));
 
-      const { error } = await supabase
+      const { data: savedRows, error } = await supabase
         .from('club_memberships')
-        .upsert(payload, { onConflict: 'club_id,user_id' });
+        .upsert(payload, { onConflict: 'club_id,user_id' })
+        .select('id');
 
       if (error) {
         toast.error(error.message || 'Could not add selected student(s) to club.');
+        return;
+      }
+      if (!savedRows || savedRows.length === 0) {
+        toast.error('Permission denied or membership could not be saved.');
         return;
       }
 
@@ -348,17 +326,24 @@ export function ClubMembersDialog({
     setIsSwitching(true);
 
     try {
-      const { error } = await supabase.from('club_memberships').upsert(
-        {
-          club_id: club.id,
-          user_id: switchTarget.student.id,
-          role: switchTarget.nextRole,
-        },
-        { onConflict: 'club_id,user_id' }
-      );
+      const { data: switchedRows, error } = await supabase
+        .from('club_memberships')
+        .upsert(
+          {
+            club_id: club.id,
+            user_id: switchTarget.student.id,
+            role: switchTarget.nextRole,
+          },
+          { onConflict: 'club_id,user_id' }
+        )
+        .select('id');
 
       if (error) {
         toast.error(error.message || 'Could not switch student to this club.');
+        return;
+      }
+      if (!switchedRows || switchedRows.length === 0) {
+        toast.error('Permission denied or membership switch could not be saved.');
         return;
       }
 
@@ -399,13 +384,18 @@ export function ClubMembersDialog({
     setUpdatingMemberId(member.id);
 
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('club_memberships')
         .update({ role: nextRole })
-        .eq('id', member.id);
+        .eq('id', member.id)
+        .select('id');
 
       if (error) {
         toast.error(error.message || 'Failed to update member role.');
+        return;
+      }
+      if (!updatedRows || updatedRows.length === 0) {
+        toast.error('Member role could not be updated or permission was denied.');
         return;
       }
 
@@ -441,21 +431,40 @@ export function ClubMembersDialog({
     setIsRemoving(true);
 
     try {
-      const { error } = await supabase
+      const { data: deletedRows, error } = await supabase
         .from('club_memberships')
         .delete()
-        .eq('id', memberToRemove.id);
+        .eq('id', memberToRemove.id)
+        .select('id');
 
       if (error) {
         toast.error(error.message || 'Failed to remove member.');
         return;
       }
+      if (!deletedRows || deletedRows.length === 0) {
+        toast.error('Member could not be removed or permission was denied.');
+        return;
+      }
 
       if (club.president_id === memberToRemove.user_id) {
-        await supabase.from('clubs').update({ president_id: null }).eq('id', club.id);
+        const { data: presCleared, error: presErr } = await supabase
+          .from('clubs')
+          .update({ president_id: null })
+          .eq('id', club.id)
+          .select('id');
+        if (presErr || !presCleared || presCleared.length === 0) {
+          toast.error(presErr?.message || 'Member removed, but president slot could not be cleared.');
+        }
       }
       if (club.vice_president_id === memberToRemove.user_id) {
-        await supabase.from('clubs').update({ vice_president_id: null }).eq('id', club.id);
+        const { data: vpCleared, error: vpErr } = await supabase
+          .from('clubs')
+          .update({ vice_president_id: null })
+          .eq('id', club.id)
+          .select('id');
+        if (vpErr || !vpCleared || vpCleared.length === 0) {
+          toast.error(vpErr?.message || 'Member removed, but vice president slot could not be cleared.');
+        }
       }
 
       await logClientAction(supabase, {
@@ -563,8 +572,12 @@ export function ClubMembersDialog({
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
                       <SelectItem value="member">Member</SelectItem>
-                      <SelectItem value="vice_president">Vice President</SelectItem>
-                      <SelectItem value="president">President</SelectItem>
+                      {canAssignLeadershipRoles && (
+                        <>
+                          <SelectItem value="vice_president">Vice President</SelectItem>
+                          <SelectItem value="president">President</SelectItem>
+                        </>
+                      )}
                     </SelectContent>
                   </Select>
 
@@ -669,7 +682,7 @@ export function ClubMembersDialog({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {canManage ? (
+                        {canManage && (canAssignLeadershipRoles || member.role === 'member') ? (
                           <Select
                             value={member.role}
                             onValueChange={(val) =>
@@ -682,19 +695,21 @@ export function ClubMembersDialog({
                             </SelectTrigger>
                             <SelectContent className="rounded-xl">
                               <SelectItem value="member">Member</SelectItem>
-                              <SelectItem value="vice_president">Vice President</SelectItem>
-                              <SelectItem value="president">President</SelectItem>
+                              {canAssignLeadershipRoles && (
+                                <>
+                                  <SelectItem value="vice_president">Vice President</SelectItem>
+                                  <SelectItem value="president">President</SelectItem>
+                                </>
+                              )}
                             </SelectContent>
                           </Select>
                         ) : (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium ${getRoleBadgeStyle(
-                              member.role
-                            )}`}
-                          >
-                            {renderRoleIcon(member.role)}
-                            <span>{ROLE_LABELS[member.role]}</span>
-                          </span>
+                          <RoleBadge
+                            role={member.role}
+                            label={ROLE_LABELS[member.role]}
+                            variant="club"
+                            className="font-sans text-[11px] font-medium"
+                          />
                         )}
 
                         {canManage && (
@@ -780,8 +795,12 @@ export function ClubMembersDialog({
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   <SelectItem value="member">Member</SelectItem>
-                  <SelectItem value="vice_president">Vice President</SelectItem>
-                  <SelectItem value="president">President</SelectItem>
+                  {canAssignLeadershipRoles && (
+                    <>
+                      <SelectItem value="vice_president">Vice President</SelectItem>
+                      <SelectItem value="president">President</SelectItem>
+                    </>
+                  )}
                 </SelectContent>
               </Select>
             </div>

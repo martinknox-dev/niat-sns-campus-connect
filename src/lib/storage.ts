@@ -27,9 +27,9 @@ export const BUCKET_CONFIG: Record<StorageBucketName, BucketConfig> = {
   'club-logos': {
     maxSizeBytes: 5 * 1024 * 1024,
     maxSizeLabel: '5 MB',
-    acceptedMimePrefixes: ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'],
-    acceptAttr: 'image/jpeg,image/png,image/webp,image/svg+xml',
-    friendlyTypes: 'PNG, JPG, WebP, or SVG',
+    acceptedMimePrefixes: ['image/jpeg', 'image/png', 'image/webp'],
+    acceptAttr: 'image/jpeg,image/png,image/webp',
+    friendlyTypes: 'PNG, JPG, or WebP',
   },
   'learning-resources': {
     maxSizeBytes: 25 * 1024 * 1024,
@@ -70,7 +70,7 @@ export function formatFileSize(bytes: number): string {
   return `${value >= 10 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
 }
 
-export function sanitizeFileName(fileName: string): string {
+function sanitizeFileName(fileName: string): string {
   const parts = fileName.split('.');
   const ext = parts.length > 1 ? `.${parts.pop()!.toLowerCase().replace(/[^a-z0-9]/g, '')}` : '';
   const base = parts
@@ -82,16 +82,24 @@ export function sanitizeFileName(fileName: string): string {
   return `${base}${ext}`;
 }
 
-export function validateFileForBucket(file: File, bucket: StorageBucketName): string | null {
-  const config = BUCKET_CONFIG[bucket];
+export function validateDriveFileSpec(params: {
+  bucket: StorageBucketName;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+}): string | null {
+  const config = BUCKET_CONFIG[params.bucket];
   if (!config) return 'Invalid storage bucket selected.';
 
-  if (file.size > config.maxSizeBytes) {
-    return `File "${file.name}" exceeds the ${config.maxSizeLabel} limit (${formatFileSize(file.size)}).`;
+  if (params.fileSize <= 0 || params.fileSize > config.maxSizeBytes) {
+    return `File "${params.fileName}" exceeds the ${config.maxSizeLabel} limit (${formatFileSize(params.fileSize)}) or is empty.`;
   }
 
-  const mime = (file.type || '').toLowerCase();
-  const isPdfExtension = bucket === 'learning-resources' && file.name.toLowerCase().endsWith('.pdf');
+  const mime = (params.mimeType || '').toLowerCase();
+  const isPdfExtension =
+    params.bucket === 'learning-resources' &&
+    params.fileName.toLowerCase().endsWith('.pdf') &&
+    (!mime || mime === 'application/pdf' || mime === 'application/octet-stream');
   const isAllowed =
     isPdfExtension ||
     config.acceptedMimePrefixes.some((allowed) => mime === allowed);
@@ -103,12 +111,21 @@ export function validateFileForBucket(file: File, bucket: StorageBucketName): st
   return null;
 }
 
-export interface UploadResult {
+export function validateFileForBucket(file: File, bucket: StorageBucketName): string | null {
+  return validateDriveFileSpec({
+    bucket,
+    fileName: file.name,
+    mimeType: file.type,
+    fileSize: file.size,
+  });
+}
+
+interface UploadResult {
   publicUrl: string;
   path: string;
 }
 
-export interface DriveUploadResult {
+interface DriveUploadResult {
   fileId: string;
   name: string;
   mimeType: string;
@@ -123,7 +140,7 @@ const WEBP_SKIP_TYPES = new Set(['image/svg+xml', 'image/gif']);
 /**
  * Compresses raster images to WebP in the browser before uploading to Supabase Storage.
  */
-export async function compressImageToWebP(
+async function compressImageToWebP(
   file: File,
   maxDimension = 1600,
   quality = 0.84
@@ -229,6 +246,7 @@ export function extractDriveFileId(urlOrId: string | null | undefined): string |
   }
 
   const patterns = [
+    /\/api\/drive\/file\/([a-zA-Z0-9_-]{10,120})/i,
     /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{10,120})/i,
     /drive\.google\.com\/(?:open|uc|thumbnail)\?[^#]*[?&]id=([a-zA-Z0-9_-]{10,120})/i,
     /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,120})/i,
@@ -251,6 +269,18 @@ export function getDrivePreviewUrl(fileId: string): string {
 
 export function getDriveMediaStreamUrl(fileId: string): string {
   return `/api/drive/file/${encodeURIComponent(fileId)}`;
+}
+
+export function buildDriveUrls(
+  fileId: string,
+  _bucket?: 'campus-media' | 'learning-resources'
+): { viewUrl: string; previewUrl: string; thumbnailUrl: string } {
+  const streamUrl = getDriveMediaStreamUrl(fileId);
+  return {
+    viewUrl: streamUrl,
+    previewUrl: streamUrl,
+    thumbnailUrl: streamUrl,
+  };
 }
 
 /**
@@ -376,7 +406,7 @@ export async function deleteDriveFileByUrlOrId(
 /**
  * Extracts the storage object path from a Supabase Storage public URL for cleanup.
  */
-export function extractStoragePathFromUrl(
+function extractStoragePathFromUrl(
   publicUrl: string | null | undefined,
   bucket: StorageBucketName
 ): string | null {

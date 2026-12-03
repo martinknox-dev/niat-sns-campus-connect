@@ -22,13 +22,23 @@ export interface CampusContextType {
   activeHistory: SubmittedFormRecord[]
   decoratedEvents: EventPass[]
   pendingFormsCount: number
-  completeForm: (formId: string) => Promise<void>
+  completeForm: (formId: string) => Promise<boolean>
   undoCompleteForm: (formId: string) => Promise<void>
+  upsertForm: (form: ComplianceForm, mode: 'create' | 'edit') => void
+  removeForm: (formId: string) => void
+  refreshCampusData: () => Promise<void>
   addEvent: (event: Partial<EventPass>) => Promise<EventPass | null>
   editEvent: (event: EventPass) => Promise<boolean>
   deleteEvent: (eventId: string) => Promise<boolean>
   clearAllEvents: () => void
-  registerForEvent: (eventId: string) => Promise<{ success: boolean; passCode?: string; message?: string }>
+  registerForEvent: (eventId: string) => Promise<{
+    success: boolean
+    passCode?: string
+    status?: 'registered' | 'waitlist' | 'attended'
+    registeredCount?: number
+    alreadyRegistered?: boolean
+    message?: string
+  }>
   cancelRegistration: (eventId: string) => Promise<boolean>
   updateReportStatus: (reportId: string, status: CampusReport['status']) => Promise<boolean>
   deleteReport: (reportId: string) => Promise<boolean>

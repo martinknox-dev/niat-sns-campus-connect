@@ -10,8 +10,16 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SlidersHorizontal, RotateCcw, Check, Building2, Layers, Calendar, Pin } from 'lucide-react';
-import { Section } from '@/types';
+import { useActiveSections } from '@/hooks/useActiveSections';
 
 export interface FeedFilterState {
   club: string; // 'ALL' or club name
@@ -44,6 +52,7 @@ export function FeedFilterDialog({
   onFiltersChange,
   availableClubs,
 }: FeedFilterDialogProps) {
+  const activeSections = useActiveSections();
   const [localFilters, setLocalFilters] = React.useState<FeedFilterState>(filters);
 
   // Sync state whenever opened
@@ -105,19 +114,25 @@ export function FeedFilterDialog({
               <Building2 className="w-3.5 h-3.5 text-primary" />
               <span>Issuing Club / Entity</span>
             </label>
-            <select
-              value={localFilters.club}
-              onChange={(e) => setLocalFilters((prev) => ({ ...prev, club: e.target.value }))}
-              aria-label="Filter by Issuing Club"
-              className="w-full bg-surface-container-low text-on-surface font-sans text-xs px-3.5 py-2.5 rounded-xl border border-outline-variant/60 focus:outline-none focus:ring-2 focus:ring-primary/20"
+            <Select
+              value={localFilters.club || 'ALL'}
+              onValueChange={(value) => setLocalFilters((prev) => ({ ...prev, club: value }))}
             >
-              <option value="ALL">All Clubs &amp; Councils</option>
-              {availableClubs.map((club) => (
-                <option key={club} value={club}>
-                  {club}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Filter by Issuing Club"
+                className="w-full h-9 bg-surface-container-low text-on-surface font-sans text-xs rounded-xl border-outline-variant/60"
+              >
+                <SelectValue placeholder="All Clubs & Councils" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Clubs &amp; Councils</SelectItem>
+                {availableClubs.filter(Boolean).map((club) => (
+                  <SelectItem key={club} value={club}>
+                    {club}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* 2. Target Section Scope */}
@@ -129,8 +144,7 @@ export function FeedFilterDialog({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { id: 'ALL', label: 'All Sections' },
-                { id: 'A', label: 'Sec A' },
-                { id: 'B', label: 'Sec B' },
+                ...activeSections.map((sec) => ({ id: sec, label: `Sec ${sec}` })),
               ].map((sec) => {
                 const isAll = sec.id === 'ALL';
                 const isSelected = isAll
@@ -259,12 +273,12 @@ export function FeedFilterDialog({
                 <span className="text-[10px] text-on-surface-variant block">Show only pinned directives</span>
               </div>
             </div>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={localFilters.pinnedOnly}
-              onChange={(e) => setLocalFilters((prev) => ({ ...prev, pinnedOnly: e.target.checked }))}
+              onCheckedChange={(checked) =>
+                setLocalFilters((prev) => ({ ...prev, pinnedOnly: Boolean(checked) }))
+              }
               aria-label="Show pinned advisories only"
-              className="w-5 h-5 accent-primary rounded cursor-pointer"
             />
           </div>
         </div>

@@ -34,7 +34,7 @@ import {
   uploadFileToBucket,
   removeFileByPublicUrl,
 } from '@/lib/storage';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 interface EditProfileDialogProps {
@@ -113,9 +113,9 @@ export function EditProfileDialog({ isOpen, onClose }: EditProfileDialogProps) {
 
       setAvatarUrl(publicUrl);
       toast.success('Profile photo ready! Click Save Profile to apply.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Avatar upload failed:', err);
-      toast.error(err.message || 'Failed to upload profile photo.');
+      toast.error(getErrorMessage(err, 'Failed to upload profile photo.'));
     } finally {
       setIsUploadingAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -176,9 +176,9 @@ export function EditProfileDialog({ isOpen, onClose }: EditProfileDialogProps) {
       await refreshProfile();
       toast.success('Profile updated successfully!');
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Profile save failed:', err);
-      toast.error(err.message || 'Failed to save profile.');
+      toast.error(getErrorMessage(err, 'Failed to save profile.'));
     } finally {
       setIsSaving(false);
     }

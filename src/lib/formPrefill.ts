@@ -83,7 +83,7 @@ export type ProfileFieldKey =
   | 'roll_no'
   | 'section';
 
-export interface ProfileFieldMeta {
+interface ProfileFieldMeta {
   key: ProfileFieldKey;
   label: string;
   shortLabel: string;
@@ -93,7 +93,7 @@ export interface ProfileFieldMeta {
   category: 'student' | 'parents' | 'address' | 'community' | 'documents' | 'schooling';
 }
 
-export interface SchoolGradeConfig {
+interface SchoolGradeConfig {
   grade: '7th' | '8th' | '9th' | '10th' | '11th' | '12th';
   title: string;
   hasBlock: boolean;
@@ -691,7 +691,7 @@ export const PROFILE_PREFILL_FIELDS: ProfileFieldMeta[] = [
   ...SCHOOL_GRADE_PREFILL_FIELDS,
 ];
 
-export const PROFILE_FIELD_MAP: Record<ProfileFieldKey, ProfileFieldMeta> =
+const PROFILE_FIELD_MAP: Record<ProfileFieldKey, ProfileFieldMeta> =
   PROFILE_PREFILL_FIELDS.reduce(
     (acc, field) => {
       acc[field.key] = field;
@@ -705,14 +705,6 @@ export function formatSectionLabel(section?: string | null): string {
   if (section === 'A' || section === 'Section A') return 'Section A';
   if (section === 'B' || section === 'Section B') return 'Section B';
   return section;
-}
-
-export function normalizeSectionDbValue(value?: string | null): 'A' | 'B' | null {
-  if (!value) return null;
-  const clean = value.trim().toLowerCase();
-  if (clean === 'a' || clean === 'section a' || clean === 'sec a') return 'A';
-  if (clean === 'b' || clean === 'section b' || clean === 'sec b') return 'B';
-  return null;
 }
 
 const SNAKE_TO_STUDENT_PROP: Record<Exclude<ProfileFieldKey, 'section'>, keyof StudentProfile> = {
@@ -841,17 +833,6 @@ export function getProfileFieldValue(
   return '';
 }
 
-export function getStudentPropForKey(
-  key: Exclude<ProfileFieldKey, 'section'>
-): keyof StudentProfile {
-  return SNAKE_TO_STUDENT_PROP[key];
-}
-
-export function buildExtractFieldsBookmarkletHref(): string {
-  const code = `(function(){try{var d=window.FB_PUBLIC_LOAD_DATA_;if(!d){alert('Open a live Google Form (/viewform) tab first — FB_PUBLIC_LOAD_DATA_ was not found on this page.');return;}var payload=JSON.stringify({__niatBookmarklet:1,url:location.href.split('?')[0],title:document.title,fbData:d});if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(payload).then(function(){alert('Extracted Google Form fields! Switch back to NIAT x SNSCT and paste into the Auto-Prefill box.');}).catch(function(){fallbackCopy(payload);});}else{fallbackCopy(payload);}function fallbackCopy(t){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');document.body.removeChild(a);alert('Extracted Google Form fields! Switch back to NIAT x SNSCT and paste into the Auto-Prefill box.');}}catch(e){alert('Could not extract form fields: '+e.message);}})();`;
-  return `javascript:${encodeURIComponent(code)}`;
-}
-
 export interface ParsedGoogleFormField {
   entryId: string;
   label: string;
@@ -863,7 +844,7 @@ export interface ParsedGoogleFormField {
   defaultValues?: string[];
 }
 
-export interface ParsedGoogleFormResult {
+interface ParsedGoogleFormResult {
   title: string;
   baseUrl: string;
   collectsEmail: boolean;
@@ -923,7 +904,7 @@ function matchGradeScopedField(
 /**
  * Specific-before-general keyword matcher for Google Form labels, section context, and spreadsheet headers.
  */
-export function matchLabelToProfileKey(
+function matchLabelToProfileKey(
   rawLabel: string,
   rawSectionContext = ''
 ): ProfileFieldKey | null {
@@ -1141,7 +1122,7 @@ export function matchLabelToProfileKey(
   return null;
 }
 
-export function normalizeGoogleFormBaseUrl(rawUrl: string): string {
+function normalizeGoogleFormBaseUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
   try {
@@ -1237,7 +1218,7 @@ export function parseGoogleFormInput(
     return { ok: false, error: 'Paste Google Form page source first.' };
   }
 
-  let fbData: any = null;
+  let fbData: unknown = null;
   let detectedTitle = '';
   let detectedUrl = fallbackUrl.trim();
   let htmlSignalsEmail = false;
@@ -1353,7 +1334,7 @@ export function parseGoogleFormInput(
       const options = Array.from(
         new Set(
           rawOptions
-            .map((opt: any) =>
+            .map((opt: unknown) =>
               Array.isArray(opt) && typeof opt[0] === 'string' ? opt[0].trim() : ''
             )
             .filter(Boolean)
@@ -1400,35 +1381,6 @@ export function isGoogleFormUrl(url: string): boolean {
   return /docs\.google\.com\/forms|forms\.gle/i.test(url);
 }
 
-export function extractTemplateTokens(urlTemplate: string): ProfileFieldKey[] {
-  if (!urlTemplate) return [];
-  const regex = /\{\{([a-z0-9_]+)\}\}/gi;
-  const seen = new Set<ProfileFieldKey>();
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(urlTemplate)) !== null) {
-    const key = match[1].toLowerCase() as ProfileFieldKey;
-    if (key in PROFILE_FIELD_MAP) {
-      seen.add(key);
-    }
-  }
-  return Array.from(seen);
-}
-
-export function getMissingProfileFieldsForUrl(
-  urlTemplate: string,
-  student: StudentProfile
-): ProfileFieldMeta[] {
-  const keys = extractTemplateTokens(urlTemplate);
-  const missing: ProfileFieldMeta[] = [];
-  for (const key of keys) {
-    const val = getProfileFieldValue(student, key);
-    if (!val) {
-      missing.push(PROFILE_FIELD_MAP[key]);
-    }
-  }
-  return missing;
-}
-
 export function resolvePrefillTemplateUrl(
   urlTemplate: string,
   student: StudentProfile
@@ -1461,7 +1413,7 @@ export function resolvePrefillTemplateUrl(
   return keptPairs.length > 0 ? `${base}?${keptPairs.join('&')}` : base;
 }
 
-export interface TsvColumnMatch {
+interface TsvColumnMatch {
   header: string;
   mappedKey: ProfileFieldKey | null;
   value: string;

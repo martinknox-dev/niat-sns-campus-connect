@@ -7,6 +7,7 @@ import {
   CampusStatusScreen,
   isSessionTerminationError,
 } from '@/components/feedback/CampusStatusScreen'
+import { applyThemeClass } from '@/lib/theme'
 
 const inter = Inter({
   subsets: ['latin'],
@@ -30,13 +31,7 @@ export default function GlobalError({
   useEffect(() => {
     console.error('Unhandled Global App Error:', error)
     try {
-      const stored = localStorage.getItem('theme')
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-      const isDark =
-        stored === 'dark' ||
-        (!stored && prefersDark) ||
-        (stored === 'system' && prefersDark)
-      document.documentElement.classList.toggle('dark', isDark)
+      applyThemeClass()
     } catch {
       // Ignore theme storage errors in restricted contexts
     }
@@ -48,7 +43,7 @@ export default function GlobalError({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`dark ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-surface font-sans text-on-surface antialiased overflow-x-hidden">
         <CampusStatusScreen

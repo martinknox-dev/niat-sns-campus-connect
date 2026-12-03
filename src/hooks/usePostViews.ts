@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, type RefObject } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
+import { isValidUuid } from '@/lib/utils';
 
 export type PostTargetType =
   | 'notice'
@@ -19,12 +20,7 @@ export interface PostViewStat {
   totalViews: number;
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isValidPostUuid(id?: string | null): id is string {
-  return Boolean(id && UUID_REGEX.test(id));
-}
+export const isValidPostUuid = isValidUuid;
 
 // Session-level deduplication so scrolling or toggling doesn't spam view increments
 const recordedSessionViews = new Set<string>();

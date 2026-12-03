@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Sun, Moon } from 'lucide-react';
+import { applyThemeClass } from '@/lib/theme';
 
 export function ThemeToggle() {
   const [isDark, setIsDark] = useState(false);
@@ -12,15 +13,7 @@ export function ThemeToggle() {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
     const syncTheme = () => {
-      const storedTheme = localStorage.getItem('theme');
-      const prefersDark = mediaQuery.matches;
-      const shouldBeDark = storedTheme === 'dark' || (!storedTheme && prefersDark) || (storedTheme === 'system' && prefersDark);
-      setIsDark(shouldBeDark);
-      if (shouldBeDark) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+      setIsDark(applyThemeClass());
     };
 
     syncTheme();
@@ -30,22 +23,10 @@ export function ThemeToggle() {
 
   const toggleTheme = () => {
     const nextDark = !isDark;
+    const nextTheme = nextDark ? 'dark' : 'light';
     setIsDark(nextDark);
-
-    // Apply temporary transition helper for silky smooth animation
-    document.documentElement.classList.add('transition-theme');
-
-    if (nextDark) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
-    }
-
-    setTimeout(() => {
-      document.documentElement.classList.remove('transition-theme');
-    }, 400);
+    localStorage.setItem('theme', nextTheme);
+    applyThemeClass(nextTheme, { animate: true });
   };
 
   if (!mounted) {

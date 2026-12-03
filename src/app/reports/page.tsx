@@ -12,11 +12,10 @@ const ReportsManagementView = dynamic(
 )
 
 export default function ReportsPage() {
-  const { student, reports, updateReportStatus, deleteReport, clearAllReports, isLoading } = useCampus()
+  const { reports, updateReportStatus, deleteReport, clearAllReports, isLoading } = useCampus()
 
   return (
     <ReportsManagementView
-      student={student}
       reports={reports}
       onUpdateStatus={updateReportStatus}
       onDeleteReport={deleteReport}

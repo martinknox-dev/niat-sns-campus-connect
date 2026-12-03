@@ -15,7 +15,7 @@ export type CampusSoundType =
 /**
  * Checks whether audio cues are enabled in user preferences
  */
-export function isAudioEnabled(): boolean {
+function isAudioEnabled(): boolean {
   if (typeof window === 'undefined') return false;
   return localStorage.getItem('campus_pref_audio') !== 'false';
 }
@@ -28,7 +28,9 @@ export function playCampusSound(type: CampusSoundType = 'notice', force: boolean
   if (!force && !isAudioEnabled()) return;
 
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     const ctx = new AudioCtx();

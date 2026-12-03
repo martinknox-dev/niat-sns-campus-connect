@@ -1,199 +1,20 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { useRouter, usePathname } from 'next/navigation';
-import {
-  StudentProfile,
-  Notice,
-  ComplianceForm,
-  SubmittedFormRecord,
-  EventPass,
-  DashboardView,
-} from '@/types';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import { StudentProfile, EventPass, DashboardView } from '@/types';
 import { TopNavbar } from '../layout/TopNavbar';
 import { InAppNotification } from '../notifications/NotificationPanel';
 import { SidebarNav } from '../layout/SidebarNav';
-import { FeedContainer } from '../feed/FeedContainer';
-import { DigitalPassModal } from '../modals/DigitalPassModal';
 import { useCampusData } from '@/hooks/useCampusData';
 import { initForegroundPushListener } from '@/lib/fcmClient';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
 import { CampusDataContext, type CampusContextType } from './CampusDataContext';
-import {
-  FormsGridSkeleton,
-  EventsGridSkeleton,
-  ReportsManagementSkeleton,
-  ClubsGridSkeleton,
-  AccountTableSkeleton,
-  ClubManagementGridSkeleton,
-} from '@/components/skeletons/CampusSkeletons';
 
-// Code-split heavy views dynamically to slash initial page bundle size
-const FormsComplianceView = dynamic(
-  () => import('../forms/FormsComplianceView').then((m) => m.FormsComplianceView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <FormsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const EventsPageView = dynamic(
-  () => import('../views/EventsPageView').then((m) => m.EventsPageView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const OpportunitiesView = dynamic(
-  () => import('../views/OpportunitiesView').then((m) => m.OpportunitiesView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const ClubsDirectoryView = dynamic(
-  () => import('../views/ClubsDirectoryView').then((m) => m.ClubsDirectoryView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <ClubsGridSkeleton count={6} />
-      </div>
-    ),
-  }
-);
-
-const ShowcaseVaultView = dynamic(
-  () => import('../views/ShowcaseVaultView').then((m) => m.ShowcaseVaultView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const TeamFinderView = dynamic(
-  () => import('../views/TeamFinderView').then((m) => m.TeamFinderView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const ResourcesView = dynamic(
-  () => import('../views/ResourcesView').then((m) => m.ResourcesView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const MediaHubView = dynamic(
-  () => import('../views/MediaHubView').then((m) => m.MediaHubView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const ReportsManagementView = dynamic(
-  () => import('../views/ReportsManagementView').then((m) => m.ReportsManagementView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <ReportsManagementSkeleton />
-      </div>
-    ),
-  }
-);
-
-const AccountManagementView = dynamic(
-  () => import('../dev/AccountManagementView').then((m) => m.AccountManagementView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-        <AccountTableSkeleton rows={6} />
-      </div>
-    ),
-  }
-);
-
-const ClubManagementView = dynamic(
-  () => import('../dev/ClubManagementView').then((m) => m.ClubManagementView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-        <ClubManagementGridSkeleton count={6} />
-      </div>
-    ),
-  }
-);
-
-const SystemLogsView = dynamic(
-  () => import('../dev/SystemLogsView').then((m) => m.SystemLogsView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 flex items-center justify-center min-h-[300px]">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    ),
-  }
-);
-
-const ClassesManagementView = dynamic(
-  () => import('../views/ClassesManagementView').then((m) => m.ClassesManagementView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-        <ClubManagementGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const ReviewSubmissionsView = dynamic(
-  () => import('../views/ReviewSubmissionsView').then((m) => m.ReviewSubmissionsView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
-);
-
-const AccessControlView = dynamic(
-  () => import('../views/AccessControlView').then((m) => m.AccessControlView),
-  {
-    loading: () => (
-      <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
-        <EventsGridSkeleton count={4} />
-      </div>
-    ),
-  }
+const DigitalPassModal = dynamic(
+  () => import('../modals/DigitalPassModal').then((m) => m.DigitalPassModal),
+  { ssr: false }
 );
 
 export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
@@ -215,7 +36,7 @@ export const VIEW_TO_ROUTE: Record<DashboardView, string> = {
   'dev-logs': '/dev/logs',
 };
 
-export const ROUTE_TO_VIEW: Record<string, DashboardView> = {
+const ROUTE_TO_VIEW: Record<string, DashboardView> = {
   '/': 'feed',
   '/forms': 'forms',
   '/events': 'events',
@@ -237,26 +58,43 @@ export const ROUTE_TO_VIEW: Record<string, DashboardView> = {
 interface DashboardShellProps {
   children?: React.ReactNode;
   student: StudentProfile;
-  initialView?: DashboardView;
-  initialNotices?: Notice[];
-  initialForms?: ComplianceForm[];
-  initialHistory?: SubmittedFormRecord[];
-  initialEventPasses?: EventPass[];
+}
+
+function SearchParamsToastListener() {
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const lastHandledRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const msg = searchParams.get('msg');
+    const error = searchParams.get('error');
+    if (!msg) return;
+
+    const key = `${error || ''}:${msg}`;
+    if (lastHandledRef.current === key) return;
+    lastHandledRef.current = key;
+
+    if (error) {
+      toast.error(msg);
+    } else {
+      toast.info(msg);
+    }
+
+    router.replace(pathname || '/', { scroll: false });
+  }, [searchParams, pathname, router]);
+
+  return null;
 }
 
 export function DashboardShell({
   children,
   student,
-  initialView = 'feed',
-  initialNotices = [],
-  initialForms = [],
-  initialHistory = [],
-  initialEventPasses = [],
 }: DashboardShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const routeView = ROUTE_TO_VIEW[pathname] || (pathname.startsWith('/dev') ? (ROUTE_TO_VIEW[pathname] || 'dev-accounts') : undefined);
-  const [currentView, setCurrentView] = useState<DashboardView>(routeView || initialView);
+  const [currentView, setCurrentView] = useState<DashboardView>(routeView || 'feed');
 
   // Sync internal view when route changes
   useEffect(() => {
@@ -291,34 +129,6 @@ export function DashboardShell({
     });
   };
 
-  // Sync internal view when initialView changes
-  useEffect(() => {
-    if (initialView) {
-      setCurrentView((prev) => (prev !== initialView ? initialView : prev));
-    }
-  }, [initialView]);
-
-  // Check URL parameters on mount for redirection alerts (e.g. ?error=unauthorized&msg=...)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const msg = params.get('msg');
-    const error = params.get('error');
-
-    if (msg) {
-      const decoded = decodeURIComponent(msg);
-      if (error) {
-        toast.error(decoded);
-      } else {
-        toast.info(decoded);
-      }
-
-      // Remove query params from browser URL without refresh
-      const cleanUrl = window.location.pathname;
-      window.history.replaceState({}, '', cleanUrl);
-    }
-  }, []);
-
   // Listen to foreground FCM messages
   useEffect(() => {
     const unsubscribe = initForegroundPushListener();
@@ -342,6 +152,9 @@ export function DashboardShell({
     reports,
     completeForm,
     undoCompleteForm,
+    upsertForm,
+    removeForm,
+    refresh: refreshCampusData,
     addEvent,
     editEvent,
     deleteEvent,
@@ -523,6 +336,9 @@ export function DashboardShell({
       pendingFormsCount,
       completeForm,
       undoCompleteForm,
+      upsertForm,
+      removeForm,
+      refreshCampusData,
       addEvent,
       editEvent,
       deleteEvent,
@@ -551,6 +367,9 @@ export function DashboardShell({
       pendingFormsCount,
       completeForm,
       undoCompleteForm,
+      upsertForm,
+      removeForm,
+      refreshCampusData,
       addEvent,
       editEvent,
       deleteEvent,
@@ -568,6 +387,9 @@ export function DashboardShell({
   return (
     <CampusDataContext.Provider value={campusContextValue}>
       <div className="min-h-screen bg-surface overflow-x-clip">
+        <Suspense fallback={null}>
+          <SearchParamsToastListener />
+        </Suspense>
         {/* 1. Global Top Navigation Bar */}
         <TopNavbar
           student={student}
@@ -592,117 +414,17 @@ export function DashboardShell({
 
         {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 on lg+ and header h-16) */}
         <div className="lg:pl-72 min-w-0">
-          <main className="w-full pt-16 bg-surface min-h-screen">
-            {children ? (
-              children
-            ) : (
-              <>
-                {currentView === 'feed' && (
-                  <FeedContainer
-                    student={student}
-                    initialNotices={activeNotices}
-                    complianceForms={activeForms.filter(
-                      (f) =>
-                        f.status === 'pending' &&
-                        (f.targetSection === 'ALL' || f.targetSection === student.section)
-                    )}
-                    eventPasses={decoratedEvents}
-                    isLoading={isLoading}
-                  />
-                )}
-
-                {currentView === 'forms' && (
-                  <FormsComplianceView
-                    student={student}
-                    forms={activeForms}
-                    completedHistory={activeHistory}
-                    onCompleteForm={completeForm}
-                    onUndoComplete={undoCompleteForm}
-                    isLoading={isLoading}
-                  />
-                )}
-
-                {currentView === 'events' && (
-                  <EventsPageView
-                    student={student}
-                    events={decoratedEvents}
-                    onAddEvent={addEvent}
-                    onEditEvent={editEvent}
-                    onDeleteEvent={deleteEvent}
-                    onClearAllEvents={clearAllEvents}
-                    onToggleSaveEvent={handleToggleSaveEvent}
-                    onViewPass={handleViewPass}
-                    onRegisterEvent={registerForEvent}
-                    onCancelRegistration={cancelRegistration}
-                    isLoading={isLoading}
-                  />
-                )}
-
-                {currentView === 'opportunities' && <OpportunitiesView />}
-
-                {currentView === 'clubs' && <ClubsDirectoryView />}
-
-                {currentView === 'vault' && <ShowcaseVaultView />}
-
-                {currentView === 'teams' && <TeamFinderView />}
-
-                {currentView === 'resources' && <ResourcesView />}
-
-                {currentView === 'media' && <MediaHubView />}
-
-                {currentView === 'reports' && (
-                  <ReportsManagementView
-                    student={student}
-                    reports={reports}
-                    onUpdateStatus={updateReportStatus}
-                    onDeleteReport={deleteReport}
-                    onClearAllReports={clearAllReports}
-                    isLoading={isLoading}
-                  />
-                )}
-
-                {currentView === 'classes' && (
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-                    <ClassesManagementView />
-                  </div>
-                )}
-
-                {currentView === 'reviews' && (
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-                    <ReviewSubmissionsView />
-                  </div>
-                )}
-
-                {currentView === 'access-control' && <AccessControlView />}
-
-                {currentView === 'dev-accounts' && (
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-                    <AccountManagementView />
-                  </div>
-                )}
-
-                {currentView === 'dev-clubs' && (
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-                    <ClubManagementView />
-                  </div>
-                )}
-
-                {currentView === 'dev-logs' && (
-                  <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-                    <SystemLogsView />
-                  </div>
-                )}
-              </>
-            )}
-          </main>
+          <main className="w-full pt-16 bg-surface min-h-screen">{children}</main>
         </div>
 
-        {/* 5. Digital Entry Pass Inspection Modal */}
-        <DigitalPassModal
-          pass={selectedEventPass}
-          isOpen={isDigitalPassOpen}
-          onClose={() => setIsDigitalPassOpen(false)}
-        />
+        {/* 5. Digital Entry Pass Inspection Modal (lazy-loaded) */}
+        {isDigitalPassOpen && (
+          <DigitalPassModal
+            pass={selectedEventPass}
+            isOpen={isDigitalPassOpen}
+            onClose={() => setIsDigitalPassOpen(false)}
+          />
+        )}
       </div>
     </CampusDataContext.Provider>
   );

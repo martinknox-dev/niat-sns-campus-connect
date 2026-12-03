@@ -3,16 +3,18 @@
 // Manages device token registration, background SW sync, and foreground push
 // ==============================================================================
 
-import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { initializeApp, getApps, getApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import {
   getMessaging,
   getToken,
   onMessage,
   isSupported,
+  type MessagePayload,
   type Messaging,
 } from 'firebase/messaging';
 import { createClient } from '@/lib/supabase/client';
 import { playCampusSound } from '@/lib/soundEffects';
+import { getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 const firebaseConfig = {
@@ -38,15 +40,15 @@ export function isFcmConfigured(): boolean {
 /**
  * Safely get or initialize Firebase app
  */
-export function getFirebaseApp(): FirebaseApp | null {
+function getFirebaseApp(): FirebaseApp | null {
   if (typeof window === 'undefined' || !isFcmConfigured()) return null;
-  return getApps().length ? getApp() : initializeApp(firebaseConfig as any);
+  return getApps().length ? getApp() : initializeApp(firebaseConfig as FirebaseOptions);
 }
 
 /**
  * Safely get Firebase Messaging instance
  */
-export async function getFirebaseMessaging(): Promise<Messaging | null> {
+async function getFirebaseMessaging(): Promise<Messaging | null> {
   const supported = await isSupported();
   if (!supported) return null;
 
@@ -142,9 +144,9 @@ export async function subscribeToPushNotifications(userId: string): Promise<{
     localStorage.setItem('campus_pref_fcm_enabled', 'true');
 
     return { success: true, token };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error subscribing to push notifications:', err);
-    return { success: false, error: err.message || 'Unknown registration error' };
+    return { success: false, error: getErrorMessage(err, 'Unknown registration error') };
   }
 }
 
@@ -173,7 +175,7 @@ export async function unsubscribeFromPushNotifications(userId: string): Promise<
 /**
  * Initializes foreground listener so active tabs also handle messages gracefully
  */
-export function initForegroundPushListener(onReceive?: (payload: any) => void) {
+export function initForegroundPushListener(onReceive?: (payload: MessagePayload) => void) {
   if (typeof window === 'undefined' || !isFcmConfigured()) return () => {};
 
   let unsubscribe = () => {};
@@ -186,7 +188,10 @@ export function initForegroundPushListener(onReceive?: (payload: any) => void) {
 
       const title = payload.notification?.title || payload.data?.title || 'NIAT Campus Connect';
       const body = payload.notification?.body || payload.data?.body || 'New alert received.';
-      const url = payload.data?.url || (payload.notification as any)?.click_action;
+      const notificationMeta = payload.notification as
+        | (NonNullable<MessagePayload['notification']> & { click_action?: string })
+        | undefined;
+      const url = payload.data?.url || notificationMeta?.click_action;
 
       toast.info(title, {
         description: body,

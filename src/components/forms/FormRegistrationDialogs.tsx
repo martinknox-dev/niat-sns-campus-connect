@@ -9,56 +9,12 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Sparkles, ExternalLink, Copy } from 'lucide-react';
+import { ExternalLink, Copy } from 'lucide-react';
 import type { StudentProfile } from '@/types';
-import type { ProfileFieldMeta } from '@/lib/formPrefill';
 import {
-  MissingProfileFieldsEditor,
   QuickCopyPocketGrid,
   SpreadsheetTsvUtility,
 } from '@/components/profile/ProfileUtilities';
-
-interface MissingFieldsModalProps {
-  isOpen: boolean;
-  formTitle: string;
-  student: StudentProfile;
-  missingFields: ProfileFieldMeta[];
-  onClose: () => void;
-  onSavedAndProceed: (updatedStudent: StudentProfile) => void;
-}
-
-export function MissingProfileFieldsModal({
-  isOpen,
-  formTitle,
-  student,
-  missingFields,
-  onClose,
-  onSavedAndProceed,
-}: MissingFieldsModalProps) {
-  return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[92vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-primary" />
-            <span>Complete {missingFields.length} Quick Profile Field{missingFields.length > 1 ? 's' : ''}</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs text-on-surface-variant">
-            <strong>{formTitle}</strong> auto-prefills these details. Save them once to your Student Profile and we&apos;ll open your prefilled form automatically.
-          </DialogDescription>
-        </DialogHeader>
-
-        <MissingProfileFieldsEditor
-          student={student}
-          missingFields={missingFields}
-          onCancel={onClose}
-          onSaved={onSavedAndProceed}
-          submitLabel="Save & Open Prefilled Form"
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 interface QuickCopyPocketModalProps {
   isOpen: boolean;

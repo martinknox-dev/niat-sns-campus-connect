@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { StudentProfile } from '@/types';
+import { StudentProfile, type Section } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
@@ -43,7 +43,7 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
 
   const section =
     authProfile?.section ||
-    (authUser?.user_metadata?.section as any) ||
+    (authUser?.user_metadata?.section as Section | undefined) ||
     student.section;
 
   const avatarUrl =
@@ -109,7 +109,7 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
                 <span className="font-sans text-label-md text-on-surface font-semibold">
                   {fullName}
                 </span>
-                {section && section !== 'none' && (
+                {section && (
                   <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
                     Sec {section}
                   </span>

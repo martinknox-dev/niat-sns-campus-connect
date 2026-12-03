@@ -3,14 +3,40 @@ import { NextResponse, type NextRequest } from 'next/server'
 import type { Database } from '@/types/database.types'
 import {
   ROUTE_PERMISSION_MAP,
-  normalizePermissionsMatrix,
-  normalizeClubRolePermissions,
-  normalizeClubPresidentPermissions,
-  resolveEffectiveRoles,
-  hasEffectivePermission,
-  resolveUserEffectivePermissionsMap,
   type PagePermissionKey,
 } from '@/lib/permissions'
+
+interface RouteGuardContextPayload {
+  authenticated?: boolean
+  system_role?: string | null
+  effective_permissions?: Record<string, unknown>
+}
+
+function parseRouteGuardPayload(data: unknown): RouteGuardContextPayload | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return null
+  }
+  const record = data as Record<string, unknown>
+  return {
+    authenticated: typeof record.authenticated === 'boolean' ? record.authenticated : undefined,
+    system_role: typeof record.system_role === 'string' ? record.system_role : null,
+    effective_permissions:
+      record.effective_permissions &&
+      typeof record.effective_permissions === 'object' &&
+      !Array.isArray(record.effective_permissions)
+        ? (record.effective_permissions as Record<string, unknown>)
+        : {},
+  }
+}
+
+function hasGuardPermission(
+  perms: Record<string, unknown> | undefined,
+  key: string
+): boolean {
+  if (!perms) return false
+  const val = perms[key]
+  return val === true || val === 'true' || val === 'read_write'
+}
 
 function findConfigurableRoutePermission(pathname: string): PagePermissionKey | null {
   for (const [prefix, permKey] of Object.entries(ROUTE_PERMISSION_MAP)) {
@@ -56,9 +82,16 @@ export async function middleware(request: NextRequest) {
   const routePermKey = findConfigurableRoutePermission(pathname)
   const isDevRoute = pathname.startsWith('/dev') && !routePermKey
   const isAccessControlRoute = pathname.startsWith('/access-control')
+  const isProtectedShellRoute =
+    isDevRoute ||
+    isAccessControlRoute ||
+    Boolean(routePermKey) ||
+    pathname === '/' ||
+    pathname === '/profile' ||
+    pathname.startsWith('/profile/')
 
-  // Fast path for non-restricted routes (bypasses blocking server-side Supabase network call)
-  if (!isDevRoute && !isAccessControlRoute && !routePermKey) {
+  // Fast path for non-restricted public/auth routes (bypasses blocking server-side Supabase network call)
+  if (!isProtectedShellRoute) {
     return supabaseResponse
   }
 
@@ -73,7 +106,7 @@ export async function middleware(request: NextRequest) {
   }
 
   try {
-    // 1. Resolve Authenticated User (required for /dev and /access-control)
+    // 1. Resolve Authenticated User (required for protected shell routes)
     const {
       data: { user },
       error: authError,
@@ -83,33 +116,24 @@ export async function middleware(request: NextRequest) {
       return createRedirect('/login?terminated=1')
     }
 
-    if (!user && (isDevRoute || isAccessControlRoute || routePermKey === 'page.accounts')) {
-      return createRedirect('/?error=unauthorized&msg=Please+sign+in+to+access+this+page.')
+    if (!user) {
+      return createRedirect('/login')
     }
 
-    // 2. Fetch Role Permissions Matrix (and user's roles if authenticated) concurrently
-    const [permissionsRes, clubRolePermsRes, clubPresPermsRes, profileRes, membershipsRes, repRes, customRolesRes, clubsRes] = await Promise.all([
-      supabase.from('role_permissions').select('role_key, permissions'),
-      supabase.from('club_role_permissions').select('club_id, club_role, permissions'),
-      supabase.from('club_president_permissions').select('club_id, permissions'),
-      user
-        ? supabase.from('profiles').select('system_role').eq('id', user.id).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-      user
-        ? supabase.from('club_memberships').select('club_id, role').eq('user_id', user.id)
-        : Promise.resolve({ data: [], error: null }),
-      user
-        ? supabase.from('class_representatives').select('id').eq('student_id', user.id).limit(1)
-        : Promise.resolve({ data: [], error: null }),
-      user
-        ? supabase.from('user_custom_roles').select('role_key').eq('user_id', user.id)
-        : Promise.resolve({ data: [], error: null }),
-      user
-        ? supabase.from('clubs').select('id, president_id, vice_president_id')
-        : Promise.resolve({ data: [], error: null }),
-    ])
+    // 2. Fetch caller role & effective permissions via single SECURITY DEFINER RPC
+    const { data: guardRaw, error: guardErr } = await supabase.rpc('get_route_guard_context')
+    if (guardErr) {
+      console.error('Middleware route guard RPC error:', guardErr)
+      return createRedirect('/login?terminated=1')
+    }
 
-    const systemRole = profileRes.data?.system_role ?? null
+    const guardCtx = parseRouteGuardPayload(guardRaw)
+    if (!guardCtx || guardCtx.authenticated === false) {
+      return createRedirect('/login')
+    }
+
+    const systemRole = guardCtx.system_role ?? null
+    const effectiveMap = guardCtx.effective_permissions
 
     // 3. Developer-Only Guard (/dev/* excluding dynamically configured /dev/accounts)
     if (isDevRoute) {
@@ -121,63 +145,12 @@ export async function middleware(request: NextRequest) {
       return supabaseResponse
     }
 
-    const matrix = normalizePermissionsMatrix(
-      !permissionsRes.error ? (permissionsRes.data as any) : null
-    )
-    const clubRolePermissions = normalizeClubRolePermissions(
-      !clubRolePermsRes.error ? (clubRolePermsRes.data as any) : null
-    )
-    const clubPresidentPermissions = normalizeClubPresidentPermissions(
-      !clubPresPermsRes.error ? (clubPresPermsRes.data as any) : null
-    )
-    const clubRoles = (membershipsRes.data || []).map((m: { role: string }) => m.role)
-    const isClassRep = Boolean(repRes.data && repRes.data.length > 0)
-    const customRoles = (customRolesRes.data || []).map((r: { role_key: string }) => r.role_key)
-    const allClubs = (clubsRes.data || []) as Array<{ id: string; president_id: string | null; vice_president_id: string | null }>
-    const presidedClubIds = Array.from(
-      new Set([
-        ...(membershipsRes.data || []).filter((m: { club_id: string; role: string }) => m.role === 'president').map((m: { club_id: string }) => m.club_id),
-        ...allClubs.filter((c) => user && c.president_id === user.id).map((c) => c.id),
-      ])
-    )
-    const vpClubIds = Array.from(
-      new Set([
-        ...(membershipsRes.data || []).filter((m: { club_id: string; role: string }) => m.role === 'vice_president').map((m: { club_id: string }) => m.club_id),
-        ...allClubs.filter((c) => user && c.vice_president_id === user.id).map((c) => c.id),
-      ])
-    )
-    const memberClubIds = Array.from(
-      new Set(
-        (membershipsRes.data || []).filter((m: { club_id: string; role: string }) => m.role === 'member').map((m: { club_id: string }) => m.club_id)
-      )
-    )
-    const effectiveRoles = resolveEffectiveRoles(
-      systemRole,
-      [
-        ...clubRoles,
-        ...(presidedClubIds.length > 0 ? ['president'] : []),
-        ...(vpClubIds.length > 0 ? ['vice_president'] : []),
-      ],
-      isClassRep,
-      customRoles
-    )
-    const effectiveMap = resolveUserEffectivePermissionsMap({
-      effectiveRoles,
-      rolePermissionsMatrix: matrix,
-      presidedClubIds,
-      vpClubIds,
-      memberClubIds,
-      clubRolePermissions,
-      clubPresidentPermissions,
-    })
-
     // 4. Role Access Control Matrix Guard (/access-control)
     if (isAccessControlRoute) {
       const canManageRoles =
         systemRole === 'developer' ||
         systemRole === 'faculty' ||
-        Boolean(effectiveMap['page.access_control']) ||
-        hasEffectivePermission(effectiveRoles, matrix, 'page.access_control')
+        hasGuardPermission(effectiveMap, 'page.access_control')
       if (!canManageRoles) {
         return createRedirect(
           '/?error=unauthorized&msg=Access+denied.+Insufficient+tier+for+Role+Access+Control.'
@@ -187,19 +160,8 @@ export async function middleware(request: NextRequest) {
     }
 
     // 5. Dynamic Role Permission Enforcement for Configurable Routes
-    if (routePermKey) {
-      // Always protect sensitive authority pages from anonymous visitors
-      if (
-        !user &&
-        (routePermKey === 'page.reports' ||
-          routePermKey === 'page.classes' ||
-          routePermKey === 'page.reviews' ||
-          routePermKey === 'page.accounts')
-      ) {
-        return createRedirect('/?error=unauthorized&msg=Please+sign+in+to+access+this+page.')
-      }
-
-      if (!effectiveMap[routePermKey] && !hasEffectivePermission(effectiveRoles, matrix, routePermKey)) {
+    if (routePermKey && systemRole !== 'developer') {
+      if (!hasGuardPermission(effectiveMap, routePermKey)) {
         return createRedirect(
           '/?error=unauthorized&msg=Access+denied.+Your+role+does+not+currently+have+permission+to+view+this+page.'
         )

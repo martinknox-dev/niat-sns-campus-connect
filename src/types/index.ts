@@ -1,7 +1,38 @@
-export type Section = 'A' | 'B';
-export type TargetAudience = 'ALL' | 'A' | 'B';
-export type FormStatus = 'pending' | 'draft' | 'completed';
-export type FormType = 'spreadsheet' | 'google-form' | 'others' | 'custom' | string;
+import type { Database } from './database.types';
+
+type DbTables = Database['public']['Tables'];
+type ProfileRow = DbTables['profiles']['Row'];
+type NoticeRow = DbTables['notices']['Row'];
+type ComplianceFormRow = DbTables['compliance_forms']['Row'];
+type CampusEventRow = DbTables['campus_events']['Row'];
+type EventRegistrationRow = DbTables['event_registrations']['Row'];
+type CampusReportRow = DbTables['campus_reports']['Row'];
+
+export type Section = Database['public']['Enums']['user_section'];
+export type TargetAudience = Database['public']['Enums']['target_audience'];
+export type FormStatus = 'pending' | 'completed';
+export type FormType = 'spreadsheet' | 'google-form' | 'others' | 'custom' | (string & {});
+export type ParticipationType = 'Individual' | 'Team';
+export type FormCategory =
+  | 'Academic & LMS'
+  | 'Placement & Training'
+  | 'Hostel & Campus Life'
+  | 'Sports & Recreation'
+  | 'Administrative'
+  | 'Club Events';
+export type ReportTargetType =
+  | 'notice'
+  | 'form'
+  | 'event'
+  | 'team_post_message'
+  | 'team_message'
+  | 'team_finder_post'
+  | 'opportunity'
+  | 'vault'
+  | 'showcase'
+  | 'support_ticket'
+  | 'suggestion_box'
+  | (string & {});
 export type DashboardView =
   | 'feed'
   | 'forms'
@@ -21,90 +52,90 @@ export type DashboardView =
   | 'dev-logs';
 
 export interface StudentProfile {
-  id: string;
-  fullName: string;
-  studentFirstName?: string;
-  studentLastName?: string;
-  motherFullName?: string;
-  motherFirstName?: string;
-  motherLastName?: string;
-  motherName?: string;
-  motherPhone?: string;
-  motherEmail?: string;
-  fatherFullName?: string;
-  fatherFirstName?: string;
-  fatherLastName?: string;
-  fatherName?: string;
-  fatherPhone?: string;
-  fatherEmail?: string;
-  rollNo: string;
-  niatId?: string;
-  section: Section;
-  branch?: string;
-  email: string;
-  personalEmail?: string;
-  phone?: string;
-  dob?: string;
-  qualifyingExam?: string;
-  aadharNumber?: string;
-  communicationAddress?: string;
-  state?: string;
-  district?: string;
-  taluk?: string;
-  communicationPincode?: string;
-  nativeDistrict?: string;
-  permanentAddress?: string;
-  civicStatus?: string;
-  gender?: string;
-  motherTongue?: string;
-  nationality?: string;
-  nativity?: string;
-  religion?: string;
-  communityName?: string;
-  casteName?: string;
-  communityCertificateNo?: string;
-  profilePicDriveUrl?: string;
-  signPicDriveUrl?: string;
-  parentOccupation?: string;
-  parentAnnualIncome?: string;
-  pmssScholarshipEligible?: string;
-  planningEducationalLoan?: string;
-  schoolCategory?: string;
-  schoolCivicStatus?: string;
-  studied8To12InTn?: string;
-  studiedRte6To8Govt9To12?: string;
-  grade7SchoolName?: string;
-  grade7YearOfPassing?: string;
-  grade7State?: string;
-  grade7District?: string;
-  grade7Block?: string;
-  grade8SchoolName?: string;
-  grade8YearOfPassing?: string;
-  grade8State?: string;
-  grade8District?: string;
-  grade8Block?: string;
-  grade9SchoolName?: string;
-  grade9YearOfPassing?: string;
-  grade9District?: string;
-  grade9State?: string;
-  grade9Block?: string;
-  grade10SchoolName?: string;
-  grade10YearOfPassing?: string;
-  grade10State?: string;
-  grade10District?: string;
-  grade10Block?: string;
-  grade11SchoolName?: string;
-  grade11YearOfPassing?: string;
-  grade11State?: string;
-  grade11District?: string;
-  grade11Block?: string;
-  grade12SchoolName?: string;
-  grade12YearOfPassing?: string;
-  grade12State?: string;
-  grade12District?: string;
-  grade12Block?: string;
-  githubHandle?: string;
-  avatarUrl?: string;
+  id: ProfileRow['id'];
+  fullName: ProfileRow['full_name'];
+  studentFirstName?: NonNullable<ProfileRow['student_first_name']>;
+  studentLastName?: NonNullable<ProfileRow['student_last_name']>;
+  motherFullName?: NonNullable<ProfileRow['mother_full_name']>;
+  motherFirstName?: NonNullable<ProfileRow['mother_first_name']>;
+  motherLastName?: NonNullable<ProfileRow['mother_last_name']>;
+  motherName?: NonNullable<ProfileRow['mother_name']>;
+  motherPhone?: NonNullable<ProfileRow['mother_phone']>;
+  motherEmail?: NonNullable<ProfileRow['mother_email']>;
+  fatherFullName?: NonNullable<ProfileRow['father_full_name']>;
+  fatherFirstName?: NonNullable<ProfileRow['father_first_name']>;
+  fatherLastName?: NonNullable<ProfileRow['father_last_name']>;
+  fatherName?: NonNullable<ProfileRow['father_name']>;
+  fatherPhone?: NonNullable<ProfileRow['father_phone']>;
+  fatherEmail?: NonNullable<ProfileRow['father_email']>;
+  rollNo: NonNullable<ProfileRow['roll_no']>;
+  niatId?: NonNullable<ProfileRow['niat_id']>;
+  section: NonNullable<ProfileRow['section']>;
+  branch?: NonNullable<ProfileRow['branch']>;
+  email: NonNullable<ProfileRow['email']>;
+  personalEmail?: NonNullable<ProfileRow['personal_email']>;
+  phone?: NonNullable<ProfileRow['phone']>;
+  dob?: NonNullable<ProfileRow['dob']>;
+  qualifyingExam?: NonNullable<ProfileRow['qualifying_exam']>;
+  aadharNumber?: NonNullable<ProfileRow['aadhar_number']>;
+  communicationAddress?: NonNullable<ProfileRow['communication_address']>;
+  state?: NonNullable<ProfileRow['state']>;
+  district?: NonNullable<ProfileRow['district']>;
+  taluk?: NonNullable<ProfileRow['taluk']>;
+  communicationPincode?: NonNullable<ProfileRow['communication_pincode']>;
+  nativeDistrict?: NonNullable<ProfileRow['native_district']>;
+  permanentAddress?: NonNullable<ProfileRow['permanent_address']>;
+  civicStatus?: NonNullable<ProfileRow['civic_status']>;
+  gender?: NonNullable<ProfileRow['gender']>;
+  motherTongue?: NonNullable<ProfileRow['mother_tongue']>;
+  nationality?: NonNullable<ProfileRow['nationality']>;
+  nativity?: NonNullable<ProfileRow['nativity']>;
+  religion?: NonNullable<ProfileRow['religion']>;
+  communityName?: NonNullable<ProfileRow['community_name']>;
+  casteName?: NonNullable<ProfileRow['caste_name']>;
+  communityCertificateNo?: NonNullable<ProfileRow['community_certificate_no']>;
+  profilePicDriveUrl?: NonNullable<ProfileRow['profile_pic_drive_url']>;
+  signPicDriveUrl?: NonNullable<ProfileRow['sign_pic_drive_url']>;
+  parentOccupation?: NonNullable<ProfileRow['parent_occupation']>;
+  parentAnnualIncome?: NonNullable<ProfileRow['parent_annual_income']>;
+  pmssScholarshipEligible?: NonNullable<ProfileRow['pmss_scholarship_eligible']>;
+  planningEducationalLoan?: NonNullable<ProfileRow['planning_educational_loan']>;
+  schoolCategory?: NonNullable<ProfileRow['school_category']>;
+  schoolCivicStatus?: NonNullable<ProfileRow['school_civic_status']>;
+  studied8To12InTn?: NonNullable<ProfileRow['studied_8_to_12_in_tn']>;
+  studiedRte6To8Govt9To12?: NonNullable<ProfileRow['studied_rte_6_to_8_govt_9_to_12']>;
+  grade7SchoolName?: NonNullable<ProfileRow['grade7_school_name']>;
+  grade7YearOfPassing?: NonNullable<ProfileRow['grade7_year_of_passing']>;
+  grade7State?: NonNullable<ProfileRow['grade7_state']>;
+  grade7District?: NonNullable<ProfileRow['grade7_district']>;
+  grade7Block?: NonNullable<ProfileRow['grade7_block']>;
+  grade8SchoolName?: NonNullable<ProfileRow['grade8_school_name']>;
+  grade8YearOfPassing?: NonNullable<ProfileRow['grade8_year_of_passing']>;
+  grade8State?: NonNullable<ProfileRow['grade8_state']>;
+  grade8District?: NonNullable<ProfileRow['grade8_district']>;
+  grade8Block?: NonNullable<ProfileRow['grade8_block']>;
+  grade9SchoolName?: NonNullable<ProfileRow['grade9_school_name']>;
+  grade9YearOfPassing?: NonNullable<ProfileRow['grade9_year_of_passing']>;
+  grade9District?: NonNullable<ProfileRow['grade9_district']>;
+  grade9State?: NonNullable<ProfileRow['grade9_state']>;
+  grade9Block?: NonNullable<ProfileRow['grade9_block']>;
+  grade10SchoolName?: NonNullable<ProfileRow['grade10_school_name']>;
+  grade10YearOfPassing?: NonNullable<ProfileRow['grade10_year_of_passing']>;
+  grade10State?: NonNullable<ProfileRow['grade10_state']>;
+  grade10District?: NonNullable<ProfileRow['grade10_district']>;
+  grade10Block?: NonNullable<ProfileRow['grade10_block']>;
+  grade11SchoolName?: NonNullable<ProfileRow['grade11_school_name']>;
+  grade11YearOfPassing?: NonNullable<ProfileRow['grade11_year_of_passing']>;
+  grade11State?: NonNullable<ProfileRow['grade11_state']>;
+  grade11District?: NonNullable<ProfileRow['grade11_district']>;
+  grade11Block?: NonNullable<ProfileRow['grade11_block']>;
+  grade12SchoolName?: NonNullable<ProfileRow['grade12_school_name']>;
+  grade12YearOfPassing?: NonNullable<ProfileRow['grade12_year_of_passing']>;
+  grade12State?: NonNullable<ProfileRow['grade12_state']>;
+  grade12District?: NonNullable<ProfileRow['grade12_district']>;
+  grade12Block?: NonNullable<ProfileRow['grade12_block']>;
+  githubHandle?: NonNullable<ProfileRow['github_url']>;
+  avatarUrl?: NonNullable<ProfileRow['avatar_url']>;
   activeDevicesCount?: number;
 }
 
@@ -128,8 +159,8 @@ export interface NoticeKitStatus {
 }
 
 export interface Notice {
-  id: string;
-  title: string;
+  id: NoticeRow['id'];
+  title: NoticeRow['title'];
   issuerClub: string;
   issuerClubCode?: string;
   advisorName?: string;
@@ -137,16 +168,17 @@ export interface Notice {
   authorName?: string;
   authorRole?: string;
   authorAvatarUrl?: string;
-  circularNo?: string;
-  summary: string;
+  circularNo?: NonNullable<NoticeRow['circular_no']>;
+  summary: NoticeRow['content'];
   protocols?: NoticeProtocols;
-  targetSection: TargetAudience; // Internal filtering key
-  isPinned?: boolean;
+  targetSection: NoticeRow['target_section'];
+  isPinned?: NoticeRow['is_pinned'];
   createdAt: string;
+  createdAtIso?: NoticeRow['created_at'];
   category?: 'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions';
   department?: string;
-  clubId?: string;
-  status?: 'pending_general_review' | 'pending_faculty_review' | 'published' | 'archived';
+  clubId?: NoticeRow['club_id'];
+  status?: NoticeRow['status'];
   actionLinks?: NoticeActionLinks;
   questionsCount?: number;
   imagePosterUrl?: string;
@@ -157,110 +189,117 @@ export interface Notice {
 }
 
 export interface ComplianceForm {
-  id: string;
-  title: string;
-  issuer: string;
+  id: ComplianceFormRow['id'];
+  title: ComplianceFormRow['title'];
+  issuer: ComplianceFormRow['issuer_name'];
   deadline: string;
+  deadlineIso?: ComplianceFormRow['deadline'];
   urgencyText?: string;
-  description?: string;
-  category?: 'Academic & LMS' | 'Club Events' | 'Administrative' | string;
+  description?: NonNullable<ComplianceFormRow['description']>;
+  category?: FormCategory;
   formType: FormType;
-  targetSection: TargetAudience;
-  prefillBaseUrl: string;
-  customTsvPayload?: string;
+  targetSection: ComplianceFormRow['target_section'];
+  prefillBaseUrl: ComplianceFormRow['prefill_url'];
+  customTsvPayload?: NonNullable<ComplianceFormRow['custom_tsv_payload']>;
   status: FormStatus;
-  isPinned?: boolean;
+  isPinned?: NonNullable<ComplianceFormRow['is_pinned']>;
   submittedAt?: string;
+  submittedAtIso?: string;
   createdAt?: string;
-  createdBy?: string | null;
-  createdByName?: string | null;
+  createdAtIso?: ComplianceFormRow['created_at'];
+  createdBy?: ComplianceFormRow['created_by'];
+  createdByName?: ComplianceFormRow['created_by_name'];
 }
 
 export interface SubmittedFormRecord {
-  id: string;
-  formId: string;
-  title: string;
-  issuer: string;
-  category: 'Academic & LMS' | 'Club Events' | 'Administrative' | string;
+  id: DbTables['user_form_submissions']['Row']['id'];
+  formId: DbTables['user_form_submissions']['Row']['form_id'];
+  title: ComplianceFormRow['title'];
+  issuer: ComplianceFormRow['issuer_name'];
+  category: FormCategory;
   formType: FormType;
-  description?: string;
+  description?: NonNullable<ComplianceFormRow['description']>;
   deadline?: string;
-  prefillBaseUrl?: string;
-  customTsvPayload?: string;
-  submittedAt: string;
+  deadlineIso?: ComplianceFormRow['deadline'];
+  prefillBaseUrl?: ComplianceFormRow['prefill_url'];
+  customTsvPayload?: NonNullable<ComplianceFormRow['custom_tsv_payload']>;
+  submittedAt: DbTables['user_form_submissions']['Row']['submitted_at'];
+  submittedAtIso?: DbTables['user_form_submissions']['Row']['submitted_at'];
   status: 'Verified Submitted';
 }
 
 export interface EventRegistration {
-  id: string;
-  eventId: string;
-  userId: string;
-  passCode: string;
+  id: EventRegistrationRow['id'];
+  eventId: EventRegistrationRow['event_id'];
+  userId: EventRegistrationRow['user_id'];
+  passCode: EventRegistrationRow['pass_code'];
   status: 'registered' | 'waitlist' | 'attended' | 'cancelled';
-  registeredAt: string;
-  attendedAt?: string | null;
-  checkedInBy?: string | null;
-  notes?: string | null;
+  registeredAt: EventRegistrationRow['registered_at'];
+  attendedAt?: EventRegistrationRow['attended_at'];
+  checkedInBy?: EventRegistrationRow['checked_in_by'];
+  notes?: EventRegistrationRow['notes'];
   attendeeName?: string;
-  attendeeRollNo?: string | null;
+  attendeeNiatId?: ProfileRow['niat_id'];
+  attendeeRollNo?: ProfileRow['roll_no'];
   attendeeSection?: string | null;
-  attendeeAvatarUrl?: string | null;
+  attendeeAvatarUrl?: ProfileRow['avatar_url'];
 }
 
 export interface EventPass {
-  id: string;
-  title: string;
-  club: string;
-  venue: string;
-  time: string;
-  startTime?: string;
-  endTime?: string | null;
-  hasEndTime?: boolean;
-  slotsCapacity?: number | null;
-  registeredCount?: number;
+  id: CampusEventRow['id'];
+  title: CampusEventRow['title'];
+  club: CampusEventRow['club_name'];
+  clubId?: CampusEventRow['club_id'];
+  venue: CampusEventRow['venue'];
+  time: NonNullable<CampusEventRow['time_display']>;
+  startTime?: CampusEventRow['start_time'];
+  endTime?: CampusEventRow['end_time'];
+  hasEndTime?: NonNullable<CampusEventRow['has_end_time']>;
+  slotsCapacity?: CampusEventRow['slots_capacity'];
+  registeredCount?: NonNullable<CampusEventRow['registered_count']>;
   slotsInfo?: string;
-  entryType?: string;
-  participationType?: 'Individual' | 'Team' | string | null;
-  category?: string;
-  tags?: string[];
+  entryType?: NonNullable<CampusEventRow['entry_type']>;
+  participationType?: ParticipationType | null;
+  category?: NonNullable<CampusEventRow['category']>;
+  tags?: NonNullable<CampusEventRow['tags']>;
   actionLabel?: string;
-  description?: string;
+  description?: NonNullable<CampusEventRow['description']>;
   saved?: boolean;
   isWaitlist?: boolean;
   attendeeName?: string;
   attendeeRollNo?: string;
   attendeeSection?: string;
-  passCode?: string;
+  passCode?: EventRegistrationRow['pass_code'];
   rawDateTime?: string;
   authorRole?: string;
-  createdBy?: string;
+  createdBy?: NonNullable<CampusEventRow['created_by']>;
   isRegistered?: boolean;
-  userPassCode?: string;
-  registrationStatus?: 'registered' | 'waitlist' | 'attended' | 'cancelled';
-  attendedAt?: string | null;
+  userPassCode?: EventRegistrationRow['pass_code'];
+  registrationStatus?: EventRegistration['status'];
+  attendedAt?: EventRegistrationRow['attended_at'];
 }
 
 export interface CampusReport {
-  id: string;
-  reporterId?: string | null;
-  reporterName: string;
-  reporterEmail?: string | null;
-  reporterRollNo?: string | null;
-  reporterSection?: string | null;
-  targetType: 'notice' | 'form' | 'event' | string;
-  targetId: string;
-  targetTitle: string;
-  targetIssuer?: string | null;
-  reason: string;
-  description: string;
+  id: CampusReportRow['id'];
+  reporterId?: CampusReportRow['reporter_id'];
+  reporterName: CampusReportRow['reporter_name'];
+  reporterEmail?: CampusReportRow['reporter_email'];
+  reporterRollNo?: CampusReportRow['reporter_roll_no'];
+  reporterSection?: CampusReportRow['reporter_section'];
+  targetType: ReportTargetType;
+  targetId: CampusReportRow['target_id'];
+  targetTitle: CampusReportRow['target_title'];
+  targetIssuer?: CampusReportRow['target_issuer'];
+  reason: CampusReportRow['reason'];
+  description: CampusReportRow['description'];
   status: 'pending' | 'investigating' | 'resolved' | 'dismissed';
   priority?: 'low' | 'medium' | 'high' | 'suggestion';
-  resolutionNotes?: string | null;
-  resolvedBy?: string | null;
-  resolvedAt?: string | null;
-  createdAt: string;
-  updatedAt: string;
+  resolutionNotes?: CampusReportRow['resolution_notes'];
+  resolvedBy?: CampusReportRow['resolved_by'];
+  resolvedAt?: CampusReportRow['resolved_at'];
+  createdAt: CampusReportRow['created_at'];
+  updatedAt: CampusReportRow['updated_at'];
   sourceTable?: 'campus_reports' | 'support_submissions';
-  clubNames?: string[];
-  isAnonymous?: boolean;
+  clubNames?: DbTables['support_submissions']['Row']['club_names'];
+  isAnonymous?: DbTables['support_submissions']['Row']['is_anonymous'];
 }

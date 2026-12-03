@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   ChevronDown,
   Pin,
-  CalendarPlus,
   FileText,
   Share2,
   Terminal,
@@ -23,6 +22,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { Notice } from '@/types';
+import { useActiveSections } from '@/hooks/useActiveSections';
 import { ProtocolsSection } from '../cards/ProtocolsSection';
 import { TechnicalPoster } from '../cards/TechnicalPoster';
 import {
@@ -44,6 +44,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
@@ -52,7 +59,7 @@ import type { PostViewStat } from '@/hooks/usePostViews';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { toast } from 'sonner';
-import { getInitials } from '@/lib/utils';
+import { getErrorMessage, getInitials, isValidUuid, safeExternalUrl } from '@/lib/utils';
 
 interface CircularItemProps {
   notice: Notice;
@@ -63,9 +70,6 @@ interface CircularItemProps {
   onNoticeDeleted?: (id: string) => void;
 }
 
-const isValidUuid = (id?: string) =>
-  Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
-
 export function CircularItem({
   notice,
   defaultExpanded = false,
@@ -75,7 +79,7 @@ export function CircularItem({
   onNoticeDeleted,
 }: CircularItemProps) {
   const [supabase] = useState(() => createClient());
-  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, canAccessReports } = useAuth();
+  const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, canAccessReports, hasPermission } = useAuth();
   const canReport = !canAccessReports && !isDeveloper && !isFaculty;
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
@@ -103,23 +107,26 @@ export function CircularItem({
   const [modalError, setModalError] = useState<string | null>(null);
 
   // Edit form state
+  const activeSections = useActiveSections();
   const [editTitle, setEditTitle] = useState(notice.title);
   const [editContent, setEditContent] = useState(notice.summary);
   const [editCircularNo, setEditCircularNo] = useState(notice.circularNo || '');
-  const [editTargetSection, setEditTargetSection] = useState<'ALL' | 'A' | 'B'>(
+  const [editTargetSection, setEditTargetSection] = useState<Notice['targetSection']>(
     notice.targetSection || 'ALL'
   );
   const [isPinnedState, setIsPinnedState] = useState(notice.isPinned);
 
   // Role Permissions
   const isClubLeader = Boolean(notice.clubId && canManageClub(notice.clubId));
-  const canManageNotice = isDeveloper || isClubLeader;
+  const canDirectPublishOrPin =
+    isDeveloper || isFaculty || hasPermission('action.notices.publish');
+  const canManageNotice = isDeveloper || isFaculty || isClubLeader;
   const canForwardToFaculty =
     (isGeneralPresident || isDeveloper) && currentStatus === 'pending_general_review';
   const canApproveNotice =
-    (isFaculty || isDeveloper) &&
+    canDirectPublishOrPin &&
     (currentStatus === 'pending_faculty_review' ||
-      (isDeveloper && currentStatus === 'pending_general_review'));
+      currentStatus === 'pending_general_review');
 
   const handleSaveNotice = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -144,16 +151,33 @@ export function CircularItem({
 
   const handleTogglePin = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    const nextPinned = !isPinnedState;
+    if (!canDirectPublishOrPin) {
+      toast.error('Permission denied: Publish Notices permission required to pin.');
+      return;
+    }
+    const previousPinned = isPinnedState;
+    const nextPinned = !previousPinned;
     setIsPinnedState(nextPinned);
 
     if (!isValidUuid(notice.id)) return;
 
     try {
-      await supabase
+      const { data: updatedRows, error } = await supabase
         .from('notices')
         .update({ is_pinned: nextPinned })
-        .eq('id', notice.id);
+        .eq('id', notice.id)
+        .select('id');
+
+      if (error || !updatedRows || updatedRows.length === 0) {
+        setIsPinnedState(previousPinned);
+        toast.error(error?.message || 'Failed to update pin state.');
+        return;
+      }
+
+      onNoticeUpdated?.({
+        ...notice,
+        isPinned: nextPinned,
+      });
 
       await logClientAction(supabase, {
         actionType: 'post.update',
@@ -161,8 +185,10 @@ export function CircularItem({
         description: `${nextPinned ? 'Pinned' : 'Unpinned'} notice: "${notice.title}"`,
         metadata: { notice_id: notice.id, is_pinned: nextPinned },
       });
-    } catch (err) {
+    } catch (err: unknown) {
+      setIsPinnedState(previousPinned);
       console.error('Failed to update pin state:', err);
+      toast.error(getErrorMessage(err, 'Failed to update pin state.'));
     }
   };
 
@@ -187,17 +213,20 @@ export function CircularItem({
     setModalError(null);
 
     if (!isValidUuid(notice.id)) {
-      notice.title = editTitle.trim();
-      notice.summary = editContent.trim();
-      notice.circularNo = editCircularNo.trim() || undefined;
-      notice.targetSection = editTargetSection;
+      onNoticeUpdated?.({
+        ...notice,
+        title: editTitle.trim(),
+        summary: editContent.trim(),
+        circularNo: editCircularNo.trim() || undefined,
+        targetSection: editTargetSection,
+      });
       setIsEditOpen(false);
       setActionLoading(false);
       return;
     }
 
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('notices')
         .update({
           title: editTitle.trim(),
@@ -205,10 +234,11 @@ export function CircularItem({
           circular_no: editCircularNo.trim() || null,
           target_section: editTargetSection,
         })
-        .eq('id', notice.id);
+        .eq('id', notice.id)
+        .select('id');
 
-      if (error) {
-        setModalError(error.message);
+      if (error || !updatedRows || updatedRows.length === 0) {
+        setModalError(error?.message || 'Permission denied or notice not found.');
       } else {
         await logClientAction(supabase, {
           actionType: 'post.update',
@@ -233,8 +263,8 @@ export function CircularItem({
         toast.success('Notice updated successfully');
         setIsEditOpen(false);
       }
-    } catch (err: any) {
-      setModalError(err.message || 'Failed to update notice.');
+    } catch (err: unknown) {
+      setModalError(getErrorMessage(err, 'Failed to update notice.'));
     } finally {
       setActionLoading(false);
     }
@@ -257,13 +287,14 @@ export function CircularItem({
     }
 
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('notices')
         .update({ status: 'pending_faculty_review' })
-        .eq('id', notice.id);
+        .eq('id', notice.id)
+        .select('id');
 
-      if (error) {
-        setModalError(error.message);
+      if (error || !updatedRows || updatedRows.length === 0) {
+        setModalError(error?.message || 'Permission denied or notice not found.');
       } else {
         await logClientAction(supabase, {
           actionType: 'post.update',
@@ -283,8 +314,8 @@ export function CircularItem({
         setReviewMessage('Forwarded to Faculty Review successfully!');
         setTimeout(() => setReviewMessage(null), 4000);
       }
-    } catch (err: any) {
-      setModalError(err.message || 'Failed to forward notice to faculty.');
+    } catch (err: unknown) {
+      setModalError(getErrorMessage(err, 'Failed to forward notice to faculty.'));
     } finally {
       setActionLoading(false);
     }
@@ -307,13 +338,14 @@ export function CircularItem({
     }
 
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('notices')
         .update({ status: 'published' })
-        .eq('id', notice.id);
+        .eq('id', notice.id)
+        .select('id');
 
-      if (error) {
-        setModalError(error.message);
+      if (error || !updatedRows || updatedRows.length === 0) {
+        setModalError(error?.message || 'Permission denied or notice not found.');
       } else {
         await logClientAction(supabase, {
           actionType: 'post.update',
@@ -333,8 +365,8 @@ export function CircularItem({
         setReviewMessage('Circular approved and published live to student feeds!');
         setTimeout(() => setReviewMessage(null), 4000);
       }
-    } catch (err: any) {
-      setModalError(err.message || 'Failed to approve notice.');
+    } catch (err: unknown) {
+      setModalError(getErrorMessage(err, 'Failed to approve notice.'));
     } finally {
       setActionLoading(false);
     }
@@ -360,14 +392,16 @@ export function CircularItem({
     }
 
     try {
-      const { error } = await supabase
+      const { data: deletedRows, error } = await supabase
         .from('notices')
         .delete()
-        .eq('id', notice.id);
+        .eq('id', notice.id)
+        .select('id');
 
-      if (error) {
-        setModalError(error.message);
-        toast.error(error.message || 'Failed to delete notice.');
+      if (error || !deletedRows || deletedRows.length === 0) {
+        const msg = error?.message || 'Permission denied or notice not found.';
+        setModalError(msg);
+        toast.error(msg);
       } else {
         await logClientAction(supabase, {
           actionType: 'post.delete',
@@ -381,9 +415,10 @@ export function CircularItem({
         onNoticeDeleted?.(notice.id);
         toast.success('Notice deleted successfully');
       }
-    } catch (err: any) {
-      setModalError(err.message || 'Failed to delete notice.');
-      toast.error(err.message || 'Failed to delete notice.');
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'Failed to delete notice.');
+      setModalError(msg);
+      toast.error(msg);
     } finally {
       setActionLoading(false);
     }
@@ -551,22 +586,10 @@ export function CircularItem({
             )
           ) : null}
 
-          {/* Calendar button */}
-          {notice.actionLinks?.calendarUrl && (
-            <button
-              type="button"
-              onClick={(e) => e.stopPropagation()}
-              title="Add to Calendar"
-              className="p-2 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
-            >
-              <CalendarPlus className="w-4 h-4" />
-            </button>
-          )}
-
           {/* Rulebook PDF */}
-          {notice.actionLinks?.rulebookPdfUrl && (
+          {safeExternalUrl(notice.actionLinks?.rulebookPdfUrl) && (
             <Link
-              href={notice.actionLinks.rulebookPdfUrl}
+              href={safeExternalUrl(notice.actionLinks?.rulebookPdfUrl)!}
               onClick={(e) => e.stopPropagation()}
               title="Rulebook PDF"
               className="p-2 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
@@ -576,9 +599,9 @@ export function CircularItem({
           )}
 
           {/* Prerequisite Repo */}
-          {notice.actionLinks?.prerequisiteRepoUrl && (
+          {safeExternalUrl(notice.actionLinks?.prerequisiteRepoUrl) && (
             <Link
-              href={notice.actionLinks.prerequisiteRepoUrl}
+              href={safeExternalUrl(notice.actionLinks?.prerequisiteRepoUrl)!}
               onClick={(e) => e.stopPropagation()}
               title="Prerequisite Repo"
               className="p-2 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
@@ -673,36 +696,42 @@ export function CircularItem({
               )}
 
               {/* Club Leaders & Developer Control */}
-              {canManageNotice && (
+              {(canManageNotice || canDirectPublishOrPin) && (
                 <>
                   <DropdownMenuSeparator className="my-1 bg-surface-container" />
                   <div className="px-2 py-1 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
-                    {isDeveloper ? 'Developer Control' : 'Club Lead Control'}
+                    {isDeveloper ? 'Developer Control' : canDirectPublishOrPin ? 'Notice Control' : 'Club Lead Control'}
                   </div>
 
-                  <DropdownMenuItem
-                    onClick={handleOpenEdit}
-                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer hover:bg-surface-container text-primary font-medium"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Edit Notice</span>
-                  </DropdownMenuItem>
+                  {canManageNotice && (
+                    <DropdownMenuItem
+                      onClick={handleOpenEdit}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer hover:bg-surface-container text-primary font-medium"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit Notice</span>
+                    </DropdownMenuItem>
+                  )}
 
-                  <DropdownMenuItem
-                    onClick={handleTogglePin}
-                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer hover:bg-surface-container"
-                  >
-                    <Pin className="w-3.5 h-3.5" />
-                    <span>{isPinnedState ? 'Unpin Notice' : 'Pin to Top'}</span>
-                  </DropdownMenuItem>
+                  {canDirectPublishOrPin && (
+                    <DropdownMenuItem
+                      onClick={handleTogglePin}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer hover:bg-surface-container"
+                    >
+                      <Pin className="w-3.5 h-3.5" />
+                      <span>{isPinnedState ? 'Unpin Notice' : 'Pin to Top'}</span>
+                    </DropdownMenuItem>
+                  )}
 
-                  <DropdownMenuItem
-                    onClick={handleOpenDelete}
-                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete Notice</span>
-                  </DropdownMenuItem>
+                  {canManageNotice && (
+                    <DropdownMenuItem
+                      onClick={handleOpenDelete}
+                      className="flex items-center gap-2 px-2.5 py-2 rounded-lg cursor-pointer text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Notice</span>
+                    </DropdownMenuItem>
+                  )}
                 </>
               )}
             </DropdownMenuContent>
@@ -798,15 +827,22 @@ export function CircularItem({
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
-                <select
-                  value={editTargetSection}
-                  onChange={(e: any) => setEditTargetSection(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                <Select
+                  value={editTargetSection || 'ALL'}
+                  onValueChange={(value) => setEditTargetSection(value as Notice['targetSection'])}
                 >
-                  <option value="ALL">All Sections (Campus Wide)</option>
-                  <option value="A">Section A Only</option>
-                  <option value="B">Section B Only</option>
-                </select>
+                  <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Sections (Campus Wide)</SelectItem>
+                    {activeSections.map((sec) => (
+                      <SelectItem key={sec} value={sec}>
+                        Section {sec} Only
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

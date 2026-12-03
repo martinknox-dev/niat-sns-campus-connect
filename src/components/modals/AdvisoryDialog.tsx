@@ -17,9 +17,9 @@ import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { campusAdvisorySchema } from '@/lib/validations';
-import { formatDateWithTime } from '@/lib/dateUtils';
+import { formatDateWithTime, toDateTimeLocalInput } from '@/lib/dateUtils';
 import type { Database } from '@/types/database.types';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 import { CalendarClock, Loader2, Megaphone, Save, X } from 'lucide-react';
 
@@ -46,16 +46,6 @@ const QUICK_ROUTE_LINKS = [
   { label: 'Resources', href: '/resources' },
   { label: 'Clubs', href: '/clubs' },
 ];
-
-function toLocalDateTimeInput(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`;
-}
 
 export function AdvisoryDialog({
   open,
@@ -85,7 +75,7 @@ export function AdvisoryDialog({
       setActionText(advisory.action_text || '');
       setActionHref(advisory.action_href || '');
       setIsActive(advisory.is_active);
-      setExpiresAtLocal(toLocalDateTimeInput(advisory.expires_at));
+      setExpiresAtLocal(toDateTimeLocalInput(advisory.expires_at));
     } else {
       setHeadline('Campus Advisory');
       setMessage('');
@@ -174,8 +164,8 @@ export function AdvisoryDialog({
       onSaved(res.data);
       toast.success(isEditing ? 'Campus advisory updated.' : 'Campus advisory added.');
       onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.message || 'Unable to save campus advisory.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Unable to save campus advisory.'));
     } finally {
       setIsSaving(false);
     }

@@ -2,8 +2,10 @@
 
 import { useCampus } from '@/components/dashboard/CampusDataContext'
 import { FeedContainer } from '@/components/feed/FeedContainer'
+import { useAuth } from '@/context/AuthContext'
 
 export default function HomePage() {
+  const { isDeveloper, isFaculty } = useAuth()
   const { student, activeNotices, activeForms, decoratedEvents, isLoading } = useCampus()
 
   return (
@@ -13,7 +15,10 @@ export default function HomePage() {
       complianceForms={activeForms.filter(
         (f) =>
           f.status === 'pending' &&
-          (f.targetSection === 'ALL' || f.targetSection === student.section)
+          (isDeveloper ||
+            isFaculty ||
+            f.targetSection === 'ALL' ||
+            f.targetSection === student.section)
       )}
       eventPasses={decoratedEvents}
       isLoading={isLoading}

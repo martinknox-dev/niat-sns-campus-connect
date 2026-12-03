@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { Bell, Menu, X } from 'lucide-react';
 import { StudentProfile } from '@/types';
@@ -52,8 +53,11 @@ export function TopNavbar({
             href="/"
             className="flex items-center gap-2 sm:gap-space-md hover:opacity-90 transition-opacity min-w-0"
           >
-            <img
+            <Image
               alt="NIAT SNSCT Clubs Emblem"
+              width={32}
+              height={32}
+              priority
               className="h-7 sm:h-8 w-auto object-contain shrink-0"
               src="https://lh3.googleusercontent.com/aida-public/AB6AXuANIhyD9HoxCJzlOEHDLhdNVAYTxJ6p1YfxeBwAIgt7nso65_vdKHNwbAY4rcgNTd6HUTZWkTrz_w8ATtAC-S5T5i6hDAZOXPzW_rpJl04mZDGOQpDlMsR9Nwp-yRYupUeGBg85h7CIB7eFwVy7rkGdcXADp5KzETWQ2skXBmYVeAG1lkeFeKJdnu6vKEng8R23QXA5bCCs4lp5FZsgTIjXcbCifJT8CRZnKJFWnJY0"
             />
@@ -95,7 +99,6 @@ export function TopNavbar({
       <NotificationPanel
         isOpen={isNotificationOpen}
         onClose={() => setIsNotificationOpen(false)}
-        student={student}
         notifications={notifications}
         onMarkAsRead={onMarkAsRead}
         onMarkAllAsRead={onMarkAllAsRead}

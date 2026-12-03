@@ -2,32 +2,17 @@
 
 import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Check, Copy, FileSpreadsheet, Sparkles } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import { createClient } from '@/lib/supabase/client';
-import { logClientAction } from '@/lib/auditLogger';
+import { Check, Copy, FileSpreadsheet } from 'lucide-react';
 import {
   PROFILE_PREFILL_FIELDS,
   generateTsvFromHeaderRow,
   getProfileFieldValue,
-  getStudentPropForKey,
-  normalizeSectionDbValue,
   type ProfileFieldKey,
-  type ProfileFieldMeta,
 } from '@/lib/formPrefill';
 import type { StudentProfile } from '@/types';
-import type { ProfileUpdate } from '@/types/database.types';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -237,175 +222,5 @@ export function QuickCopyPocketGrid({ student }: QuickCopyPocketGridProps) {
         );
       })}
     </div>
-  );
-}
-
-interface MissingProfileFieldsEditorProps {
-  student: StudentProfile;
-  missingFields: ProfileFieldMeta[];
-  onSaved: (updatedStudent: StudentProfile) => void;
-  onCancel?: () => void;
-  submitLabel?: string;
-}
-
-/**
- * Compact inline editor used inside Register Now prompt when a template URL requires missing fields.
- */
-export function MissingProfileFieldsEditor({
-  student,
-  missingFields,
-  onSaved,
-  onCancel,
-  submitLabel = 'Save & Continue to Form',
-}: MissingProfileFieldsEditorProps) {
-  const { refreshProfile } = useAuth();
-  const [supabase] = useState(() => createClient());
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    for (const f of missingFields) {
-      init[f.key] = getProfileFieldValue(student, f.key);
-    }
-    return init;
-  });
-  const [saving, setSaving] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!student.id) {
-      toast.error('Please sign in again to save profile details.');
-      return;
-    }
-
-    for (const field of missingFields) {
-      if (!values[field.key]?.trim()) {
-        toast.error(`Please fill in ${field.label}.`);
-        return;
-      }
-    }
-
-    setSaving(true);
-    try {
-      const dbUpdates: ProfileUpdate = {};
-      const nextStudent: StudentProfile = { ...student };
-
-      for (const field of missingFields) {
-        const rawVal = values[field.key].trim();
-        if (field.key === 'section') {
-          const norm = normalizeSectionDbValue(rawVal);
-          dbUpdates.section = norm;
-          if (norm) nextStudent.section = norm;
-        } else {
-          (dbUpdates as Record<string, string>)[field.key] = rawVal;
-          const prop = getStudentPropForKey(field.key);
-          (nextStudent as unknown as Record<string, string>)[prop as string] = rawVal;
-        }
-      }
-
-      const { error } = await supabase
-        .from('profiles')
-        .update(dbUpdates)
-        .eq('id', student.id);
-
-      if (error) throw error;
-
-      await logClientAction(supabase, {
-        actionType: 'profile.update',
-        category: 'account',
-        description: `Completed ${missingFields.length} missing autofill profile fields before form registration`,
-      });
-
-      await refreshProfile();
-      toast.success('Saved to your Student Profile!');
-      onSaved(nextStudent);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to save missing fields.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
-        {missingFields.map((field) => (
-          <div key={field.key} className="space-y-1.5">
-            <Label className="text-xs font-semibold text-on-surface">
-              {field.label} <span className="text-rose-500">*</span>
-            </Label>
-            {field.options && field.options.length > 0 ? (
-              <Select
-                value={values[field.key] || ''}
-                onValueChange={(val) =>
-                  setValues((prev) => ({ ...prev, [field.key]: val }))
-                }
-              >
-                <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                  <SelectValue placeholder={`Select ${field.label}`} />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl">
-                  {field.options.map((opt) => (
-                    <SelectItem key={opt} value={opt}>
-                      {opt}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : field.inputType === 'textarea' ? (
-              <Textarea
-                value={values[field.key] || ''}
-                onChange={(e) =>
-                  setValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                }
-                placeholder={field.placeholder}
-                rows={2}
-                className="rounded-xl border-outline-variant text-xs"
-                required
-              />
-            ) : (
-              <Input
-                type={
-                  field.inputType === 'date'
-                    ? 'date'
-                    : field.inputType === 'email'
-                      ? 'email'
-                      : field.inputType === 'url'
-                        ? 'url'
-                        : 'text'
-                }
-                value={values[field.key] || ''}
-                onChange={(e) =>
-                  setValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                }
-                placeholder={field.placeholder}
-                className="rounded-xl border-outline-variant text-xs"
-                required
-              />
-            )}
-          </div>
-        ))}
-      </div>
-
-      <div className="flex items-center justify-end gap-2 pt-2 border-t border-surface-container">
-        {onCancel && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={saving}
-            className="rounded-xl text-xs"
-          >
-            Cancel
-          </Button>
-        )}
-        <Button
-          type="submit"
-          disabled={saving}
-          className="rounded-xl text-xs bg-primary text-on-primary gap-1.5"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>{saving ? 'Saving...' : submitLabel}</span>
-        </Button>
-      </div>
-    </form>
   );
 }

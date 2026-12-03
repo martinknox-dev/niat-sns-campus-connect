@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { driveCreateFolderSchema } from '@/lib/validations';
+import { driveCreateFolderSchema, DRIVE_ID_REGEX } from '@/lib/validations';
+import { getErrorMessage } from '@/lib/utils';
 import {
   createDriveFolder,
   getUserMediaAccessServer,
@@ -36,13 +37,23 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const folderId = request.nextUrl.searchParams.get('folderId');
+    const rawFolderId = request.nextUrl.searchParams.get('folderId');
+    const folderId = rawFolderId?.trim() || null;
+    if (folderId && !DRIVE_ID_REGEX.test(folderId)) {
+      return NextResponse.json({ error: 'Invalid folder ID.' }, { status: 400 });
+    }
     const result = await listDriveFolderContents(folderId, 'campus-media');
-    return NextResponse.json(result);
-  } catch (err: any) {
+    return NextResponse.json({
+      ...result,
+      quota: {
+        ...result.quota,
+        accountEmail: access.manage ? result.quota.accountEmail : null,
+      },
+    });
+  } catch (err: unknown) {
     console.error('Drive explorer GET error:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to load Drive folder.' },
+      { error: getErrorMessage(err, 'Failed to load Drive folder.') },
       { status: 500 }
     );
   }
@@ -89,10 +100,10 @@ export async function POST(request: NextRequest) {
       scopeBucket: 'campus-media',
     });
     return NextResponse.json({ folder }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Drive explorer POST error:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to create folder.' },
+      { error: getErrorMessage(err, 'Failed to create folder.') },
       { status: 500 }
     );
   }

@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/client';
 import type { UserDeviceRow } from '@/types/database.types';
 
-export interface DeviceInfo {
+interface DeviceInfo {
   deviceId: string;
   deviceName: string;
   deviceType: 'desktop' | 'mobile' | 'tablet';
@@ -73,7 +73,7 @@ export function parseUserAgent(): DeviceInfo {
   };
 }
 
-export interface RegisterDeviceResult {
+interface RegisterDeviceResult {
   device: UserDeviceRow | null;
   revoked: boolean;
 }

@@ -1,6 +1,55 @@
 import { z } from 'zod'
 
 // ---------------------------------------------------------------------------
+// Shared Regex & URL Schemas
+// ---------------------------------------------------------------------------
+export const DRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,120}$/
+
+const isValidHttpHostnameUrl = (val: string): boolean => {
+  try {
+    const full = /^https?:\/\//i.test(val) ? val : `https://${val}`
+    const parsed = new URL(full)
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      Boolean(parsed.hostname && parsed.hostname.includes('.'))
+    )
+  } catch {
+    return false
+  }
+}
+
+export const optionalHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(300, 'URL cannot exceed 300 characters.')
+  .optional()
+  .nullable()
+  .transform((val) => val || '')
+  .refine((val) => !val || /^https?:\/\//i.test(val), {
+    message: 'Link must begin with http:// or https://',
+  })
+
+const optionalFlexibleHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(500, 'URL cannot exceed 500 characters.')
+  .optional()
+  .nullable()
+  .transform((val) => val || '')
+  .refine((val) => !val || isValidHttpHostnameUrl(val), {
+    message: 'Please enter a valid URL (e.g. https://... or http://...)',
+  })
+
+export const requiredFlexibleHttpUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'URL is required.')
+  .max(500, 'URL cannot exceed 500 characters.')
+  .refine(isValidHttpHostnameUrl, {
+    message: 'Please enter a valid URL (e.g. https://... or http://...)',
+  })
+
+// ---------------------------------------------------------------------------
 // 1. Notice Creation / Editing Schema
 // ---------------------------------------------------------------------------
 export const noticeSchema = z.object({
@@ -23,61 +72,67 @@ export const noticeSchema = z.object({
       message: 'Please select a valid notice category.',
     }
   ),
-  target_section: z.enum(['ALL', 'A', 'B'], {
-    message: 'Target section must be ALL, Section A, or Section B.',
-  }),
+  target_section: z
+    .string()
+    .trim()
+    .transform((val) => val.toUpperCase())
+    .refine((val) => val === 'ALL' || /^[A-Z0-9_-]{1,12}$/.test(val), {
+      message: 'Target section must be ALL or a valid section code.',
+    }),
   circular_no: z.string().trim().optional().nullable(),
   is_pinned: z.boolean().default(false),
   venue_checkin: z.string().trim().optional(),
-  register_url: z
-    .string()
-    .trim()
-    .optional()
-    .refine((val) => !val || /^https?:\/\//i.test(val), {
-      message: 'Registration URL must begin with http:// or https://',
-    }),
+  register_url: optionalHttpUrlSchema,
 })
-
-export type NoticeInput = z.infer<typeof noticeSchema>
 
 // ---------------------------------------------------------------------------
 // 2. Campus Event Creation / Editing Schema
 // ---------------------------------------------------------------------------
-export const eventSchema = z
-  .object({
-    title: z
-      .string()
-      .trim()
-      .min(3, 'Event title must be at least 3 characters long.')
-      .max(150, 'Event title cannot exceed 150 characters.'),
-    club: z
-      .string()
-      .trim()
-      .min(2, 'Organizing club name is required.'),
-    venue: z
-      .string()
-      .trim()
-      .min(2, 'Event venue or location is required.'),
-    category: z.string().trim().default('General'),
-    tags: z.array(z.string()).default([]),
-    startTime: z
-      .string()
-      .min(1, 'Start date and time is required.'),
-    endTime: z.string().optional().nullable(),
-    hasEndTime: z.boolean().default(true),
-    slotsCapacity: z
-      .number()
-      .int('Capacity must be a whole number.')
-      .positive('Capacity limit must be a positive number.')
-      .optional()
-      .nullable(),
-    description: z
-      .string()
-      .trim()
-      .min(10, 'Event description must be at least 10 characters long.'),
-    entryType: z.string().trim().optional().nullable().default(null),
-    participationType: z.enum(['Individual', 'Team']).optional().nullable(),
-  })
+const eventBaseSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(3, 'Event title must be at least 3 characters long.')
+    .max(150, 'Event title cannot exceed 150 characters.'),
+  club: z
+    .string()
+    .trim()
+    .min(2, 'Organizing club name is required.'),
+  venue: z
+    .string()
+    .trim()
+    .min(2, 'Event venue or location is required.'),
+  category: z.string().trim().default('General'),
+  tags: z.array(z.string()).default([]),
+  startTime: z
+    .string()
+    .min(1, 'Start date and time is required.'),
+  endTime: z.string().optional().nullable(),
+  hasEndTime: z.boolean().default(true),
+  slotsCapacity: z
+    .number()
+    .int('Capacity must be a whole number.')
+    .positive('Capacity limit must be a positive number.')
+    .optional()
+    .nullable(),
+  description: z
+    .string()
+    .trim()
+    .min(10, 'Event description must be at least 10 characters long.'),
+  entryType: z.string().trim().optional().nullable().default(null),
+  participationType: z.enum(['Individual', 'Team']).optional().nullable(),
+})
+
+const endAfterStartRefine = (data: z.infer<typeof eventBaseSchema>) => {
+  if (data.hasEndTime && data.endTime) {
+    const start = new Date(data.startTime).getTime()
+    const end = new Date(data.endTime).getTime()
+    return !isNaN(end) && end > start
+  }
+  return true
+}
+
+export const eventSchema = eventBaseSchema
   .refine(
     (data) => {
       const start = new Date(data.startTime).getTime()
@@ -89,22 +144,15 @@ export const eventSchema = z
       path: ['startTime'],
     }
   )
-  .refine(
-    (data) => {
-      if (data.hasEndTime && data.endTime) {
-        const start = new Date(data.startTime).getTime()
-        const end = new Date(data.endTime).getTime()
-        return !isNaN(end) && end > start
-      }
-      return true
-    },
-    {
-      message: 'Event end time must be after the start time.',
-      path: ['endTime'],
-    }
-  )
+  .refine(endAfterStartRefine, {
+    message: 'Event end time must be after the start time.',
+    path: ['endTime'],
+  })
 
-export type EventInput = z.infer<typeof eventSchema>
+export const eventEditSchema = eventBaseSchema.refine(endAfterStartRefine, {
+  message: 'Event end time must be after the start time.',
+  path: ['endTime'],
+})
 
 // ---------------------------------------------------------------------------
 // 3. User Account Creation Schema
@@ -138,7 +186,14 @@ export const accountCreateSchema = z
       .refine((val) => val.startsWith('N'), {
         message: NIAT_ID_PREFIX_ERROR,
       }),
-    section: z.enum(['A', 'B', 'none']).default('none'),
+    section: z
+      .string()
+      .trim()
+      .transform((val) => (val.toLowerCase() === 'none' || !val ? 'none' : val.toUpperCase()))
+      .refine((val) => val === 'none' || /^[A-Z0-9_-]{1,12}$/.test(val), {
+        message: 'Please select a valid section.',
+      })
+      .default('none'),
     clubId: z.string().trim().optional().nullable(),
     avatarUrl: z
       .string()
@@ -161,8 +216,6 @@ export const accountCreateSchema = z
       path: ['clubId'],
     }
   )
-
-export type AccountCreateInput = z.infer<typeof accountCreateSchema>
 
 // ---------------------------------------------------------------------------
 // 4. User Account Update Schema
@@ -187,7 +240,14 @@ export const accountUpdateSchema = z
       .refine((val) => val.startsWith('N'), {
         message: NIAT_ID_PREFIX_ERROR,
       }),
-    section: z.enum(['A', 'B', 'none']).default('none'),
+    section: z
+      .string()
+      .trim()
+      .transform((val) => (val.toLowerCase() === 'none' || !val ? 'none' : val.toUpperCase()))
+      .refine((val) => val === 'none' || /^[A-Z0-9_-]{1,12}$/.test(val), {
+        message: 'Please select a valid section.',
+      })
+      .default('none'),
     newEmail: z
       .string()
       .trim()
@@ -223,8 +283,6 @@ export const accountUpdateSchema = z
       path: ['clubId'],
     }
   )
-
-export type AccountUpdateInput = z.infer<typeof accountUpdateSchema>
 
 // ---------------------------------------------------------------------------
 // 5. Class Creation & Management Schema
@@ -262,8 +320,6 @@ export const classSchema = z.object({
   facultyAdvisorId: z.string().uuid().optional().nullable().or(z.literal('')),
 })
 
-export type ClassInput = z.infer<typeof classSchema>
-
 // ---------------------------------------------------------------------------
 // 6. Class Representative Assignment Schema
 // ---------------------------------------------------------------------------
@@ -278,8 +334,6 @@ export const classRepSchema = z.object({
     .default('Class Representative'),
 })
 
-export type ClassRepInput = z.infer<typeof classRepSchema>
-
 // ---------------------------------------------------------------------------
 // 7. Academic Class Promotion Schema
 // ---------------------------------------------------------------------------
@@ -290,12 +344,10 @@ export const promoteClassSchema = z.object({
   status: z.enum(['active', 'graduated']).default('active'),
 })
 
-export type PromoteClassInput = z.infer<typeof promoteClassSchema>
-
 // ---------------------------------------------------------------------------
 // 8. Google Shared Drive & Media Hub Schemas
 // ---------------------------------------------------------------------------
-export const driveBucketEnum = z.enum(['campus-media', 'learning-resources'])
+const driveBucketEnum = z.enum(['campus-media', 'learning-resources'])
 
 export const driveUploadSessionSchema = z.object({
   fileName: z
@@ -329,7 +381,7 @@ export const driveCreateFolderSchema = z.object({
   parentId: z
     .string()
     .trim()
-    .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid parent folder ID.')
+    .regex(DRIVE_ID_REGEX, 'Invalid parent folder ID.')
     .optional(),
 })
 
@@ -344,12 +396,12 @@ export const driveItemPatchSchema = z
     targetFolderId: z
       .string()
       .trim()
-      .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid target folder ID.')
+      .regex(DRIVE_ID_REGEX, 'Invalid target folder ID.')
       .optional(),
     removeParentId: z
       .string()
       .trim()
-      .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid source folder ID.')
+      .regex(DRIVE_ID_REGEX, 'Invalid source folder ID.')
       .optional(),
   })
   .refine((data) => Boolean(data.newName || data.targetFolderId), {
@@ -360,23 +412,16 @@ export const driveFinalizeSchema = z.object({
   fileId: z
     .string()
     .trim()
-    .regex(/^[a-zA-Z0-9_-]{10,120}$/, 'Invalid Google Drive file ID.'),
+    .regex(DRIVE_ID_REGEX, 'Invalid Google Drive file ID.'),
   bucket: driveBucketEnum,
 })
 
-export const mediaSeasonUpdateSchema = z.object({
-  is_open: z.boolean(),
-  active_event_name: z
+export const createEventFolderSchema = z.object({
+  eventTitle: z
     .string()
     .trim()
     .min(3, 'Event name must be at least 3 characters.')
     .max(150, 'Event name cannot exceed 150 characters.'),
-  season_tagline: z
-    .string()
-    .trim()
-    .min(5, 'Tagline must be at least 5 characters.')
-    .max(300, 'Tagline cannot exceed 300 characters.'),
-  closing_date: z.string().trim().optional().nullable(),
 })
 
 export const mediaEventSchema = z.object({
@@ -404,8 +449,6 @@ export const mediaEventSchema = z.object({
   is_open: z.boolean().default(true),
   closes_at: z.string().trim().optional().nullable(),
 })
-
-export type MediaEventInput = z.infer<typeof mediaEventSchema>
 
 export const campusAdvisorySchema = z.object({
   headline: z
@@ -439,22 +482,9 @@ export const campusAdvisorySchema = z.object({
   expires_at: z.string().trim().optional().nullable(),
 })
 
-export type CampusAdvisoryInput = z.infer<typeof campusAdvisorySchema>
-
 // ---------------------------------------------------------------------------
 // Student Unified Profile Schema
 // ---------------------------------------------------------------------------
-const optionalHttpUrl = z
-  .string()
-  .trim()
-  .max(300, 'URL cannot exceed 300 characters.')
-  .optional()
-  .nullable()
-  .transform((val) => val || '')
-  .refine((val) => !val || /^https?:\/\//i.test(val), {
-    message: 'Link must begin with http:// or https://',
-  })
-
 export const studentProfileSchema = z.object({
   full_name: z
     .string()
@@ -562,8 +592,8 @@ export const studentProfileSchema = z.object({
   community_name: z.string().trim().max(60).optional().nullable(),
   caste_name: z.string().trim().max(100).optional().nullable(),
   community_certificate_no: z.string().trim().max(80).optional().nullable(),
-  profile_pic_drive_url: optionalHttpUrl,
-  sign_pic_drive_url: optionalHttpUrl,
+  profile_pic_drive_url: optionalHttpUrlSchema,
+  sign_pic_drive_url: optionalHttpUrlSchema,
   parent_occupation: z.string().trim().max(120).optional().nullable(),
   parent_annual_income: z.string().trim().max(60).optional().nullable(),
   pmss_scholarship_eligible: z.enum(['Yes', 'No', '']).optional().nullable(),
@@ -607,8 +637,6 @@ export const studentProfileSchema = z.object({
   grade12_block: z.string().trim().max(80).optional().nullable(),
 })
 
-export type StudentProfileInput = z.infer<typeof studentProfileSchema>
-
 // ---------------------------------------------------------------------------
 // 10. Help & Support / Suggestion Box Submission Schema
 // ---------------------------------------------------------------------------
@@ -624,7 +652,93 @@ export const helpSupportSchema = z.object({
   isAnonymous: z.boolean().default(false),
 })
 
-export type HelpSupportInput = z.infer<typeof helpSupportSchema>
+// ---------------------------------------------------------------------------
+// 11. Compliance Form Schema
+// ---------------------------------------------------------------------------
+export const complianceFormSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Form title is required.').max(200, 'Title cannot exceed 200 characters.'),
+    issuer: z.string().trim().min(1, 'Issuer name is required.').max(120, 'Issuer cannot exceed 120 characters.'),
+    description: z.string().trim().max(2000, 'Description cannot exceed 2000 characters.').default(''),
+    category: z.string().trim().min(1, 'Please select a category.'),
+    formType: z.string().trim().min(1, 'Please select a form type.'),
+    customFormType: z.string().trim().optional().default(''),
+    targetSection: z
+      .string()
+      .trim()
+      .transform((val) => val.toUpperCase())
+      .refine((val) => val === 'ALL' || /^[A-Z0-9_-]{1,12}$/.test(val), {
+        message: 'Target section must be ALL or a valid section code.',
+      })
+      .default('ALL'),
+    deadlinePicker: z.string().min(1, 'Please select a deadline date and time.'),
+    prefillUrl: optionalFlexibleHttpUrlSchema,
+    isEdit: z.boolean().optional().default(false),
+  })
+  .refine((data) => data.formType !== 'custom' || Boolean(data.customFormType), {
+    message: 'Please enter a custom form type name.',
+    path: ['customFormType'],
+  })
+  .refine((data) => !isNaN(new Date(data.deadlinePicker).getTime()), {
+    message: 'Invalid deadline date and time.',
+    path: ['deadlinePicker'],
+  })
+  .refine(
+    (data) => data.isEdit || new Date(data.deadlinePicker).getTime() >= Date.now() - 60000,
+    {
+      message: 'Deadline cannot be in the past.',
+      path: ['deadlinePicker'],
+    }
+  )
+
+// ---------------------------------------------------------------------------
+// 12. Opportunity Schema
+// ---------------------------------------------------------------------------
+export const opportunitySchema = z.object({
+  title: z.string().trim().min(1, 'Opportunity title is required.').max(200),
+  issuer: z.string().trim().min(1, 'Issuer / Organization is required.').max(150),
+  type: z.enum(['internship', 'hackathon', 'research', 'fellowship'], {
+    message: 'Please select a valid category type.',
+  }),
+  participationType: z.enum(['Individual', 'Team', '']).optional().default(''),
+  reward: z.string().trim().max(150).optional().default(''),
+  deadline: z.string().trim().min(1, 'Application deadline is required.').max(120),
+  description: z.string().trim().min(1, 'Description is required.').max(3000),
+  tags: z.array(z.string()).default([]),
+  applyUrl: requiredFlexibleHttpUrlSchema,
+})
+
+// ---------------------------------------------------------------------------
+// 13. Showcase Vault Project Schema
+// ---------------------------------------------------------------------------
+export const showcaseSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Project title is required.').max(200),
+    team: z.string().trim().min(1, 'Team / Author name is required.').max(150),
+    category: z.string().trim().min(1, 'Please select or enter a project category.'),
+    customCategory: z.string().trim().optional().default(''),
+    description: z.string().trim().max(3000).default(''),
+    techStack: z.array(z.string()).min(1, 'Please add at least one technology tag.'),
+    githubUrl: requiredFlexibleHttpUrlSchema,
+    demoUrl: optionalFlexibleHttpUrlSchema,
+  })
+  .refine((data) => data.category !== 'custom' || Boolean(data.customCategory), {
+    message: 'Please enter a project category.',
+    path: ['customCategory'],
+  })
+
+// ---------------------------------------------------------------------------
+// 14. Club Creation / Editing Schema
+// ---------------------------------------------------------------------------
+export const clubSchema = z.object({
+  name: z.string().trim().min(1, 'Club name, unique slug, and tag identifier are required.').max(150),
+  slug: z.string().trim().min(1, 'Club name, unique slug, and tag identifier are required.').max(150),
+  tag: z.string().trim().min(1, 'Club name, unique slug, and tag identifier are required.').max(80),
+  description: z.string().trim().max(2000).optional().default(''),
+  logoUrl: optionalFlexibleHttpUrlSchema,
+  presidentId: z.string().optional().default(''),
+  vicePresidentId: z.string().optional().default(''),
+})
 
 
 

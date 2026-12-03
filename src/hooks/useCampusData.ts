@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import type {
   Notice,
@@ -12,7 +13,11 @@ import type {
   NoticeKitStatus,
   EventPass,
   CampusReport,
+  FormCategory,
+  FormType,
+  ParticipationType,
 } from '@/types'
+import type { Tables, TablesUpdate } from '@/types/database.types'
 import {
   formatRelativeTime,
   formatDateWithTime,
@@ -20,11 +25,12 @@ import {
   formatDeadlineText,
   formatEventDateTime,
 } from '@/lib/dateUtils'
-import { getInitials } from '@/lib/utils'
+import { formatEventSlotsInfo, getErrorMessage, getInitials, isValidUuid } from '@/lib/utils'
 import { logClientAction } from '@/lib/auditLogger'
 import { playCampusSound } from '@/lib/soundEffects'
 import { showBrowserNotification } from '@/lib/notificationService'
 import { useAuth } from '@/context/AuthContext'
+import { registerCacheReset } from '@/lib/cacheRegistry'
 import { toast } from 'sonner'
 
 interface SessionSpecs {
@@ -52,12 +58,39 @@ let memoryCache: {
   reports: CampusReport[]
 } | null = null
 
-const isValidUuid = (id?: string) =>
-  Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+export function clearCampusMemoryCache() {
+  memoryCache = null
+}
+
+registerCacheReset(clearCampusMemoryCache)
+
+interface FormSubmissionSlice {
+  id: string
+  form_id: string
+  submitted_at: string
+  user_id: string
+}
+
+interface AuthorDirectorySlice {
+  id: string | null
+  full_name: string | null
+  avatar_url: string | null
+}
+
+interface AnonIdentitySlice {
+  submission_id: string
+  full_name: string
+  email: string | null
+  roll_no: string | null
+  section: string | null
+}
+
+type ReportStatus = CampusReport['status']
+type ReportPriority = NonNullable<CampusReport['priority']>
 
 export function useCampusData(student: StudentProfile) {
   const [supabase] = useState(() => createClient())
-  const { isDeveloper } = useAuth()
+  const { isDeveloper, canAccessReports } = useAuth()
   const [notices, setNotices] = useState<Notice[]>(() => memoryCache?.notices || [])
   const [forms, setForms] = useState<ComplianceForm[]>(() => memoryCache?.forms || [])
   const [history, setHistory] = useState<SubmittedFormRecord[]>(() => memoryCache?.history || [])
@@ -65,88 +98,184 @@ export function useCampusData(student: StudentProfile) {
   const [reports, setReports] = useState<CampusReport[]>(() => memoryCache?.reports || [])
   const [isLoading, setIsLoading] = useState<boolean>(() => !memoryCache)
   const [error, setError] = useState<string | null>(null)
+  const studentMetaRef = useRef({
+    fullName: student.fullName,
+    rollNo: student.rollNo,
+    section: student.section,
+  })
+  studentMetaRef.current = {
+    fullName: student.fullName,
+    rollNo: student.rollNo,
+    section: student.section,
+  }
 
   const fetchAllData = useCallback(async () => {
     try {
       setError(null)
+      const hasStudentId = Boolean(student.id)
 
-      // 1. Fetch notices for the student
-      const { data: noticesData, error: noticesErr } = await supabase
-        .from('notices')
-        .select(`
-          id,
-          title,
-          circular_no,
-          content,
-          target_section,
-          is_pinned,
-          status,
-          session_specs,
-          created_at,
-          club:clubs (
+      // 1. Fetch all independent primary datasets in parallel (no waterfalls)
+      const [
+        noticesRes,
+        formsRes,
+        submissionsRes,
+        eventsRes,
+        userRegsRes,
+        reportsRes,
+        supportRes,
+      ] = await Promise.all([
+        supabase
+          .from('notices')
+          .select(`
             id,
-            name,
-            slug
-          ),
-          author:profiles (
+            author_id,
+            title,
+            circular_no,
+            content,
+            target_section,
+            is_pinned,
+            status,
+            session_specs,
+            created_at,
+            club:clubs (
+              id,
+              name,
+              slug
+            )
+          `)
+          .order('is_pinned', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('compliance_forms')
+          .select(`
             id,
-            full_name,
-            avatar_url
-          )
-        `)
-        .order('is_pinned', { ascending: false })
-        .order('created_at', { ascending: false })
+            title,
+            issuer_name,
+            deadline,
+            description,
+            category,
+            form_type,
+            target_section,
+            prefill_url,
+            custom_tsv_payload,
+            is_pinned,
+            created_at,
+            created_by,
+            created_by_name
+          `)
+          .order('deadline', { ascending: true }),
+        hasStudentId
+          ? supabase
+              .from('user_form_submissions')
+              .select('id, form_id, submitted_at, user_id')
+              .eq('user_id', student.id)
+          : Promise.resolve({ data: [] as FormSubmissionSlice[], error: null }),
+        supabase
+          .from('campus_events')
+          .select('*')
+          .order('start_time', { ascending: true }),
+        hasStudentId
+          ? supabase
+              .from('event_registrations')
+              .select('*')
+              .eq('user_id', student.id)
+          : Promise.resolve({ data: [] as Tables<'event_registrations'>[], error: null }),
+        canAccessReports
+          ? supabase
+              .from('campus_reports')
+              .select('*')
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [] as Tables<'campus_reports'>[], error: null }),
+        canAccessReports
+          ? supabase
+              .from('support_submissions')
+              .select('*')
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [] as Tables<'support_submissions'>[], error: null }),
+      ])
 
+      const { data: noticesData, error: noticesErr } = noticesRes
       if (noticesErr) {
         console.error('Error fetching notices:', noticesErr)
       }
 
-      // 2. Fetch compliance forms with student submissions
-      const { data: formsData, error: formsErr } = await supabase
-        .from('compliance_forms')
-        .select(`
-          id,
-          title,
-          issuer_name,
-          deadline,
-          description,
-          category,
-          form_type,
-          target_section,
-          prefill_url,
-          custom_tsv_payload,
-          is_pinned,
-          created_at,
-          created_by,
-          created_by_name,
-          user_form_submissions (
-            id,
-            submitted_at,
-            user_id
-          )
-        `)
-        .order('deadline', { ascending: true })
-
+      const { data: formsData, error: formsErr } = formsRes
       if (formsErr) {
         console.error('Error fetching compliance forms:', formsErr)
       }
 
+      if (submissionsRes.error) {
+        console.error('Error fetching form submissions:', submissionsRes.error)
+      }
+
+      const { data: eventsData, error: eventsErr } = eventsRes
+      if (eventsErr) {
+        console.error('Error fetching campus events:', eventsErr)
+      }
+
+      if (canAccessReports && reportsRes.error) {
+        console.error('Error fetching campus reports:', reportsRes.error)
+      }
+      if (canAccessReports && supportRes.error) {
+        console.error('Error fetching support submissions:', supportRes.error)
+      }
+
+      // 2. Resolve dependent lookups (notice authors & dev anonymous report identities) in parallel
+      const noticeAuthorIds = Array.from(
+        new Set(
+          (noticesData || [])
+            .map((n) => n.author_id)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        )
+      )
+      const supportRows = canAccessReports ? supportRes.data || [] : []
+      const anonIds =
+        isDeveloper && canAccessReports
+          ? supportRows.filter((r) => r.is_anonymous).map((r) => r.id)
+          : []
+
+      const [authorProfilesRes, anonIdentitiesRes] = await Promise.all([
+        noticeAuthorIds.length > 0
+          ? supabase
+              .from('public_profile_directory')
+              .select('id, full_name, avatar_url')
+              .in('id', noticeAuthorIds)
+          : Promise.resolve({ data: [] as AuthorDirectorySlice[] }),
+        anonIds.length > 0
+          ? supabase
+              .from('support_submission_identities')
+              .select('submission_id, full_name, email, roll_no, section')
+              .in('submission_id', anonIds)
+          : Promise.resolve({ data: [] as AnonIdentitySlice[] }),
+      ])
+
+      const noticeAuthorMap = new Map<string, { full_name: string | null; avatar_url: string | null }>()
+      ;(authorProfilesRes.data || []).forEach((p) => {
+        if (p.id) {
+          noticeAuthorMap.set(p.id, {
+            full_name: p.full_name,
+            avatar_url: p.avatar_url,
+          })
+        }
+      })
+
       // Transform notices
       let mappedNotices: Notice[] = []
       if (noticesData) {
-        mappedNotices = noticesData.map((row: any) => {
+        mappedNotices = noticesData.map((row) => {
           const specs = (row.session_specs || {}) as SessionSpecs
+          const authorProfile = row.author_id ? noticeAuthorMap.get(row.author_id) : undefined
           return {
             id: row.id,
             title: row.title,
             issuerClub: row.club?.name || 'Campus Club',
             issuerClubCode: getInitials(row.club?.name || 'Campus Club', 'CC'),
             authorName:
-              specs.author_name || row.author?.full_name || 'Faculty Advisor',
+              specs.author_name || authorProfile?.full_name || 'Faculty Advisor',
             authorRole: specs.author_role || 'Advisor',
             authorAvatarUrl:
               specs.author_avatar_url ||
-              row.author?.avatar_url ||
+              authorProfile?.avatar_url ||
               undefined,
             circularNo: row.circular_no || undefined,
             summary: row.content,
@@ -154,6 +283,7 @@ export function useCampusData(student: StudentProfile) {
             targetSection: row.target_section,
             isPinned: row.is_pinned ?? false,
             createdAt: formatRelativeTime(row.created_at),
+            createdAtIso: row.created_at,
             category: specs.category || 'priority',
             department: specs.department,
             clubId: row.club?.id,
@@ -170,35 +300,42 @@ export function useCampusData(student: StudentProfile) {
         setNotices(mappedNotices)
       }
 
-      // Transform forms and history
+      // Transform forms and history using scoped student submissions map
+      const submissionByFormId = new Map<string, FormSubmissionSlice>()
+      ;(submissionsRes.data || []).forEach((s) => {
+        if (s.form_id && !submissionByFormId.has(s.form_id)) {
+          submissionByFormId.set(s.form_id, s)
+        }
+      })
+
       let mappedForms: ComplianceForm[] = []
       let mappedHistory: SubmittedFormRecord[] = []
       if (formsData) {
-        formsData.forEach((row: any) => {
-          const userSubmissions = (row.user_form_submissions || []).filter(
-            (s: any) => s.user_id === student.id
-          )
-          const isSubmitted = userSubmissions.length > 0
-          const submission = isSubmitted ? userSubmissions[0] : null
+        formsData.forEach((row) => {
+          const submission = submissionByFormId.get(row.id) || null
+          const isSubmitted = Boolean(submission)
 
           const formRecord: ComplianceForm = {
             id: row.id,
             title: row.title,
             issuer: row.issuer_name,
             deadline: formatDeadlineText(row.deadline),
+            deadlineIso: row.deadline,
             urgencyText: computeUrgencyText(row.deadline),
             description: row.description || '',
-            category: (row.category as any) || 'Academic & LMS',
-            formType: (row.form_type as any) || 'google-form',
+            category: (row.category as FormCategory) || 'Academic & LMS',
+            formType: (row.form_type as FormType) || 'google-form',
             targetSection: row.target_section,
             prefillBaseUrl: row.prefill_url,
             customTsvPayload: row.custom_tsv_payload || undefined,
             status: isSubmitted ? 'completed' : 'pending',
             isPinned: Boolean(row.is_pinned),
             submittedAt: isSubmitted
-              ? formatDateWithTime(submission.submitted_at)
+              ? formatDateWithTime(submission!.submitted_at)
               : undefined,
+            submittedAtIso: isSubmitted ? submission!.submitted_at : undefined,
             createdAt: row.created_at,
+            createdAtIso: row.created_at,
             createdBy: row.created_by || null,
             createdByName: row.created_by_name || null,
           }
@@ -211,13 +348,15 @@ export function useCampusData(student: StudentProfile) {
               formId: row.id,
               title: row.title,
               issuer: row.issuer_name,
-              category: (row.category as any) || 'Academic & LMS',
-              formType: (row.form_type as any) || 'google-form',
+              category: (row.category as FormCategory) || 'Academic & LMS',
+              formType: (row.form_type as FormType) || 'google-form',
               description: row.description || '',
               deadline: formatDeadlineText(row.deadline),
+              deadlineIso: row.deadline,
               prefillBaseUrl: row.prefill_url,
               customTsvPayload: row.custom_tsv_payload || undefined,
               submittedAt: formatDateWithTime(submission.submitted_at),
+              submittedAtIso: submission.submitted_at,
               status: 'Verified Submitted',
             })
           }
@@ -230,49 +369,26 @@ export function useCampusData(student: StudentProfile) {
           return bPin - aPin
         })
 
-        // Sort history by submission timestamp descending
-        mappedHistory.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
+        // Sort history by submission ISO timestamp descending
+        mappedHistory.sort((a, b) =>
+          (b.submittedAtIso || b.submittedAt).localeCompare(a.submittedAtIso || a.submittedAt)
+        )
 
         setForms(mappedForms)
         setHistory(mappedHistory)
       }
 
-      // 3. Fetch campus events and user registrations from Supabase
-      const { data: eventsData, error: eventsErr } = await supabase
-        .from('campus_events')
-        .select('*')
-        .order('start_time', { ascending: true })
+      const regMap = new Map<string, Tables<'event_registrations'>>()
+      ;(userRegsRes.data || []).forEach((r) => {
+        regMap.set(r.event_id, r)
+      })
 
-      if (eventsErr) {
-        console.error('Error fetching campus events:', eventsErr)
-      }
-
-      let regMap = new Map<string, any>()
-      if (student.id) {
-        const { data: userRegsData } = await supabase
-          .from('event_registrations')
-          .select('*')
-          .eq('user_id', student.id)
-
-        if (userRegsData) {
-          userRegsData.forEach((r: any) => {
-            regMap.set(r.event_id, r)
-          })
-        }
-      }
-
+      const activeStudentMeta = studentMetaRef.current
       let mappedEvents: EventPass[] = []
       if (eventsData) {
-        mappedEvents = eventsData.map((row: any) => {
-          const isWaitlist = row.slots_capacity !== null && row.registered_count >= row.slots_capacity
-          let slotsInfo: string | undefined = undefined
-          if (row.slots_capacity === null) {
-            slotsInfo = 'Open Entry'
-          } else if (isWaitlist) {
-            slotsInfo = 'Waitlist'
-          } else {
-            slotsInfo = `${row.registered_count}/${row.slots_capacity} slots`
-          }
+        mappedEvents = eventsData.map((row) => {
+          const registeredCount = row.registered_count ?? 0
+          const { isWaitlist, slotsInfo } = formatEventSlotsInfo(registeredCount, row.slots_capacity)
 
           const userReg = regMap.get(row.id)
           const isRegistered = Boolean(userReg && userReg.status !== 'cancelled')
@@ -282,134 +398,112 @@ export function useCampusData(student: StudentProfile) {
             id: row.id,
             title: row.title,
             club: row.club_name,
+            clubId: row.club_id,
             venue: row.venue,
             time: row.time_display || formatEventDateTime(row.start_time, row.end_time),
             startTime: row.start_time,
             endTime: row.end_time,
-            hasEndTime: row.has_end_time,
+            hasEndTime: row.has_end_time ?? undefined,
             slotsCapacity: row.slots_capacity,
-            registeredCount: row.registered_count,
+            registeredCount,
             slotsInfo,
             entryType: row.entry_type || undefined,
-            participationType: row.participation_type || null,
+            participationType: (row.participation_type as ParticipationType | null) || null,
             category: row.category || 'General',
-            tags: (row as any).tags || [],
+            tags: row.tags || [],
             actionLabel: 'View',
             description: row.description || '',
             isWaitlist,
-            attendeeName: student.fullName,
-            attendeeRollNo: student.rollNo,
-            attendeeSection: `Sec-${student.section}`,
+            attendeeName: activeStudentMeta.fullName,
+            attendeeRollNo: activeStudentMeta.rollNo,
+            attendeeSection: `Sec-${activeStudentMeta.section}`,
             passCode: effectivePassCode,
             isRegistered,
             userPassCode: userReg?.pass_code,
-            registrationStatus: userReg?.status,
+            registrationStatus: userReg?.status as EventPass['registrationStatus'],
             attendedAt: userReg?.attended_at,
           }
         })
         setEvents(mappedEvents)
       }
 
-      // 4. Fetch campus reports + Help & Support / Suggestion Box submissions in parallel
-      const [reportsRes, supportRes] = await Promise.all([
-        supabase
-          .from('campus_reports')
-          .select('*')
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('support_submissions')
-          .select('*')
-          .order('created_at', { ascending: false }),
-      ])
-
-      if (reportsRes.error) {
-        console.error('Error fetching campus reports:', reportsRes.error)
-      }
-      if (supportRes.error) {
-        console.error('Error fetching support submissions:', supportRes.error)
-      }
-
-      const supportRows = (supportRes.data || []) as any[]
       const anonIdentityMap = new Map<
         string,
         { full_name: string; email: string | null; roll_no: string | null; section: string | null }
       >()
-
-      if (isDeveloper && supportRows.some((r) => r.is_anonymous)) {
-        const anonIds = supportRows.filter((r) => r.is_anonymous).map((r) => r.id)
-        const { data: identitiesData } = await supabase
-          .from('support_submission_identities')
-          .select('submission_id, full_name, email, roll_no, section')
-          .in('submission_id', anonIds)
-
-        ;(identitiesData || []).forEach((ident: any) => {
-          anonIdentityMap.set(ident.submission_id, {
-            full_name: ident.full_name,
-            email: ident.email,
-            roll_no: ident.roll_no,
-            section: ident.section,
-          })
+      ;(anonIdentitiesRes.data || []).forEach((ident) => {
+        anonIdentityMap.set(ident.submission_id, {
+          full_name: ident.full_name,
+          email: ident.email,
+          roll_no: ident.roll_no,
+          section: ident.section,
         })
-      }
-
-      const mappedContentReports: CampusReport[] = (reportsRes.data || []).map((row: any) => ({
-        id: row.id,
-        reporterId: row.reporter_id,
-        reporterName: row.reporter_name,
-        reporterEmail: row.reporter_email,
-        reporterRollNo: row.reporter_roll_no,
-        reporterSection: row.reporter_section,
-        targetType: row.target_type,
-        targetId: row.target_id,
-        targetTitle: row.target_title,
-        targetIssuer: row.target_issuer,
-        reason: row.reason,
-        description: row.description,
-        status: row.status as any,
-        priority: (row.priority as any) || 'medium',
-        resolutionNotes: row.resolution_notes,
-        resolvedBy: row.resolved_by,
-        resolvedAt: row.resolved_at,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-        sourceTable: 'campus_reports',
-      }))
-
-      const mappedSupportReports: CampusReport[] = supportRows.map((row: any) => {
-        const devResolved =
-          isDeveloper && row.is_anonymous
-            ? anonIdentityMap.get(row.id)
-            : undefined
-        const clubNames: string[] = Array.isArray(row.club_names) ? row.club_names : []
-        const isSuggestion = row.submission_type === 'suggestion'
-
-        return {
-          id: row.id,
-          reporterId: row.public_submitter_id || null,
-          reporterName: devResolved ? devResolved.full_name : row.display_name || 'Anonymous',
-          reporterEmail: devResolved ? devResolved.email : row.display_email || null,
-          reporterRollNo: devResolved ? devResolved.roll_no : row.display_roll_no || null,
-          reporterSection: devResolved ? devResolved.section : row.display_section || null,
-          targetType: isSuggestion ? 'suggestion_box' : 'support_ticket',
-          targetId: row.id,
-          targetTitle:
-            row.subject ||
-            (isSuggestion ? 'Campus / Club Suggestion' : 'Contact Support Request'),
-          targetIssuer: clubNames.length > 0 ? clubNames.join(', ') : 'General Campus',
-          reason: isSuggestion ? 'Suggestion Box' : 'Contact Support',
-          description: row.message,
-          status: (row.status as any) || 'pending',
-          priority: isSuggestion ? 'suggestion' : 'high',
-          resolutionNotes: row.resolution_notes || null,
-          resolvedBy: row.resolved_by || null,
-          resolvedAt: row.resolved_at || null,
-          createdAt: row.created_at,
-          updatedAt: row.updated_at,
-          sourceTable: 'support_submissions',
-          clubNames,
-          isAnonymous: Boolean(row.is_anonymous),
-        }
       })
+
+      const mappedContentReports: CampusReport[] = canAccessReports
+        ? (reportsRes.data || []).map((row) => ({
+            id: row.id,
+            reporterId: row.reporter_id,
+            reporterName: row.reporter_name,
+            reporterEmail: row.reporter_email,
+            reporterRollNo: row.reporter_roll_no,
+            reporterSection: row.reporter_section,
+            targetType: row.target_type,
+            targetId: row.target_id,
+            targetTitle: row.target_title,
+            targetIssuer: row.target_issuer,
+            reason: row.reason,
+            description: row.description,
+            status: row.status as ReportStatus,
+            priority: (row.priority as ReportPriority) || 'medium',
+            resolutionNotes: row.resolution_notes,
+            resolvedBy: row.resolved_by,
+            resolvedAt: row.resolved_at,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+            sourceTable: 'campus_reports',
+          }))
+        : []
+
+      const mappedSupportReports: CampusReport[] = canAccessReports
+        ? supportRows.map((row) => {
+            const devResolved =
+              isDeveloper && row.is_anonymous
+                ? anonIdentityMap.get(row.id)
+                : undefined
+            const clubNames: string[] = Array.isArray(row.club_names)
+              ? row.club_names.filter((c): c is string => typeof c === 'string')
+              : []
+            const isSuggestion = row.submission_type === 'suggestion'
+
+            return {
+              id: row.id,
+              reporterId: row.public_submitter_id || null,
+              reporterName: devResolved ? devResolved.full_name : row.display_name || 'Anonymous',
+              reporterEmail: devResolved ? devResolved.email : row.display_email || null,
+              reporterRollNo: devResolved ? devResolved.roll_no : row.display_roll_no || null,
+              reporterSection: devResolved ? devResolved.section : row.display_section || null,
+              targetType: isSuggestion ? 'suggestion_box' : 'support_ticket',
+              targetId: row.id,
+              targetTitle:
+                row.subject ||
+                (isSuggestion ? 'Campus / Club Suggestion' : 'Contact Support Request'),
+              targetIssuer: clubNames.length > 0 ? clubNames.join(', ') : 'General Campus',
+              reason: isSuggestion ? 'Suggestion Box' : 'Contact Support',
+              description: row.message,
+              status: (row.status as ReportStatus) || 'pending',
+              priority: isSuggestion ? 'suggestion' : 'high',
+              resolutionNotes: row.resolution_notes || null,
+              resolvedBy: row.resolved_by || null,
+              resolvedAt: row.resolved_at || null,
+              createdAt: row.created_at,
+              updatedAt: row.updated_at,
+              sourceTable: 'support_submissions',
+              clubNames,
+              isAnonymous: Boolean(row.is_anonymous),
+            }
+          })
+        : []
 
       const mappedReports = [...mappedContentReports, ...mappedSupportReports].sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -424,137 +518,160 @@ export function useCampusData(student: StudentProfile) {
         events: mappedEvents,
         reports: mappedReports,
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Campus data fetch error:', err)
-      setError(err?.message || 'Failed to sync campus records.')
+      setError(getErrorMessage(err, 'Failed to sync campus records.'))
     } finally {
       setIsLoading(false)
     }
-  }, [supabase, student.id, student.fullName, student.rollNo, student.section, isDeveloper])
+  }, [supabase, student.id, isDeveloper, canAccessReports])
 
-  // Realtime subscription & initial load with auditory & visual alerts
+  const fetchAllDataRef = useRef(fetchAllData)
+  fetchAllDataRef.current = fetchAllData
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const scheduleRealtimeRefresh = useCallback(() => {
+    if (refreshTimerRef.current) {
+      clearTimeout(refreshTimerRef.current)
+    }
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null
+      void fetchAllDataRef.current()
+    }, 350)
+  }, [])
+
+  // Fetch initial campus datasets when user/role scope changes
   useEffect(() => {
-    fetchAllData()
+    void fetchAllData()
+  }, [fetchAllData])
 
+  // Debounced Realtime subscription with stable dependencies (prevents teardown on profile hydration)
+  useEffect(() => {
     const channel = supabase
       .channel('campus-live-updates')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notices' },
-        (payload: any) => {
+        (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
+            const next = payload.new as Record<string, string | undefined>
             const prefNotices = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_notices') !== 'false' : true
             if (prefNotices) {
               playCampusSound('notice')
-              toast.info(`New Circular: ${payload.new?.title || 'Notice Published'}`, {
-                description: `Issued by ${payload.new?.issuer_club || 'Campus Council'}`,
+              toast.info(`New Circular: ${next.title || 'Notice Published'}`, {
+                description: next.category ? `Category: ${next.category}` : 'Issued by Campus Council',
                 action: {
                   label: 'View',
                   onClick: () => {
                     if (typeof window !== 'undefined') {
-                      window.location.assign(`/#notice-${payload.new?.id}`)
+                      window.location.assign(`/#notice-${next.id}`)
                     }
                   },
                 },
               })
               showBrowserNotification({
                 title: 'New Campus Circular',
-                body: `${payload.new?.title || 'Notice Published'} • ${payload.new?.issuer_club || 'Council'}`,
-                url: `/#notice-${payload.new?.id}`,
+                body: `${next.title || 'Notice Published'} • Campus Council`,
+                url: `/#notice-${next.id}`,
               })
             }
           }
-          fetchAllData()
+          scheduleRealtimeRefresh()
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'compliance_forms' },
-        (payload: any) => {
+        (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
+            const next = payload.new as Record<string, string | undefined>
             const prefForms = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_forms') !== 'false' : true
             if (prefForms) {
               playCampusSound('form')
-              toast.warning(`Mandatory Form: ${payload.new?.title || 'New Form'}`, {
-                description: `Due by ${payload.new?.deadline || 'Upcoming'}`,
+              toast.warning(`Mandatory Form: ${next.title || 'New Form'}`, {
+                description: `Due by ${next.deadline || 'Upcoming'}`,
                 action: {
                   label: 'Open Form',
                   onClick: () => {
                     if (typeof window !== 'undefined') {
-                      window.location.assign(`/forms#form-${payload.new?.id}`)
+                      window.location.assign(`/forms#form-${next.id}`)
                     }
                   },
                 },
               })
               showBrowserNotification({
                 title: 'Compliance Form Required',
-                body: `${payload.new?.title || 'New Form'} (Due: ${payload.new?.deadline || 'Upcoming'})`,
-                url: `/forms#form-${payload.new?.id}`,
+                body: `${next.title || 'New Form'} (Due: ${next.deadline || 'Upcoming'})`,
+                url: `/forms#form-${next.id}`,
               })
             }
           }
-          fetchAllData()
+          scheduleRealtimeRefresh()
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'user_form_submissions' },
-        (payload: any) => {
-          if (payload.eventType === 'INSERT' && payload.new?.user_id === student.id) {
+        (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
+          const next = payload.new as Record<string, string | undefined>
+          if (payload.eventType === 'INSERT' && next.user_id === student.id) {
             playCampusSound('success')
           }
-          fetchAllData()
+          scheduleRealtimeRefresh()
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_events' },
-        (payload: any) => {
+        (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
+            const next = payload.new as Record<string, string | undefined>
             const prefEvents = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_events') !== 'false' : true
             if (prefEvents) {
               playCampusSound('event')
-              toast.success(`New Event: ${payload.new?.title || 'Event Announced'}`, {
-                description: `${payload.new?.club || 'Campus'} • ${payload.new?.venue || 'Campus'}`,
+              toast.success(`New Event: ${next.title || 'Event Announced'}`, {
+                description: `${next.club_name || 'Campus'} • ${next.venue || 'Campus'}`,
                 action: {
                   label: 'Register',
                   onClick: () => {
                     if (typeof window !== 'undefined') {
-                      window.location.assign(`/events#event-${payload.new?.id}`)
+                      window.location.assign(`/events#event-${next.id}`)
                     }
                   },
                 },
               })
               showBrowserNotification({
                 title: 'New Campus Event Announced',
-                body: `${payload.new?.title || 'Event'} • ${payload.new?.venue || 'Campus'}`,
-                url: `/events#event-${payload.new?.id}`,
+                body: `${next.title || 'Event'} • ${next.venue || 'Campus'}`,
+                url: `/events#event-${next.id}`,
               })
             }
           }
-          fetchAllData()
+          scheduleRealtimeRefresh()
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'event_registrations' },
-        (payload: any) => {
-          if (payload.eventType === 'INSERT' && payload.new?.user_id === student.id) {
+        (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
+          const next = payload.new as Record<string, string | undefined>
+          if (payload.eventType === 'INSERT' && next.user_id === student.id) {
             playCampusSound('success')
           }
-          fetchAllData()
+          scheduleRealtimeRefresh()
         }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_opportunities' },
-        (payload: any) => {
+        (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
+            const next = payload.new as Record<string, string | undefined>
             const prefOpp = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_opportunities') !== 'false' : true
             if (prefOpp) {
               playCampusSound('opportunity')
-              toast.info(`New Opportunity: ${payload.new?.title || 'Opportunity'}`, {
-                description: `${payload.new?.company || 'Campus Vault'}`,
+              toast.info(`New Opportunity: ${next.title || 'Opportunity'}`, {
+                description: `${next.issuer || 'Campus Vault'}`,
                 action: {
                   label: 'Explore',
                   onClick: () => {
@@ -566,44 +683,64 @@ export function useCampusData(student: StudentProfile) {
               })
               showBrowserNotification({
                 title: 'New Campus Opportunity',
-                body: `${payload.new?.title || 'Opportunity'} • ${payload.new?.company || 'Vault'}`,
+                body: `${next.title || 'Opportunity'} • ${next.issuer || 'Vault'}`,
                 url: '/opportunities',
               })
             }
           }
-          fetchAllData()
+          scheduleRealtimeRefresh()
         }
       )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'campus_reports' },
-        () => fetchAllData()
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'support_submissions' },
-        () => fetchAllData()
-      )
-      .subscribe()
+
+    if (canAccessReports) {
+      channel
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'campus_reports' },
+          () => scheduleRealtimeRefresh()
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'support_submissions' },
+          () => scheduleRealtimeRefresh()
+        )
+    }
+
+    channel.subscribe()
 
     return () => {
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current)
+        refreshTimerRef.current = null
+      }
       supabase.removeChannel(channel)
     }
-  }, [supabase, fetchAllData, student.id])
+  }, [supabase, student.id, canAccessReports, scheduleRealtimeRefresh])
 
   // Complete a form (optimistic update + Supabase insert)
-  const completeForm = async (formId: string) => {
+  const completeForm = async (formId: string): Promise<boolean> => {
     const targetForm = forms.find((f) => f.id === formId)
-    if (!targetForm) return
+    if (!targetForm) return false
+
+    const submittedIso = new Date().toISOString()
+
+    const optimisticSubmittedLabel = formatRelativeTime(submittedIso)
 
     // 1. Optimistic Update
-    setForms((prev) =>
-      prev.map((f) =>
+    setForms((prev) => {
+      const next = prev.map((f) =>
         f.id === formId
-          ? { ...f, status: 'completed' as const, submittedAt: 'Just now' }
+          ? {
+              ...f,
+              status: 'completed' as const,
+              submittedAt: optimisticSubmittedLabel,
+              submittedAtIso: submittedIso,
+            }
           : f
       )
-    )
+      if (memoryCache) memoryCache.forms = next
+      return next
+    })
 
     const optimisticRecord: SubmittedFormRecord = {
       id: `sub-temp-${Date.now()}`,
@@ -614,13 +751,19 @@ export function useCampusData(student: StudentProfile) {
       formType: targetForm.formType,
       description: targetForm.description,
       deadline: targetForm.deadline,
+      deadlineIso: targetForm.deadlineIso,
       prefillBaseUrl: targetForm.prefillBaseUrl,
       customTsvPayload: targetForm.customTsvPayload,
-      submittedAt: 'Just now',
+      submittedAt: optimisticSubmittedLabel,
+      submittedAtIso: submittedIso,
       status: 'Verified Submitted',
     }
 
-    setHistory((prev) => [optimisticRecord, ...prev])
+    setHistory((prev) => {
+      const next = [optimisticRecord, ...prev]
+      if (memoryCache) memoryCache.history = next
+      return next
+    })
 
     // 2. Persist to Supabase
     try {
@@ -635,38 +778,60 @@ export function useCampusData(student: StudentProfile) {
 
       if (insertError) {
         console.error('Failed to save submission:', insertError)
+        toast.error(insertError.message || 'Failed to save form submission.')
         // Rollback
-        setForms((prev) =>
-          prev.map((f) =>
+        setForms((prev) => {
+          const next = prev.map((f) =>
             f.id === formId
-              ? { ...f, status: 'pending' as const, submittedAt: undefined }
+              ? { ...f, status: 'pending' as const, submittedAt: undefined, submittedAtIso: undefined }
               : f
           )
-        )
-        setHistory((prev) => prev.filter((h) => h.formId !== formId))
+          if (memoryCache) memoryCache.forms = next
+          return next
+        })
+        setHistory((prev) => {
+          const next = prev.filter((h) => h.id !== optimisticRecord.id)
+          if (memoryCache) memoryCache.history = next
+          return next
+        })
+        return false
       } else if (data) {
-        // Update optimistic record with server UUID
-        setHistory((prev) =>
-          prev.map((h) => (h.formId === formId ? { ...h, id: data.id } : h))
-        )
+        // Update optimistic record with server UUID and timestamp
+        setHistory((prev) => {
+          const next = prev.map((h) =>
+            h.id === optimisticRecord.id
+              ? { ...h, id: data.id, submittedAtIso: data.submitted_at || submittedIso }
+              : h
+          )
+          if (memoryCache) memoryCache.history = next
+          return next
+        })
       }
+      return true
     } catch (err) {
       console.error('Error during form completion:', err)
       fetchAllData()
+      return false
     }
   }
 
   // Undo a completed form (optimistic update + Supabase delete)
   const undoCompleteForm = async (formId: string) => {
     // 1. Optimistic Update
-    setForms((prev) =>
-      prev.map((f) =>
+    setForms((prev) => {
+      const next = prev.map((f) =>
         f.id === formId
-          ? { ...f, status: 'pending' as const, submittedAt: undefined }
+          ? { ...f, status: 'pending' as const, submittedAt: undefined, submittedAtIso: undefined }
           : f
       )
-    )
-    setHistory((prev) => prev.filter((h) => h.formId !== formId))
+      if (memoryCache) memoryCache.forms = next
+      return next
+    })
+    setHistory((prev) => {
+      const next = prev.filter((h) => h.formId !== formId)
+      if (memoryCache) memoryCache.history = next
+      return next
+    })
 
     // 2. Delete from Supabase
     try {
@@ -691,11 +856,23 @@ export function useCampusData(student: StudentProfile) {
   // Event actions with Supabase persistence
   const addEvent = async (event: Partial<EventPass>): Promise<EventPass | null> => {
     try {
+      const clubName = (event.club || 'Campus Chapter').trim()
+      let resolvedClubId = event.clubId || null
+      if (!resolvedClubId && clubName) {
+        const { data: matchedClub } = await supabase
+          .from('clubs')
+          .select('id')
+          .ilike('name', clubName)
+          .maybeSingle()
+        resolvedClubId = matchedClub?.id ?? null
+      }
+
       const { data, error: insertErr } = await supabase
         .from('campus_events')
         .insert({
           title: event.title || 'Untitled Event',
-          club_name: event.club || 'Campus Chapter',
+          club_name: clubName,
+          club_id: resolvedClubId,
           venue: event.venue || 'Campus Venue',
           start_time: event.startTime || new Date().toISOString(),
           end_time: event.endTime || null,
@@ -720,11 +897,12 @@ export function useCampusData(student: StudentProfile) {
       const registeredCount = data.registered_count ?? 0
       const hasEndTime = data.has_end_time ?? false
       const slotsCapacity = data.slots_capacity ?? null
-      const isWaitlist = slotsCapacity !== null && registeredCount >= slotsCapacity
+      const { isWaitlist, slotsInfo } = formatEventSlotsInfo(registeredCount, slotsCapacity)
       const created: EventPass = {
         id: data.id,
         title: data.title,
         club: data.club_name,
+        clubId: data.club_id,
         venue: data.venue,
         time: data.time_display || formatEventDateTime(data.start_time, data.end_time),
         startTime: data.start_time,
@@ -732,11 +910,11 @@ export function useCampusData(student: StudentProfile) {
         hasEndTime,
         slotsCapacity,
         registeredCount,
-        slotsInfo: slotsCapacity === null ? 'Open Entry' : (isWaitlist ? 'Waitlist' : `${registeredCount}/${slotsCapacity} slots`),
+        slotsInfo,
         entryType: data.entry_type || undefined,
-        participationType: data.participation_type || null,
+        participationType: (data.participation_type as ParticipationType | null) || null,
         category: data.category || 'General',
-        tags: (data as any).tags || [],
+        tags: data.tags || [],
         description: data.description || '',
         isWaitlist,
         attendeeName: student.fullName,
@@ -767,11 +945,22 @@ export function useCampusData(student: StudentProfile) {
 
     try {
       if (isValidUuid(updated.id)) {
-        const { error: updErr } = await supabase
+        let resolvedClubId = updated.clubId || null
+        if (!resolvedClubId && updated.club?.trim()) {
+          const { data: matchedClub } = await supabase
+            .from('clubs')
+            .select('id')
+            .ilike('name', updated.club.trim())
+            .maybeSingle()
+          resolvedClubId = matchedClub?.id ?? null
+        }
+
+        const { data: updatedRows, error: updErr } = await supabase
           .from('campus_events')
           .update({
             title: updated.title,
             club_name: updated.club,
+            club_id: resolvedClubId,
             venue: updated.venue,
             start_time: updated.startTime || new Date().toISOString(),
             end_time: updated.endTime || null,
@@ -785,8 +974,9 @@ export function useCampusData(student: StudentProfile) {
             description: updated.description || '',
           })
           .eq('id', updated.id)
+          .select('id')
 
-        if (updErr) {
+        if (updErr || !updatedRows || updatedRows.length === 0) {
           console.error('Failed to update event in Supabase:', updErr)
           fetchAllData()
           return false
@@ -809,12 +999,13 @@ export function useCampusData(student: StudentProfile) {
 
     try {
       if (isValidUuid(eventId)) {
-        const { error: delErr } = await supabase
+        const { data: deletedRows, error: delErr } = await supabase
           .from('campus_events')
           .delete()
           .eq('id', eventId)
+          .select('id')
 
-        if (delErr) {
+        if (delErr || !deletedRows || deletedRows.length === 0) {
           console.error('Failed to delete event in Supabase:', delErr)
           fetchAllData()
           return false
@@ -828,70 +1019,83 @@ export function useCampusData(student: StudentProfile) {
     }
   }
 
-  // Register for an event
+  // Register for an event atomically via register_for_campus_event RPC
   const registerForEvent = async (
     eventId: string
-  ): Promise<{ success: boolean; passCode?: string; message?: string }> => {
+  ): Promise<{
+    success: boolean
+    passCode?: string
+    status?: 'registered' | 'waitlist' | 'attended'
+    registeredCount?: number
+    alreadyRegistered?: boolean
+    message?: string
+  }> => {
     try {
       if (!student.id) {
         return { success: false, message: 'You must be signed in to claim a pass.' }
       }
 
-      // Check capacity
       const targetEvent = events.find((e) => e.id === eventId)
-      const isWaitlist = Boolean(
-        targetEvent?.slotsCapacity &&
-        (targetEvent.registeredCount || 0) >= targetEvent.slotsCapacity
-      )
-      const regStatus = isWaitlist ? 'waitlist' : 'registered'
-
-      const passCode = `SNSCT-EVT-${eventId.slice(0, 4).toUpperCase()}-${Math.floor(
-        1000 + Math.random() * 9000
-      )}`
-
-      const { data, error } = await supabase
-        .from('event_registrations')
-        .insert({
-          event_id: eventId,
-          user_id: student.id,
-          pass_code: passCode,
-          status: regStatus,
-        })
-        .select()
-        .single()
+      const { data, error } = await supabase.rpc('register_for_campus_event', {
+        p_event_id: eventId,
+      })
 
       if (error) {
         console.error('Event registration error:', error)
         return { success: false, message: error.message }
       }
 
-      // Optimistically update local events list
-      setEvents((prev) =>
-        prev.map((e) =>
-          e.id === eventId
-            ? {
-                ...e,
-                isRegistered: true,
-                userPassCode: passCode,
-                passCode,
-                registrationStatus: regStatus,
-                registeredCount: (e.registeredCount || 0) + 1,
-              }
-            : e
-        )
-      )
+      const payload = (data || {}) as {
+        registration_id?: string
+        status?: 'registered' | 'waitlist' | 'attended'
+        pass_code?: string
+        already_registered?: boolean
+        registered_count?: number
+      }
+      const regStatus = payload.status || 'registered'
+      const passCode = payload.pass_code || ''
+      const serverCount =
+        typeof payload.registered_count === 'number'
+          ? payload.registered_count
+          : targetEvent?.registeredCount || 0
+
+      // Sync local events list and memoryCache using authoritative RPC counts & status
+      setEvents((prev) => {
+        const next = prev.map((e) => {
+          if (e.id !== eventId) return e
+          const { isWaitlist, slotsInfo } = formatEventSlotsInfo(serverCount, e.slotsCapacity)
+          return {
+            ...e,
+            isRegistered: true,
+            userPassCode: passCode,
+            passCode: passCode || e.passCode,
+            registrationStatus: regStatus,
+            registeredCount: serverCount,
+            isWaitlist,
+            slotsInfo,
+          }
+        })
+        if (memoryCache) memoryCache.events = next
+        return next
+      })
 
       await logClientAction(supabase, {
         actionType: 'event.register',
         category: 'club',
-        description: `Registered for event "${targetEvent?.title || eventId}" with pass code ${passCode}`,
+        description: `${regStatus === 'waitlist' ? 'Joined waitlist' : 'Registered'} for event "${targetEvent?.title || eventId}" with pass code ${passCode}`,
         metadata: { event_id: eventId, pass_code: passCode, status: regStatus },
       })
 
-      return { success: true, passCode }
-    } catch (err: any) {
+      return {
+        success: true,
+        passCode,
+        status: regStatus,
+        registeredCount: serverCount,
+        alreadyRegistered: Boolean(payload.already_registered),
+      }
+    } catch (err: unknown) {
       console.error('registerForEvent failed:', err)
-      return { success: false, message: err.message || 'Unknown error' }
+      return { success: false, message: getErrorMessage(err, 'Unknown error') }
     }
   }
 
@@ -900,31 +1104,48 @@ export function useCampusData(student: StudentProfile) {
     try {
       if (!student.id) return false
 
-      const { error } = await supabase
+      const targetEvent = events.find((e) => e.id === eventId)
+      const wasConfirmedSeat =
+        targetEvent?.registrationStatus === 'registered' ||
+        targetEvent?.registrationStatus === 'attended'
+
+      const { data: updatedRows, error } = await supabase
         .from('event_registrations')
-        .delete()
+        .update({
+          status: 'cancelled',
+          attended_at: null,
+          checked_in_by: null,
+        })
         .eq('event_id', eventId)
         .eq('user_id', student.id)
+        .select('id')
 
-      if (error) {
-        console.error('Error cancelling event registration:', error)
+      if (error || !updatedRows || updatedRows.length === 0) {
+        console.error('Error cancelling event registration:', error || 'No rows updated')
         return false
       }
 
-      setEvents((prev) =>
-        prev.map((e) =>
-          e.id === eventId
-            ? {
-                ...e,
-                isRegistered: false,
-                userPassCode: undefined,
-                registrationStatus: undefined,
-                attendedAt: null,
-                registeredCount: Math.max(0, (e.registeredCount || 0) - 1),
-              }
-            : e
-        )
-      )
+      setEvents((prev) => {
+        const next = prev.map((e) => {
+          if (e.id !== eventId) return e
+          const nextCount = wasConfirmedSeat
+            ? Math.max(0, (e.registeredCount || 0) - 1)
+            : e.registeredCount || 0
+          const { isWaitlist, slotsInfo } = formatEventSlotsInfo(nextCount, e.slotsCapacity)
+          return {
+            ...e,
+            isRegistered: false,
+            userPassCode: undefined,
+            registrationStatus: 'cancelled' as const,
+            attendedAt: null,
+            registeredCount: nextCount,
+            isWaitlist,
+            slotsInfo,
+          }
+        })
+        if (memoryCache) memoryCache.events = next
+        return next
+      })
 
       await logClientAction(supabase, {
         actionType: 'event.cancel_registration',
@@ -991,8 +1212,8 @@ export function useCampusData(student: StudentProfile) {
         targetIssuer: data.target_issuer,
         reason: data.reason,
         description: data.description,
-        status: data.status as any,
-        priority: (data.priority as any) || 'medium',
+        status: data.status as ReportStatus,
+        priority: (data.priority as ReportPriority) || 'medium',
         resolutionNotes: data.resolution_notes,
         resolvedBy: data.resolved_by,
         resolvedAt: data.resolved_at,
@@ -1042,25 +1263,30 @@ export function useCampusData(student: StudentProfile) {
 
     try {
       if (isValidUuid(reportId)) {
-        const updatePayload: any = {
+        const sharedFields = {
           status,
           updated_at: now,
-        }
-        if (notes !== undefined) {
-          updatePayload.resolution_notes = notes
-        }
-        if (status === 'resolved' || status === 'dismissed') {
-          updatePayload.resolved_by = isValidUuid(student.id) ? student.id : null
-          updatePayload.resolved_at = now
-        } else if (status === 'pending' || status === 'investigating') {
-          updatePayload.resolved_by = null
-          updatePayload.resolved_at = null
+          ...(notes !== undefined ? { resolution_notes: notes } : {}),
+          ...(status === 'resolved' || status === 'dismissed'
+            ? {
+                resolved_by: isValidUuid(student.id) ? student.id : null,
+                resolved_at: now,
+              }
+            : status === 'pending' || status === 'investigating'
+              ? { resolved_by: null, resolved_at: null }
+              : {}),
         }
 
-        const { error: updErr } = await supabase
-          .from(tableName)
-          .update(updatePayload)
-          .eq('id', reportId)
+        const { error: updErr } =
+          tableName === 'support_submissions'
+            ? await supabase
+                .from('support_submissions')
+                .update(sharedFields as TablesUpdate<'support_submissions'>)
+                .eq('id', reportId)
+            : await supabase
+                .from('campus_reports')
+                .update(sharedFields as TablesUpdate<'campus_reports'>)
+                .eq('id', reportId)
 
         if (updErr) {
           console.error('Failed to update report status in Supabase:', updErr)
@@ -1114,6 +1340,27 @@ export function useCampusData(student: StudentProfile) {
     if (memoryCache) memoryCache.events = []
   }
 
+  // Sync a newly created or edited form into shared state & memory cache
+  const upsertForm = (saved: ComplianceForm, mode: 'create' | 'edit') => {
+    setForms((prev) => {
+      const exists = prev.some((f) => f.id === saved.id)
+      const next =
+        mode === 'create' && !exists
+          ? [saved, ...prev]
+          : prev.map((f) => (f.id === saved.id ? saved : f))
+      if (memoryCache) memoryCache.forms = next
+      return next
+    })
+  }
+
+  const removeForm = (formId: string) => {
+    setForms((prev) => {
+      const next = prev.filter((f) => f.id !== formId)
+      if (memoryCache) memoryCache.forms = next
+      return next
+    })
+  }
+
   // Clear all reports locally (after bulk delete)
   const clearAllReports = () => {
     setReports([])
@@ -1130,6 +1377,8 @@ export function useCampusData(student: StudentProfile) {
     error,
     completeForm,
     undoCompleteForm,
+    upsertForm,
+    removeForm,
     addEvent,
     editEvent,
     deleteEvent,

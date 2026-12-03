@@ -1,35 +1,24 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
 import { AppShellLoadingSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { CampusStatusScreen } from '@/components/feedback/CampusStatusScreen';
-import type { StudentProfile, DashboardView } from '@/types';
+import type { StudentProfile, Section } from '@/types';
 import {
   parseUserAgent,
   registerCurrentDevice,
 } from '@/lib/deviceTracker';
 import { createClient } from '@/lib/supabase/client';
+import { formatFallbackInstitutionalEmail } from '@/lib/utils';
 
 interface CampusAppShellProps {
   children?: React.ReactNode;
-  initialView?: DashboardView;
-  requireDeveloper?: boolean;
-  requireReportsAccess?: boolean;
-  requireClassesAccess?: boolean;
-  requireReviewsAccess?: boolean;
 }
 
-export function CampusAppShell({
-  children,
-  initialView = 'feed',
-  requireDeveloper = false,
-  requireReportsAccess = false,
-  requireClassesAccess = false,
-  requireReviewsAccess = false,
-}: CampusAppShellProps) {
+export function CampusAppShell({ children }: CampusAppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, authUser, isLoading, isDeveloper, canAccessReports, canAccessView, signOut } =
@@ -41,10 +30,10 @@ export function CampusAppShell({
 
   const isLoginPage = pathname === '/login';
   const isAccountsRoute = pathname?.startsWith('/dev/accounts');
-  const isDevRoute = (pathname?.startsWith('/dev') && !isAccountsRoute) || requireDeveloper;
-  const isReportsRoute = pathname?.startsWith('/reports') || requireReportsAccess;
-  const isClassesRoute = pathname?.startsWith('/classes') || requireClassesAccess;
-  const isReviewsRoute = pathname?.startsWith('/reviews') || requireReviewsAccess;
+  const isDevRoute = pathname?.startsWith('/dev') && !isAccountsRoute;
+  const isReportsRoute = pathname?.startsWith('/reports');
+  const isClassesRoute = pathname?.startsWith('/classes');
+  const isReviewsRoute = pathname?.startsWith('/reviews');
 
   useEffect(() => {
     if (isLoading || isLoginPage || isSessionTerminated) return;
@@ -167,6 +156,117 @@ export function CampusAppShell({
     };
   }, [user?.id, authUser?.id, isLoginPage, isSessionTerminated, signOut]);
 
+  const activeStudent: StudentProfile = useMemo(
+    () => ({
+      id: user?.id || authUser?.id || '',
+      fullName:
+        user?.full_name ||
+        (authUser?.user_metadata?.full_name as string) ||
+        (authUser?.email ? authUser.email.split('@')[0] : 'Campus User'),
+      studentFirstName: user?.student_first_name || '',
+      studentLastName: user?.student_last_name || '',
+      motherFullName: user?.mother_full_name || '',
+      motherFirstName: user?.mother_first_name || '',
+      motherLastName: user?.mother_last_name || '',
+      motherName: user?.mother_name || '',
+      motherPhone: user?.mother_phone || '',
+      motherEmail: user?.mother_email || '',
+      fatherFullName: user?.father_full_name || '',
+      fatherFirstName: user?.father_first_name || '',
+      fatherLastName: user?.father_last_name || '',
+      fatherName: user?.father_name || '',
+      fatherPhone: user?.father_phone || '',
+      fatherEmail: user?.father_email || '',
+      rollNo:
+        user?.roll_no ||
+        (authUser?.user_metadata?.roll_no as string) ||
+        '',
+      niatId:
+        user?.niat_id ||
+        (authUser?.user_metadata?.niat_id as string) ||
+        '',
+      section:
+        user?.section ||
+        (authUser?.user_metadata?.section as Section | undefined) ||
+        'A',
+      branch: user?.branch || user?.department || '',
+      email:
+        user?.email ||
+        authUser?.email ||
+        formatFallbackInstitutionalEmail(user?.roll_no),
+      personalEmail: user?.personal_email || '',
+      phone: user?.phone || '',
+      dob: user?.dob || '',
+      qualifyingExam: user?.qualifying_exam || '',
+      aadharNumber: user?.aadhar_number || '',
+      communicationAddress: user?.communication_address || '',
+      state: user?.state || '',
+      district: user?.district || '',
+      taluk: user?.taluk || '',
+      communicationPincode: user?.communication_pincode || '',
+      nativeDistrict: user?.native_district || '',
+      permanentAddress: user?.permanent_address || '',
+      civicStatus: user?.civic_status || '',
+      gender: user?.gender || '',
+      motherTongue: user?.mother_tongue || '',
+      nationality: user?.nationality || 'Indian',
+      nativity: user?.nativity || '',
+      religion: user?.religion || '',
+      communityName: user?.community_name || '',
+      casteName: user?.caste_name || '',
+      communityCertificateNo: user?.community_certificate_no || '',
+      profilePicDriveUrl: user?.profile_pic_drive_url || '',
+      signPicDriveUrl: user?.sign_pic_drive_url || '',
+      parentOccupation: user?.parent_occupation || '',
+      parentAnnualIncome: user?.parent_annual_income || '',
+      pmssScholarshipEligible: user?.pmss_scholarship_eligible || '',
+      planningEducationalLoan: user?.planning_educational_loan || '',
+      schoolCategory: user?.school_category || '',
+      schoolCivicStatus: user?.school_civic_status || '',
+      studied8To12InTn: user?.studied_8_to_12_in_tn || '',
+      studiedRte6To8Govt9To12: user?.studied_rte_6_to_8_govt_9_to_12 || '',
+      grade7SchoolName: user?.grade7_school_name || '',
+      grade7YearOfPassing: user?.grade7_year_of_passing || '',
+      grade7State: user?.grade7_state || '',
+      grade7District: user?.grade7_district || '',
+      grade7Block: user?.grade7_block || '',
+      grade8SchoolName: user?.grade8_school_name || '',
+      grade8YearOfPassing: user?.grade8_year_of_passing || '',
+      grade8State: user?.grade8_state || '',
+      grade8District: user?.grade8_district || '',
+      grade8Block: user?.grade8_block || '',
+      grade9SchoolName: user?.grade9_school_name || '',
+      grade9YearOfPassing: user?.grade9_year_of_passing || '',
+      grade9District: user?.grade9_district || '',
+      grade9State: user?.grade9_state || '',
+      grade9Block: user?.grade9_block || '',
+      grade10SchoolName: user?.grade10_school_name || '',
+      grade10YearOfPassing: user?.grade10_year_of_passing || '',
+      grade10State: user?.grade10_state || '',
+      grade10District: user?.grade10_district || '',
+      grade10Block: user?.grade10_block || '',
+      grade11SchoolName: user?.grade11_school_name || '',
+      grade11YearOfPassing: user?.grade11_year_of_passing || '',
+      grade11State: user?.grade11_state || '',
+      grade11District: user?.grade11_district || '',
+      grade11Block: user?.grade11_block || '',
+      grade12SchoolName: user?.grade12_school_name || '',
+      grade12YearOfPassing: user?.grade12_year_of_passing || '',
+      grade12State: user?.grade12_state || '',
+      grade12District: user?.grade12_district || '',
+      grade12Block: user?.grade12_block || '',
+      githubHandle:
+        user?.github_url ||
+        (user?.roll_no ? `github.com/${user.roll_no.toLowerCase()}` : undefined),
+      avatarUrl:
+        user?.avatar_url ||
+        (authUser?.user_metadata?.avatar_url as string) ||
+        undefined,
+      activeDevicesCount: 1,
+    }),
+    [user, authUser]
+  );
+
   // Login page bypasses the campus app shell completely
   if (isLoginPage) {
     return <>{children}</>;
@@ -211,125 +311,8 @@ export function CampusAppShell({
     return null;
   }
 
-  const activeStudent: StudentProfile = {
-    id: user?.id || authUser?.id || '',
-    fullName:
-      user?.full_name ||
-      (authUser?.user_metadata?.full_name as string) ||
-      (authUser?.email ? authUser.email.split('@')[0] : 'Campus User'),
-    studentFirstName: user?.student_first_name || '',
-    studentLastName: user?.student_last_name || '',
-    motherFullName: user?.mother_full_name || '',
-    motherFirstName: user?.mother_first_name || '',
-    motherLastName: user?.mother_last_name || '',
-    motherName: user?.mother_name || '',
-    motherPhone: user?.mother_phone || '',
-    motherEmail: user?.mother_email || '',
-    fatherFullName: user?.father_full_name || '',
-    fatherFirstName: user?.father_first_name || '',
-    fatherLastName: user?.father_last_name || '',
-    fatherName: user?.father_name || '',
-    fatherPhone: user?.father_phone || '',
-    fatherEmail: user?.father_email || '',
-    rollNo:
-      user?.roll_no ||
-      (authUser?.user_metadata?.roll_no as string) ||
-      '',
-    niatId:
-      user?.niat_id ||
-      (authUser?.user_metadata?.niat_id as string) ||
-      '',
-    section:
-      user?.section ||
-      (authUser?.user_metadata?.section as any) ||
-      'A',
-    branch: user?.branch || user?.department || '',
-    email:
-      user?.email ||
-      authUser?.email ||
-      (user?.roll_no
-        ? `${user.roll_no.toLowerCase()}@snsct.edu.in`
-        : 'student@snsct.edu.in'),
-    personalEmail: user?.personal_email || '',
-    phone: user?.phone || '',
-    dob: user?.dob || '',
-    qualifyingExam: user?.qualifying_exam || '',
-    aadharNumber: user?.aadhar_number || '',
-    communicationAddress: user?.communication_address || '',
-    state: user?.state || '',
-    district: user?.district || '',
-    taluk: user?.taluk || '',
-    communicationPincode: user?.communication_pincode || '',
-    nativeDistrict: user?.native_district || '',
-    permanentAddress: user?.permanent_address || '',
-    civicStatus: user?.civic_status || '',
-    gender: user?.gender || '',
-    motherTongue: user?.mother_tongue || '',
-    nationality: user?.nationality || 'Indian',
-    nativity: user?.nativity || '',
-    religion: user?.religion || '',
-    communityName: user?.community_name || '',
-    casteName: user?.caste_name || '',
-    communityCertificateNo: user?.community_certificate_no || '',
-    profilePicDriveUrl: user?.profile_pic_drive_url || '',
-    signPicDriveUrl: user?.sign_pic_drive_url || '',
-    parentOccupation: user?.parent_occupation || '',
-    parentAnnualIncome: user?.parent_annual_income || '',
-    pmssScholarshipEligible: user?.pmss_scholarship_eligible || '',
-    planningEducationalLoan: user?.planning_educational_loan || '',
-    schoolCategory: user?.school_category || '',
-    schoolCivicStatus: user?.school_civic_status || '',
-    studied8To12InTn: user?.studied_8_to_12_in_tn || '',
-    studiedRte6To8Govt9To12: user?.studied_rte_6_to_8_govt_9_to_12 || '',
-    grade7SchoolName: user?.grade7_school_name || '',
-    grade7YearOfPassing: user?.grade7_year_of_passing || '',
-    grade7State: user?.grade7_state || '',
-    grade7District: user?.grade7_district || '',
-    grade7Block: user?.grade7_block || '',
-    grade8SchoolName: user?.grade8_school_name || '',
-    grade8YearOfPassing: user?.grade8_year_of_passing || '',
-    grade8State: user?.grade8_state || '',
-    grade8District: user?.grade8_district || '',
-    grade8Block: user?.grade8_block || '',
-    grade9SchoolName: user?.grade9_school_name || '',
-    grade9YearOfPassing: user?.grade9_year_of_passing || '',
-    grade9District: user?.grade9_district || '',
-    grade9State: user?.grade9_state || '',
-    grade9Block: user?.grade9_block || '',
-    grade10SchoolName: user?.grade10_school_name || '',
-    grade10YearOfPassing: user?.grade10_year_of_passing || '',
-    grade10State: user?.grade10_state || '',
-    grade10District: user?.grade10_district || '',
-    grade10Block: user?.grade10_block || '',
-    grade11SchoolName: user?.grade11_school_name || '',
-    grade11YearOfPassing: user?.grade11_year_of_passing || '',
-    grade11State: user?.grade11_state || '',
-    grade11District: user?.grade11_district || '',
-    grade11Block: user?.grade11_block || '',
-    grade12SchoolName: user?.grade12_school_name || '',
-    grade12YearOfPassing: user?.grade12_year_of_passing || '',
-    grade12State: user?.grade12_state || '',
-    grade12District: user?.grade12_district || '',
-    grade12Block: user?.grade12_block || '',
-    githubHandle:
-      user?.github_url ||
-      (user?.roll_no ? `github.com/${user.roll_no.toLowerCase()}` : undefined),
-    avatarUrl:
-      user?.avatar_url ||
-      (authUser?.user_metadata?.avatar_url as string) ||
-      undefined,
-    activeDevicesCount: 1,
-  };
-
   return (
-    <DashboardShell
-      initialView={initialView}
-      student={activeStudent}
-      initialNotices={[]}
-      initialForms={[]}
-      initialHistory={[]}
-      initialEventPasses={[]}
-    >
+    <DashboardShell student={activeStudent}>
       {children}
     </DashboardShell>
   );

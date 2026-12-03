@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { BadgeCheck, CheckCircle2, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
 import {
@@ -23,14 +24,23 @@ export function DigitalPassModal({
 }: DigitalPassModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
-  const effectivePassCode = pass?.userPassCode || pass?.passCode || 'SNSCT-PASS-001';
+  const effectivePassCode = pass?.userPassCode || pass?.passCode || '';
   const isAttended = pass?.registrationStatus === 'attended';
 
-  // Generate crisp QR code whenever pass changes
+  // Generate crisp event-bound QR code whenever pass changes
   useEffect(() => {
-    if (!pass || !isOpen) return;
+    if (!pass || !isOpen || !effectivePassCode) {
+      setQrDataUrl('');
+      return;
+    }
 
-    QRCode.toDataURL(effectivePassCode, {
+    const eventBoundPayload = JSON.stringify({
+      v: 2,
+      eventId: pass.id,
+      passCode: effectivePassCode,
+    });
+
+    QRCode.toDataURL(eventBoundPayload, {
       width: 260,
       margin: 2,
       color: {
@@ -116,10 +126,12 @@ export function DigitalPassModal({
               {/* High-Contrast QR Code */}
               {qrDataUrl ? (
                 <div className="bg-white p-3 rounded-2xl shadow-xs">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <Image
                     src={qrDataUrl}
                     alt={`QR Pass for ${effectivePassCode}`}
+                    width={144}
+                    height={144}
+                    unoptimized
                     className="w-36 h-36 object-contain"
                   />
                 </div>

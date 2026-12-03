@@ -2,10 +2,9 @@
 
 import React from 'react';
 import { Search, SlidersHorizontal, PlusCircle } from 'lucide-react';
-import { Section } from '@/types';
 import { Button } from '@/components/ui/button';
 
-export type FeedCategoryTab =
+type FeedCategoryTab =
   | 'all'
   | 'priority'
   | 'workshops'
@@ -14,13 +13,9 @@ export type FeedCategoryTab =
 
 interface FeedControlBarProps {
   selectedCategories?: string[];
-  activeTab?: FeedCategoryTab;
-  onTabChange?: (tab: FeedCategoryTab) => void;
   onToggleCategory?: (tab: string) => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  studentSection?: Section;
-  noticeCount: number;
   onOpenCreateNotice?: () => void;
   canPostNotice?: boolean;
   availableCategories?: string[];
@@ -37,14 +32,10 @@ const TABS: { id: FeedCategoryTab; label: string }[] = [
 ];
 
 export function FeedControlBar({
-  selectedCategories,
-  activeTab = 'all',
-  onTabChange,
+  selectedCategories = [],
   onToggleCategory,
   searchQuery,
   onSearchChange,
-  studentSection = 'A',
-  noticeCount,
   onOpenCreateNotice,
   canPostNotice = false,
   availableCategories,
@@ -66,25 +57,15 @@ export function FeedControlBar({
         <div className="flex items-center overflow-x-auto gap-1 bg-surface-container-low p-1 rounded-xl border border-outline-variant/30 shrink-0 no-scrollbar">
           {visibleTabs.map((tab) => {
             const isAll = tab.id === 'all';
-            const isActive = selectedCategories
-              ? isAll
-                ? selectedCategories.length === 0
-                : selectedCategories.includes(tab.id)
-              : activeTab === tab.id;
-
-            const handleClick = () => {
-              if (onToggleCategory) {
-                onToggleCategory(tab.id);
-              } else if (onTabChange) {
-                onTabChange(tab.id);
-              }
-            };
+            const isActive = isAll
+              ? selectedCategories.length === 0
+              : selectedCategories.includes(tab.id);
 
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={handleClick}
+                onClick={() => onToggleCategory?.(tab.id)}
                 className={`px-3.5 py-1.5 rounded-lg font-sans text-xs whitespace-nowrap transition-colors ${
                   isActive
                     ? 'bg-primary text-on-primary font-medium shadow-xs'

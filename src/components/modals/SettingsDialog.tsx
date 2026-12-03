@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { applyThemeClass, type ThemeMode } from '@/lib/theme';
 import {
   Dialog,
   DialogContent,
@@ -9,6 +10,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Sliders,
   Bell,
@@ -18,11 +20,8 @@ import {
   Sun,
   Moon,
   Monitor,
-  CheckCircle2,
-  Trash2,
   RefreshCw,
   LogOut,
-  ShieldCheck,
   Volume2,
   VolumeX,
   Layers,
@@ -48,7 +47,6 @@ import { playCampusSound, type CampusSoundType } from '@/lib/soundEffects';
 import {
   requestBrowserNotificationPermission,
   getBrowserNotificationPermission,
-  isBrowserNotificationSupported,
   showBrowserNotification,
   type NotificationPermissionState,
 } from '@/lib/notificationService';
@@ -89,53 +87,33 @@ export function SettingsDialog({
   // --------------------------------------------------------------------------
   // TAB 1: GENERAL & THEME PREFERENCES
   // --------------------------------------------------------------------------
-  const [currentTheme, setCurrentTheme] = useState<'system' | 'dark' | 'light'>('system');
-  const [feedDensity, setFeedDensity] = useState<'comfortable' | 'compact'>('comfortable');
+  const [currentTheme, setCurrentTheme] = useState<ThemeMode>('system');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const storedTheme = (localStorage.getItem('theme') as 'system' | 'dark' | 'light') || 'system';
+    const storedTheme = (localStorage.getItem('theme') as ThemeMode) || 'system';
     setCurrentTheme(storedTheme);
-
-    const storedDensity = (localStorage.getItem('campus_feed_density') as 'comfortable' | 'compact') || 'comfortable';
-    setFeedDensity(storedDensity);
   }, [isOpen]);
 
-  const handleSetTheme = (theme: 'system' | 'dark' | 'light') => {
+  const handleSetTheme = (theme: ThemeMode) => {
     setCurrentTheme(theme);
-    localStorage.setItem('theme', theme);
+    applyThemeClass(theme);
 
     if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
       toast.success('Dark theme activated');
     } else if (theme === 'light') {
-      document.documentElement.classList.remove('dark');
       toast.success('Light theme activated');
     } else {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (prefersDark) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
       toast.success('System theme matched');
     }
-  };
-
-  const handleSetDensity = (density: 'comfortable' | 'compact') => {
-    setFeedDensity(density);
-    localStorage.setItem('campus_feed_density', density);
-    toast.success(`Feed layout set to ${density}`);
   };
 
   const handleClearCache = () => {
     try {
       localStorage.removeItem('campus_seen_events_count');
       localStorage.removeItem('campus_seen_reports_count');
-      localStorage.removeItem('campus_seen_opportunities');
-      localStorage.removeItem('campus_seen_clubs');
-      localStorage.removeItem('campus_seen_vault');
-      localStorage.removeItem('campus_seen_teams');
+      localStorage.removeItem('campus_seen_resources');
+      localStorage.removeItem('campus_seen_media');
       toast.success('Local application badges and view caches refreshed!');
     } catch {
       toast.error('Failed to clear application cache');
@@ -227,7 +205,7 @@ export function SettingsDialog({
         title: 'NIAT Campus Connect',
         body: 'Push notifications are successfully active on this device. 🔔',
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to enable push notifications:', err);
       toast.error('Could not enable push notifications.');
     } finally {
@@ -245,7 +223,7 @@ export function SettingsDialog({
       localStorage.setItem('campus_pref_browser_notifs', 'false');
       setPrefBrowserNotifs(false);
       toast.info('Push notifications turned off on this device.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to disable push:', err);
     } finally {
       setIsSubscribingPush(false);
@@ -271,7 +249,7 @@ export function SettingsDialog({
         playCampusSound('notice', true);
         toast.info(res.message || 'Sent desktop notification alert.');
       }
-    } catch (err: any) {
+    } catch {
       showBrowserNotification({
         title: 'NIAT Campus Connect',
         body: 'Test notification delivered to this device! 🔔',
@@ -481,46 +459,6 @@ export function SettingsDialog({
                     </div>
                   </div>
 
-                  {/* Feed Density */}
-                  <div className="space-y-3 pt-4 border-t border-surface-container">
-                    <label className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
-                      Feed Card Density
-                    </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => handleSetDensity('comfortable')}
-                        className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all ${
-                          feedDensity === 'comfortable'
-                            ? 'border-primary bg-primary/5 text-primary'
-                            : 'border-outline-variant/60 bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container'
-                        }`}
-                      >
-                        <div className="text-left">
-                          <span className="text-xs font-semibold block">Comfortable</span>
-                          <span className="text-[10px] text-on-surface-variant">Full card details and actions</span>
-                        </div>
-                        {feedDensity === 'comfortable' && <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSetDensity('compact')}
-                        className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all ${
-                          feedDensity === 'compact'
-                            ? 'border-primary bg-primary/5 text-primary'
-                            : 'border-outline-variant/60 bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container'
-                        }`}
-                      >
-                        <div className="text-left">
-                          <span className="text-xs font-semibold block">Compact</span>
-                          <span className="text-[10px] text-on-surface-variant">Dense list with minimal padding</span>
-                        </div>
-                        {feedDensity === 'compact' && <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />}
-                      </button>
-                    </div>
-                  </div>
-
                   {/* Storage & Cache Management */}
                   <div className="space-y-3 pt-4 border-t border-surface-container">
                     <label className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
@@ -583,11 +521,10 @@ export function SettingsDialog({
                           <Volume2 className="w-3 h-3 text-primary" />
                           <span>Test</span>
                         </Button>
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={prefAudio}
-                          onChange={() => togglePref('campus_pref_audio', prefAudio, setPrefAudio, 'Audio cues', 'success')}
-                          className="w-5 h-5 accent-primary rounded cursor-pointer"
+                          onCheckedChange={() => togglePref('campus_pref_audio', prefAudio, setPrefAudio, 'Audio cues', 'success')}
+                          aria-label="Toggle audio cues"
                         />
                       </div>
                     </div>
@@ -605,11 +542,10 @@ export function SettingsDialog({
                           </span>
                         </div>
                       </div>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={prefNotices}
-                        onChange={() => togglePref('campus_pref_notices', prefNotices, setPrefNotices, 'Circular alerts', 'notice')}
-                        className="w-5 h-5 accent-primary rounded cursor-pointer"
+                        onCheckedChange={() => togglePref('campus_pref_notices', prefNotices, setPrefNotices, 'Circular alerts', 'notice')}
+                        aria-label="Toggle campus circular alerts"
                       />
                     </div>
 
@@ -626,11 +562,10 @@ export function SettingsDialog({
                           </span>
                         </div>
                       </div>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={prefForms}
-                        onChange={() => togglePref('campus_pref_forms', prefForms, setPrefForms, 'Form reminders', 'form')}
-                        className="w-5 h-5 accent-primary rounded cursor-pointer"
+                        onCheckedChange={() => togglePref('campus_pref_forms', prefForms, setPrefForms, 'Form reminders', 'form')}
+                        aria-label="Toggle compliance and form deadlines"
                       />
                     </div>
 
@@ -647,11 +582,10 @@ export function SettingsDialog({
                           </span>
                         </div>
                       </div>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={prefEvents}
-                        onChange={() => togglePref('campus_pref_events', prefEvents, setPrefEvents, 'Event alerts', 'event')}
-                        className="w-5 h-5 accent-primary rounded cursor-pointer"
+                        onCheckedChange={() => togglePref('campus_pref_events', prefEvents, setPrefEvents, 'Event alerts', 'event')}
+                        aria-label="Toggle campus events and passes alerts"
                       />
                     </div>
 
@@ -668,11 +602,10 @@ export function SettingsDialog({
                           </span>
                         </div>
                       </div>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={prefOpportunities}
-                        onChange={() => togglePref('campus_pref_opportunities', prefOpportunities, setPrefOpportunities, 'Opportunity alerts', 'opportunity')}
-                        className="w-5 h-5 accent-primary rounded cursor-pointer"
+                        onCheckedChange={() => togglePref('campus_pref_opportunities', prefOpportunities, setPrefOpportunities, 'Opportunity alerts', 'opportunity')}
+                        aria-label="Toggle hackathons and opportunities alerts"
                       />
                     </div>
                   </div>

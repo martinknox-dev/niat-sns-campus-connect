@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   UserCheck,
   Users,
@@ -35,6 +35,7 @@ import { studentProfileSchema } from '@/lib/validations';
 import { SCHOOL_HISTORY_GRADES, formatSectionLabel } from '@/lib/formPrefill';
 import type { ProfileUpdate } from '@/types/database.types';
 import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/utils';
 
 interface ProfileFormState {
   full_name: string;
@@ -209,12 +210,23 @@ export function StudentProfileSettingsView() {
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<ProfileFormState>(INITIAL_FORM_STATE);
+  const hasUnsavedChangesRef = useRef(false);
+  const hydratedUserIdRef = useRef<string | null>(null);
 
   const setField = (key: keyof ProfileFormState, value: string) => {
+    hasUnsavedChangesRef.current = true;
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   useEffect(() => {
+    const activeId = user?.id || authUser?.id || student.id || null;
+    if (hydratedUserIdRef.current !== activeId) {
+      hasUnsavedChangesRef.current = false;
+      hydratedUserIdRef.current = activeId;
+    } else if (hasUnsavedChangesRef.current) {
+      return;
+    }
+
     setForm({
       full_name: user?.full_name || student.fullName || '',
       niat_id: user?.niat_id || student.niatId || '',
@@ -320,6 +332,7 @@ export function StudentProfileSettingsView() {
     if (index <= 0) return;
     const prevCfg = SCHOOL_HISTORY_GRADES[index - 1];
     const currCfg = SCHOOL_HISTORY_GRADES[index];
+    hasUnsavedChangesRef.current = true;
     setForm((prev) => ({
       ...prev,
       [currCfg.prefillKeys.school]: prev[prevCfg.prefillKeys.school as keyof ProfileFormState],
@@ -356,6 +369,11 @@ export function StudentProfileSettingsView() {
       }
     }
 
+    const PROTECTED_PROFILE_KEYS = new Set(['email', 'niat_id', 'roll_no', 'class_id', 'section']);
+    Array.from(PROTECTED_PROFILE_KEYS).forEach((key) => {
+      delete (sanitizedPayload as Record<string, unknown>)[key];
+    });
+
     const parsed = studentProfileSchema.safeParse(sanitizedPayload);
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message || 'Please check highlighted fields.');
@@ -366,6 +384,7 @@ export function StudentProfileSettingsView() {
     try {
       const dbPayload: ProfileUpdate = {};
       for (const [k, v] of Object.entries(parsed.data)) {
+        if (PROTECTED_PROFILE_KEYS.has(k)) continue;
         (dbPayload as Record<string, unknown>)[k] = v || null;
       }
       dbPayload.full_name =
@@ -381,7 +400,6 @@ export function StudentProfileSettingsView() {
       await supabase.auth.updateUser({
         data: {
           full_name: dbPayload.full_name,
-          niat_id: dbPayload.niat_id || null,
         },
       });
 
@@ -391,10 +409,11 @@ export function StudentProfileSettingsView() {
         description: `Updated Student Profile & Compliance Record (${completedFieldCount}/${TOTAL_PROFILE_FIELDS} fields filled)`,
       });
 
+      hasUnsavedChangesRef.current = false;
       await refreshProfile();
       toast.success('Student Profile saved! Forms & Compliance utilities are synced.');
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to update profile.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update profile.'));
     } finally {
       setIsSaving(false);
     }
@@ -490,12 +509,13 @@ export function StudentProfileSettingsView() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">NIAT ID</Label>
+              <Label className="text-xs font-semibold">NIAT ID (Managed by Admin)</Label>
               <Input
                 value={form.niat_id}
-                onChange={(e) => setField('niat_id', e.target.value)}
+                readOnly
+                disabled
                 placeholder="N00A00A0123"
-                className="rounded-xl text-xs font-mono"
+                className="rounded-xl text-xs font-mono bg-surface-container/60 cursor-not-allowed"
               />
             </div>
 
@@ -521,13 +541,14 @@ export function StudentProfileSettingsView() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Institutional Mail</Label>
+              <Label className="text-xs font-semibold">Institutional Mail (Managed by Admin)</Label>
               <Input
                 type="email"
                 value={form.email}
-                onChange={(e) => setField('email', e.target.value)}
+                readOnly
+                disabled
                 placeholder="e.g. student@snsct.edu.in"
-                className="rounded-xl text-xs font-mono"
+                className="rounded-xl text-xs font-mono bg-surface-container/60 cursor-not-allowed"
               />
             </div>
 

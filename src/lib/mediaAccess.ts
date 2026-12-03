@@ -1,6 +1,6 @@
 export type MediaFeatureKey = 'gallery' | 'drive' | 'upload' | 'manage';
 
-export type MediaAudienceGroupKey =
+type MediaAudienceGroupKey =
   | 'media_club_vp'
   | 'media_club_members'
   | 'all_presidents'
@@ -8,16 +8,16 @@ export type MediaAudienceGroupKey =
   | 'class_reps'
   | 'other_students';
 
-export interface MediaAccessRule {
+export type MediaAccessRule = {
   gallery: boolean;
   drive: boolean;
   upload: boolean;
   manage: boolean;
-}
+};
 
 export type MediaAccessConfig = Record<string, MediaAccessRule>;
 
-export interface MediaAudienceGroupMeta {
+interface MediaAudienceGroupMeta {
   key: MediaAudienceGroupKey;
   label: string;
   description: string;
@@ -146,7 +146,7 @@ export function normalizeMediaAccessConfig(raw: unknown): MediaAccessConfig {
   return normalized;
 }
 
-export interface UserMediaIdentity {
+interface UserMediaIdentity {
   isMediaClubPresident: boolean;
   systemRole: string | null | undefined;
   isMediaClubVP: boolean;

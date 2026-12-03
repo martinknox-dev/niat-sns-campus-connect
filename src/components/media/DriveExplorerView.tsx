@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import Image from 'next/image';
 import {
   Folder,
   FolderPlus,
@@ -53,12 +54,30 @@ import {
   getDriveMediaStreamUrl,
   getDrivePreviewUrl,
 } from '@/lib/storage';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 interface DriveBreadcrumb {
   id: string;
   name: string;
+}
+
+function DriveCardThumb({ fileId, alt }: { fileId: string; alt: string }) {
+  const [useFallback, setUseFallback] = useState(false);
+  return (
+    <Image
+      src={useFallback ? getDriveMediaStreamUrl(fileId) : getDriveImageUrl(fileId, 600)}
+      alt={alt}
+      fill
+      sizes="(max-width: 768px) 100vw, 25vw"
+      unoptimized
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!useFallback) setUseFallback(true);
+      }}
+      className="object-cover"
+    />
+  );
 }
 
 interface DriveExplorerItem {
@@ -152,8 +171,8 @@ export function DriveExplorerView({
       }
       setData(body as ExplorerResponse);
       setCurrentFolderId((body as ExplorerResponse).currentFolderId);
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to load Google Drive explorer.');
+    } catch (err: unknown) {
+      setErrorMsg(getErrorMessage(err, 'Unable to load Google Drive explorer.'));
     } finally {
       setIsLoading(false);
     }
@@ -174,8 +193,8 @@ export function DriveExplorerView({
       if (!res.ok) throw new Error(body?.error || 'Failed to list folders.');
       setMoveBrowserData(body as ExplorerResponse);
       setMoveBrowserFolderId((body as ExplorerResponse).currentFolderId);
-    } catch (err: any) {
-      toast.error(err?.message || 'Unable to browse destination folders.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Unable to browse destination folders.'));
     } finally {
       setIsLoadingMoveFolders(false);
     }
@@ -231,8 +250,8 @@ export function DriveExplorerView({
       toast.success(`Folder "${body.folder?.name || newFolderName.trim()}" created.`);
       await loadFolder(currentFolderId);
       onDataChanged?.();
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to create folder.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to create folder.'));
     } finally {
       setIsCreatingFolder(false);
     }
@@ -261,8 +280,8 @@ export function DriveExplorerView({
       toast.success('Renamed successfully.');
       await loadFolder(currentFolderId);
       onDataChanged?.();
-    } catch (err: any) {
-      toast.error(err?.message || 'Rename failed.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Rename failed.'));
     } finally {
       setIsRenaming(false);
     }
@@ -293,8 +312,8 @@ export function DriveExplorerView({
       toast.success(`Moved "${movingItem.name}".`);
       await loadFolder(currentFolderId);
       onDataChanged?.();
-    } catch (err: any) {
-      toast.error(err?.message || 'Move failed.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Move failed.'));
     } finally {
       setIsMoving(false);
     }
@@ -320,8 +339,8 @@ export function DriveExplorerView({
       toast.success(`Deleted "${deletingItem.name}".`);
       await loadFolder(currentFolderId);
       onDataChanged?.();
-    } catch (err: any) {
-      toast.error(err?.message || 'Delete failed.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Delete failed.'));
     } finally {
       setIsDeleting(false);
     }
@@ -664,21 +683,9 @@ export function DriveExplorerView({
                         onClick={() => openPreview(file)}
                         className="rounded-lg border border-outline-variant/60 bg-surface-container-lowest overflow-hidden hover:border-outline transition-colors cursor-pointer flex flex-col"
                       >
-                        <div className="aspect-video bg-surface-container/50 flex items-center justify-center overflow-hidden">
+                        <div className="relative aspect-video bg-surface-container/50 flex items-center justify-center overflow-hidden">
                           {isImage ? (
-                            <img
-                              src={getDriveImageUrl(file.id, 600)}
-                              alt={file.name}
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                const img = e.currentTarget;
-                                if (!img.dataset.fallbackApplied) {
-                                  img.dataset.fallbackApplied = '1';
-                                  img.src = getDriveMediaStreamUrl(file.id);
-                                }
-                              }}
-                              className="w-full h-full object-cover"
-                            />
+                            <DriveCardThumb fileId={file.id} alt={file.name} />
                           ) : (
                             renderFileIcon(file.mimeType)
                           )}
@@ -980,11 +987,14 @@ export function DriveExplorerView({
               {previewItem?.name}
             </DialogTitle>
           </DialogHeader>
-          <div className="w-full h-[68vh] rounded-lg overflow-hidden bg-black flex items-center justify-center">
+          <div className="relative w-full h-[68vh] rounded-lg overflow-hidden bg-black flex items-center justify-center">
             {previewItem?.mimeType.startsWith('image/') && previewImgSrc ? (
-              <img
+              <Image
                 src={previewImgSrc}
                 alt={previewItem.name}
+                fill
+                sizes="90vw"
+                unoptimized
                 referrerPolicy="no-referrer"
                 onError={() => {
                   const streamUrl = getDriveMediaStreamUrl(previewItem.id);
@@ -994,7 +1004,7 @@ export function DriveExplorerView({
                     setPreviewImgSrc(null);
                   }
                 }}
-                className="max-h-full max-w-full object-contain"
+                className="object-contain"
               />
             ) : previewItem ? (
               <iframe

@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
+import { clearAllMemoryCaches } from '@/lib/cacheRegistry'
 import { parseUserAgent, revokeDevice } from '@/lib/deviceTracker'
 import type { Profile, ClubMembership } from '@/types/database.types'
 import type { DashboardView } from '@/types'
@@ -20,7 +21,6 @@ import {
   normalizeRoleCatalog,
   normalizePermissionsMatrix,
   normalizeClubRolePermissions,
-  normalizeClubPresidentPermissions,
   resolveUserEffectivePermissionsMap,
   getUserMinPriority,
 } from '@/lib/permissions'
@@ -29,10 +29,14 @@ export type UserProfile = Profile & {
   email?: string | null
 }
 
+export type ClubMembershipWithClub = ClubMembership & {
+  club?: { id: string; name: string; slug: string } | null
+}
+
 export interface AuthContextType {
   user: UserProfile | null
   authUser: User | null
-  memberships: ClubMembership[]
+  memberships: ClubMembershipWithClub[]
   isFaculty: boolean
   isDeveloper: boolean
   isPresident: boolean
@@ -167,7 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [supabase] = useState(() => createClient())
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [user, setUser] = useState<UserProfile | null>(null)
-  const [memberships, setMemberships] = useState<ClubMembership[]>([])
+  const [memberships, setMemberships] = useState<ClubMembershipWithClub[]>([])
   const [repClassIds, setRepClassIds] = useState<string[]>([])
   const [repSections, setRepSections] = useState<string[]>([])
   const [customRoles, setCustomRoles] = useState<string[]>([])
@@ -186,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshRolePermissions = useCallback(async () => {
     try {
-      const [rolesRes, clubRoleRes, clubPresRes] = await Promise.all([
+      const [rolesRes, clubRoleRes] = await Promise.all([
         supabase
           .from('role_permissions')
           .select('role_key, label, description, permissions, is_system, priority')
@@ -194,9 +198,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         supabase
           .from('club_role_permissions')
           .select('club_id, club_role, permissions'),
-        supabase
-          .from('club_president_permissions')
-          .select('club_id, permissions'),
       ])
       if (!rolesRes.error && rolesRes.data) {
         setRoleCatalog(normalizeRoleCatalog(rolesRes.data))
@@ -210,8 +211,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (rolesObj?.president) presOnly[clubId] = rolesObj.president
         }
         setClubPresidentPermissions(presOnly)
-      } else if (!clubPresRes.error && clubPresRes.data) {
-        setClubPresidentPermissions(normalizeClubPresidentPermissions(clubPresRes.data))
       }
     } catch {
       // Fallback safely to defaults if migration hasn't run yet or offline
@@ -333,18 +332,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       )
 
       if (membershipRes.data && !membershipRes.error) {
-        setMemberships(membershipRes.data as any)
+        setMemberships(membershipRes.data as ClubMembershipWithClub[])
       } else {
         setMemberships([])
       }
 
       if (repRes.data && !repRes.error) {
-        const classIds = Array.from(new Set(repRes.data.map((r: any) => r.class_id).filter(Boolean)))
+        const classIds = Array.from(new Set(repRes.data.map((r) => r.class_id).filter(Boolean)))
         const sections = Array.from(
           new Set(
             repRes.data
-              .map((r: any) => (r.class?.section ? String(r.class.section).toUpperCase() : null))
-              .filter(Boolean) as string[]
+              .map((r) => (r.class?.section ? String(r.class.section).toUpperCase() : null))
+              .filter((s): s is string => Boolean(s))
           )
         )
         setRepClassIds(classIds)
@@ -393,11 +392,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error('Sign out error:', err)
     } finally {
+      clearAllMemoryCaches()
       setAuthUser(null)
       setUser(null)
       setMemberships([])
+      setRepClassIds([])
+      setRepSections([])
+      setCustomRoles([])
       setIsGeneralCouncilOfficer(false)
       setDirectPresidedClubIds([])
+      setDirectVPClubIds([])
+      setRoleCatalog(DEFAULT_ROLE_CATALOG)
+      setRolePermissionsMatrix(DEFAULT_ROLE_PERMISSIONS)
+      setClubPresidentPermissions({})
+      setClubRolePermissions({})
       setIsLoading(false)
     }
   }, [supabase])
@@ -447,11 +455,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         { event: '*', schema: 'public', table: 'club_role_permissions' },
         () => refreshRolePermissions()
       )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'club_president_permissions' },
-        () => refreshRolePermissions()
-      )
       .subscribe()
 
     // 3. Listen to auth state changes
@@ -485,7 +488,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user.system_role === 'developer') return true
     if (isGeneralCouncilOfficer) return true
     return memberships.some(
-      (m: any) =>
+      (m) =>
         (m.role === 'president' || m.role === 'vice_president') &&
         m.club?.slug === 'general-council'
     )
@@ -495,6 +498,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (clubId: string): boolean => {
       if (!user) return false
       if (user.system_role === 'developer') return true
+      if (directPresidedClubIds.includes(clubId) || directVPClubIds.includes(clubId)) {
+        return true
+      }
 
       const membership = memberships.find((m) => m.club_id === clubId)
       if (membership) {
@@ -506,7 +512,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       return false
     },
-    [user, memberships]
+    [user, memberships, directPresidedClubIds, directVPClubIds]
   )
 
   const isClassRep = repClassIds.length > 0

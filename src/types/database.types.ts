@@ -28,6 +28,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           action_href?: string | null
           action_text?: string | null
@@ -62,11 +63,19 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "campus_advisories_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       campus_events: {
         Row: {
           category: string | null
+          club_id: string | null
           club_name: string
           created_at: string | null
           created_by: string | null
@@ -85,8 +94,10 @@ export type Database = {
           updated_at: string | null
           venue: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
+          club_id?: string | null
           club_name: string
           created_at?: string | null
           created_by?: string | null
@@ -107,6 +118,7 @@ export type Database = {
         }
         Update: {
           category?: string | null
+          club_id?: string | null
           club_name?: string
           created_at?: string | null
           created_by?: string | null
@@ -127,70 +139,26 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "campus_events_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "campus_events_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
-        ]
-      }
-      event_registrations: {
-        Row: {
-          id: string
-          event_id: string
-          user_id: string
-          pass_code: string
-          status: 'registered' | 'waitlist' | 'attended' | 'cancelled'
-          registered_at: string
-          attended_at: string | null
-          checked_in_by: string | null
-          notes: string | null
-        }
-        Insert: {
-          id?: string
-          event_id: string
-          user_id: string
-          pass_code: string
-          status?: 'registered' | 'waitlist' | 'attended' | 'cancelled'
-          registered_at?: string
-          attended_at?: string | null
-          checked_in_by?: string | null
-          notes?: string | null
-        }
-        Update: {
-          id?: string
-          event_id?: string
-          user_id?: string
-          pass_code?: string
-          status?: 'registered' | 'waitlist' | 'attended' | 'cancelled'
-          registered_at?: string
-          attended_at?: string | null
-          checked_in_by?: string | null
-          notes?: string | null
-        }
-        Relationships: [
           {
-            foreignKeyName: "event_registrations_event_id_fkey"
-            columns: ["event_id"]
+            foreignKeyName: "campus_events_created_by_fkey"
+            columns: ["created_by"]
             isOneToOne: false
-            referencedRelation: "campus_events"
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "event_registrations_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "event_registrations_checked_in_by_fkey"
-            columns: ["checked_in_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          }
         ]
       }
       campus_media: {
@@ -212,6 +180,7 @@ export type Database = {
           uploaded_by: string | null
           views_count: number | null
         }
+        ComputedFields: never
         Insert: {
           album_category: string
           aspect_ratio?: string | null
@@ -256,6 +225,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "campus_media_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       campus_media_views: {
@@ -267,6 +243,7 @@ export type Database = {
           view_count: number
           viewer_id: string
         }
+        ComputedFields: never
         Insert: {
           first_viewed_at?: string
           id?: string
@@ -298,6 +275,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "campus_media_views_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       campus_opportunities: {
@@ -320,6 +304,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           accepted_by?: string | null
           apply_url: string
@@ -367,63 +352,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "campus_opportunities_accepted_by_fkey"
+            columns: ["accepted_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "campus_opportunities_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
-        ]
-      }
-      learning_resources: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          description: string | null
-          id: string
-          resource_type: string
-          semester_target: string | null
-          subject_tag: string
-          title: string
-          updated_at: string
-          upvoted_by: string[] | null
-          upvotes_count: number
-          url: string
-        }
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          id?: string
-          resource_type: string
-          semester_target?: string | null
-          subject_tag: string
-          title: string
-          updated_at?: string
-          upvoted_by?: string[] | null
-          upvotes_count?: number
-          url: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          id?: string
-          resource_type?: string
-          semester_target?: string | null
-          subject_tag?: string
-          title?: string
-          updated_at?: string
-          upvoted_by?: string[] | null
-          upvotes_count?: number
-          url?: string
-        }
-        Relationships: [
           {
-            foreignKeyName: "learning_resources_created_by_fkey"
+            foreignKeyName: "campus_opportunities_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
-            referencedRelation: "profiles"
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -450,6 +396,7 @@ export type Database = {
           target_type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -501,10 +448,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "campus_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "campus_reports_resolved_by_fkey"
             columns: ["resolved_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campus_reports_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -527,6 +488,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           accepted_by?: string | null
           category?: string
@@ -570,10 +532,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "campus_showcases_accepted_by_fkey"
+            columns: ["accepted_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "campus_showcases_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campus_showcases_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -587,6 +563,7 @@ export type Database = {
           role_title: string
           student_id: string
         }
+        ComputedFields: never
         Insert: {
           assigned_by?: string | null
           class_id: string
@@ -612,6 +589,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "class_representatives_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "class_representatives_class_id_fkey"
             columns: ["class_id"]
             isOneToOne: false
@@ -623,6 +607,13 @@ export type Database = {
             columns: ["student_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "class_representatives_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -640,6 +631,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_label: string
           created_at?: string
@@ -672,6 +664,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "classes_faculty_advisor_id_fkey"
+            columns: ["faculty_advisor_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       club_memberships: {
@@ -682,6 +681,7 @@ export type Database = {
           role: Database["public"]["Enums"]["club_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           club_id: string
           id?: string
@@ -707,44 +707,15 @@ export type Database = {
           {
             foreignKeyName: "club_memberships_user_id_fkey"
             columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      club_president_permissions: {
-        Row: {
-          club_id: string
-          permissions: Json
-          updated_at: string
-          updated_by: string | null
-        }
-        Insert: {
-          club_id: string
-          permissions?: Json
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          club_id?: string
-          permissions?: Json
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "club_president_permissions_club_id_fkey"
-            columns: ["club_id"]
             isOneToOne: true
-            referencedRelation: "clubs"
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "club_president_permissions_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
+            foreignKeyName: "club_memberships_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -753,21 +724,22 @@ export type Database = {
         Row: {
           club_id: string
           club_role: string
-          permissions: Json
+          permissions: NonNullable<Json>
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           club_id: string
           club_role: string
-          permissions?: Json
+          permissions?: NonNullable<Json>
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           club_id?: string
           club_role?: string
-          permissions?: Json
+          permissions?: NonNullable<Json>
           updated_at?: string
           updated_by?: string | null
         }
@@ -786,6 +758,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "club_role_permissions_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       clubs: {
@@ -800,6 +779,7 @@ export type Database = {
           tag: string | null
           vice_president_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -831,10 +811,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "clubs_president_id_fkey"
+            columns: ["president_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "clubs_vice_president_id_fkey"
             columns: ["vice_president_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clubs_vice_president_id_fkey"
+            columns: ["vice_president_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -856,6 +850,7 @@ export type Database = {
           target_section: Database["public"]["Enums"]["target_audience"]
           title: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string
@@ -896,6 +891,147 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "compliance_forms_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_registrations: {
+        Row: {
+          attended_at: string | null
+          checked_in_by: string | null
+          event_id: string
+          id: string
+          notes: string | null
+          pass_code: string
+          registered_at: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attended_at?: string | null
+          checked_in_by?: string | null
+          event_id: string
+          id?: string
+          notes?: string | null
+          pass_code: string
+          registered_at?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          attended_at?: string | null
+          checked_in_by?: string | null
+          event_id?: string
+          id?: string
+          notes?: string | null
+          pass_code?: string
+          registered_at?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_registrations_checked_in_by_fkey"
+            columns: ["checked_in_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_registrations_checked_in_by_fkey"
+            columns: ["checked_in_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_registrations_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "campus_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_registrations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_registrations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_resources: {
+        Row: {
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          id: string
+          resource_type: string
+          semester_target: string | null
+          subject_tag: string
+          title: string
+          updated_at: string | null
+          upvoted_by: string[] | null
+          upvotes_count: number | null
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          resource_type: string
+          semester_target?: string | null
+          subject_tag: string
+          title: string
+          updated_at?: string | null
+          upvoted_by?: string[] | null
+          upvotes_count?: number | null
+          url: string
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          resource_type?: string
+          semester_target?: string | null
+          subject_tag?: string
+          title?: string
+          updated_at?: string | null
+          upvoted_by?: string[] | null
+          upvotes_count?: number | null
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_resources_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_resources_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       media_events: {
@@ -911,6 +1047,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           album_category?: string
           banner_url?: string | null
@@ -943,11 +1080,18 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "media_events_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       media_season_config: {
         Row: {
-          access_config: Json
+          access_config: NonNullable<Json>
           active_event_name: string
           closing_date: string | null
           id: boolean
@@ -957,8 +1101,9 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
-          access_config?: Json
+          access_config?: NonNullable<Json>
           active_event_name?: string
           closing_date?: string | null
           id?: boolean
@@ -969,7 +1114,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
-          access_config?: Json
+          access_config?: NonNullable<Json>
           active_event_name?: string
           closing_date?: string | null
           id?: boolean
@@ -987,6 +1132,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "media_season_config_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       notices: {
@@ -998,11 +1150,12 @@ export type Database = {
           created_at: string
           id: string
           is_pinned: boolean
-          session_specs: Json
+          session_specs: NonNullable<Json>
           status: Database["public"]["Enums"]["post_status"]
           target_section: Database["public"]["Enums"]["target_audience"]
           title: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           circular_no?: string | null
@@ -1011,7 +1164,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_pinned?: boolean
-          session_specs?: Json
+          session_specs?: NonNullable<Json>
           status?: Database["public"]["Enums"]["post_status"]
           target_section?: Database["public"]["Enums"]["target_audience"]
           title: string
@@ -1024,7 +1177,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_pinned?: boolean
-          session_specs?: Json
+          session_specs?: NonNullable<Json>
           status?: Database["public"]["Enums"]["post_status"]
           target_section?: Database["public"]["Enums"]["target_audience"]
           title?: string
@@ -1035,6 +1188,13 @@ export type Database = {
             columns: ["author_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notices_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
           {
@@ -1053,6 +1213,7 @@ export type Database = {
           opportunity_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1080,6 +1241,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "opportunity_likes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       post_views: {
@@ -1092,6 +1260,7 @@ export type Database = {
           view_count: number
           viewer_id: string
         }
+        ComputedFields: never
         Insert: {
           first_viewed_at?: string
           id?: string
@@ -1116,6 +1285,13 @@ export type Database = {
             columns: ["viewer_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_views_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -1217,6 +1393,7 @@ export type Database = {
           system_role: Database["public"]["Enums"]["system_role"]
           taluk: string | null
         }
+        ComputedFields: never
         Insert: {
           aadhar_number?: string | null
           avatar_url?: string | null
@@ -1419,6 +1596,55 @@ export type Database = {
           },
         ]
       }
+      role_permissions: {
+        Row: {
+          description: string | null
+          is_system: boolean
+          label: string
+          permissions: NonNullable<Json>
+          priority: number
+          role_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          description?: string | null
+          is_system?: boolean
+          label: string
+          permissions?: NonNullable<Json>
+          priority?: number
+          role_key: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          description?: string | null
+          is_system?: boolean
+          label?: string
+          permissions?: NonNullable<Json>
+          priority?: number
+          role_key?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_permissions_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_permissions_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       showcase_stars: {
         Row: {
           created_at: string
@@ -1426,6 +1652,7 @@ export type Database = {
           showcase_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1453,91 +1680,157 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
-        ]
-      }
-      role_permissions: {
-        Row: {
-          description: string | null
-          is_system: boolean
-          label: string
-          permissions: Json
-          priority: number
-          role_key: string
-          updated_at: string
-          updated_by: string | null
-        }
-        Insert: {
-          description?: string | null
-          is_system?: boolean
-          label: string
-          permissions?: Json
-          priority?: number
-          role_key: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          description?: string | null
-          is_system?: boolean
-          label?: string
-          permissions?: Json
-          priority?: number
-          role_key?: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: [
           {
-            foreignKeyName: "role_permissions_updated_by_fkey"
-            columns: ["updated_by"]
+            foreignKeyName: "showcase_stars_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
-            referencedRelation: "profiles"
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
       }
-      user_custom_roles: {
+      support_submission_identities: {
         Row: {
-          assigned_by: string | null
           created_at: string
-          id: string
-          role_key: string
-          user_id: string
+          email: string | null
+          full_name: string
+          roll_no: string | null
+          section: string | null
+          submission_id: string
+          user_id: string | null
         }
+        ComputedFields: never
         Insert: {
-          assigned_by?: string | null
           created_at?: string
-          id?: string
-          role_key: string
-          user_id: string
+          email?: string | null
+          full_name: string
+          roll_no?: string | null
+          section?: string | null
+          submission_id: string
+          user_id?: string | null
         }
         Update: {
-          assigned_by?: string | null
           created_at?: string
-          id?: string
-          role_key?: string
-          user_id?: string
+          email?: string | null
+          full_name?: string
+          roll_no?: string | null
+          section?: string | null
+          submission_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "user_custom_roles_assigned_by_fkey"
-            columns: ["assigned_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
+            foreignKeyName: "support_submission_identities_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: true
+            referencedRelation: "support_submissions"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "user_custom_roles_role_key_fkey"
-            columns: ["role_key"]
-            isOneToOne: false
-            referencedRelation: "role_permissions"
-            referencedColumns: ["role_key"]
-          },
-          {
-            foreignKeyName: "user_custom_roles_user_id_fkey"
+            foreignKeyName: "support_submission_identities_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_submission_identities_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_submissions: {
+        Row: {
+          club_ids: string[]
+          club_names: string[]
+          created_at: string
+          display_email: string | null
+          display_name: string
+          display_roll_no: string | null
+          display_section: string | null
+          id: string
+          is_anonymous: boolean
+          message: string
+          public_submitter_id: string | null
+          resolution_notes: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          subject: string | null
+          submission_type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          club_ids?: string[]
+          club_names?: string[]
+          created_at?: string
+          display_email?: string | null
+          display_name?: string
+          display_roll_no?: string | null
+          display_section?: string | null
+          id?: string
+          is_anonymous?: boolean
+          message: string
+          public_submitter_id?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          subject?: string | null
+          submission_type: string
+          updated_at?: string
+        }
+        Update: {
+          club_ids?: string[]
+          club_names?: string[]
+          created_at?: string
+          display_email?: string | null
+          display_name?: string
+          display_roll_no?: string | null
+          display_section?: string | null
+          id?: string
+          is_anonymous?: boolean
+          message?: string
+          public_submitter_id?: string | null
+          resolution_notes?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          subject?: string | null
+          submission_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_submissions_public_submitter_id_fkey"
+            columns: ["public_submitter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_submissions_public_submitter_id_fkey"
+            columns: ["public_submitter_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_submissions_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_submissions_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
             referencedColumns: ["id"]
           },
         ]
@@ -1555,6 +1848,7 @@ export type Database = {
           id: string
           metadata: Json | null
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           actor_email?: string | null
@@ -1587,6 +1881,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "system_audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       team_finder_posts: {
@@ -1606,6 +1907,7 @@ export type Database = {
           slots_capacity: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           author_name: string
@@ -1646,6 +1948,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "team_finder_posts_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       team_join_requests: {
@@ -1660,6 +1969,7 @@ export type Database = {
           post_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           applicant_id?: string | null
           applicant_name: string
@@ -1691,6 +2001,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "team_join_requests_applicant_id_fkey"
+            columns: ["applicant_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "team_join_requests_post_id_fkey"
             columns: ["post_id"]
             isOneToOne: false
@@ -1708,6 +2025,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           joined_at?: string
@@ -1739,6 +2057,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "team_post_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       team_post_messages: {
@@ -1755,6 +2080,7 @@ export type Database = {
           sender_name: string
           sender_role: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_by_name?: string | null
@@ -1796,6 +2122,74 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "team_post_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_custom_roles: {
+        Row: {
+          assigned_by: string | null
+          created_at: string
+          id: string
+          role_key: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_by?: string | null
+          created_at?: string
+          id?: string
+          role_key: string
+          user_id: string
+        }
+        Update: {
+          assigned_by?: string | null
+          created_at?: string
+          id?: string
+          role_key?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_custom_roles_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_custom_roles_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_custom_roles_role_key_fkey"
+            columns: ["role_key"]
+            isOneToOne: false
+            referencedRelation: "role_permissions"
+            referencedColumns: ["role_key"]
+          },
+          {
+            foreignKeyName: "user_custom_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_custom_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       user_devices: {
@@ -1813,6 +2207,7 @@ export type Database = {
           revoked_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth_session_id?: string | null
           browser?: string | null
@@ -1849,6 +2244,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "user_devices_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
       user_fcm_tokens: {
@@ -1861,6 +2263,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           device_type?: string
@@ -1887,100 +2290,14 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "user_fcm_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
-      }
-      support_submissions: {
-        Row: {
-          club_ids: string[]
-          club_names: string[]
-          created_at: string
-          display_email: string | null
-          display_name: string
-          display_roll_no: string | null
-          display_section: string | null
-          id: string
-          is_anonymous: boolean
-          message: string
-          public_submitter_id: string | null
-          resolution_notes: string | null
-          resolved_at: string | null
-          resolved_by: string | null
-          status: string
-          subject: string | null
-          submission_type: string
-          updated_at: string
-        }
-        Insert: {
-          club_ids?: string[]
-          club_names?: string[]
-          created_at?: string
-          display_email?: string | null
-          display_name?: string
-          display_roll_no?: string | null
-          display_section?: string | null
-          id?: string
-          is_anonymous?: boolean
-          message: string
-          public_submitter_id?: string | null
-          resolution_notes?: string | null
-          resolved_at?: string | null
-          resolved_by?: string | null
-          status?: string
-          subject?: string | null
-          submission_type: string
-          updated_at?: string
-        }
-        Update: {
-          club_ids?: string[]
-          club_names?: string[]
-          created_at?: string
-          display_email?: string | null
-          display_name?: string
-          display_roll_no?: string | null
-          display_section?: string | null
-          id?: string
-          is_anonymous?: boolean
-          message?: string
-          public_submitter_id?: string | null
-          resolution_notes?: string | null
-          resolved_at?: string | null
-          resolved_by?: string | null
-          status?: string
-          subject?: string | null
-          submission_type?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      support_submission_identities: {
-        Row: {
-          created_at: string
-          email: string | null
-          full_name: string
-          roll_no: string | null
-          section: string | null
-          submission_id: string
-          user_id: string | null
-        }
-        Insert: {
-          created_at?: string
-          email?: string | null
-          full_name: string
-          roll_no?: string | null
-          section?: string | null
-          submission_id: string
-          user_id?: string | null
-        }
-        Update: {
-          created_at?: string
-          email?: string | null
-          full_name?: string
-          roll_no?: string | null
-          section?: string | null
-          submission_id?: string
-          user_id?: string | null
-        }
-        Relationships: []
       }
       user_form_submissions: {
         Row: {
@@ -1989,6 +2306,7 @@ export type Database = {
           submitted_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           form_id: string
           id?: string
@@ -2016,34 +2334,98 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "user_form_submissions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
         ]
       }
     }
     Views: {
-      [_ in never]: never
+      public_profile_directory: {
+        Row: {
+          avatar_url: string | null
+          class_id: string | null
+          department: string | null
+          full_name: string | null
+          github_url: string | null
+          id: string | null
+          linkedin_url: string | null
+          niat_id: string | null
+          portfolio_url: string | null
+          roll_no: string | null
+          section: Database["public"]["Enums"]["user_section"] | null
+          skills: string[] | null
+          system_role: Database["public"]["Enums"]["system_role"] | null
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_url?: string | null
+          class_id?: string | null
+          department?: string | null
+          full_name?: string | null
+          github_url?: string | null
+          id?: string | null
+          linkedin_url?: string | null
+          niat_id?: string | null
+          portfolio_url?: string | null
+          roll_no?: string | null
+          section?: Database["public"]["Enums"]["user_section"] | null
+          skills?: string[] | null
+          system_role?: Database["public"]["Enums"]["system_role"] | null
+        }
+        Update: {
+          avatar_url?: string | null
+          class_id?: string | null
+          department?: string | null
+          full_name?: string | null
+          github_url?: string | null
+          id?: string | null
+          linkedin_url?: string | null
+          niat_id?: string | null
+          portfolio_url?: string | null
+          roll_no?: string | null
+          section?: Database["public"]["Enums"]["user_section"] | null
+          skills?: string[] | null
+          system_role?: Database["public"]["Enums"]["system_role"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      accept_team_join_request: {
+        Args: { p_request_id: string }
+        Returns: Json
+      }
       admin_create_account: {
         Args: {
-          p_avatar_url?: string | null
-          p_club_id?: string | null
+          p_avatar_url?: string
+          p_club_id?: string
           p_email: string
           p_full_name: string
-          p_niat_id?: string | null
+          p_niat_id?: string
           p_password: string
-          p_roll_no: string | null
-          p_section?: string | null
+          p_roll_no: string
+          p_section: string
           p_system_role: string
         }
         Returns: string
       }
-      admin_create_accounts_batch: {
-        Args: { p_accounts: Json }
-        Returns: Json
-      }
+      admin_create_accounts_batch: { Args: { p_accounts: Json }; Returns: Json }
       admin_delete_account: { Args: { p_user_id: string }; Returns: boolean }
       admin_get_accounts: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           avatar_url: string
           club_id: string
@@ -2060,43 +2442,77 @@ export type Database = {
       }
       admin_update_account: {
         Args: {
-          p_avatar_url?: string | null
-          p_club_id?: string | null
+          p_avatar_url?: string
+          p_club_id?: string
           p_full_name: string
-          p_new_email?: string | null
-          p_new_password?: string | null
-          p_niat_id?: string | null
-          p_roll_no?: string | null
-          p_section?: string | null
+          p_new_email?: string
+          p_new_password?: string
+          p_niat_id?: string
+          p_roll_no: string
+          p_section: string
           p_system_role: string
           p_user_id: string
         }
         Returns: boolean
       }
-      admin_update_accounts_batch: {
-        Args: { p_updates: Json }
-        Returns: Json
+      admin_update_accounts_batch: { Args: { p_updates: Json }; Returns: Json }
+      assign_user_custom_role: {
+        Args: { p_role_key: string; p_user_id: string }
+        Returns: boolean
       }
       authenticate_roll_no: {
         Args: { p_password: string; p_roll_no: string }
         Returns: Json
       }
-      can_manage_reports: { Args: never; Returns: boolean }
-      can_view_post_analytics: { Args: never; Returns: boolean }
-      get_post_view_counts: {
-        Args: { p_target_ids: string[]; p_target_type: string }
-        Returns: {
-          target_id: string
-          total_views: number
-          unique_viewers: number
-        }[]
+      caller_has_permission: { Args: { p_perm: string }; Returns: boolean }
+      can_manage_club_memberships: {
+        Args: { check_club_id: string }
+        Returns: boolean
       }
-      record_post_view: {
-        Args: { p_target_id: string; p_target_type: string }
+      can_manage_event_registrations: {
+        Args: { p_event_id: string }
+        Returns: boolean
+      }
+      can_manage_reports: { Args: Record<PropertyKey, never>; Returns: boolean }
+      can_view_post_analytics: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      clamp_permissions_for_tier: {
+        Args: {
+          p_caller_permissions: Json
+          p_is_caller_developer?: boolean
+          p_raw_permissions: Json
+          p_target_priority: number
+        }
         Returns: Json
       }
+      create_custom_role: {
+        Args: { p_description?: string; p_label: string; p_permissions?: Json }
+        Returns: {
+          description: string | null
+          is_system: boolean
+          label: string
+          permissions: NonNullable<Json>
+          priority: number
+          role_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "role_permissions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      delete_custom_role: { Args: { p_role_key: string }; Returns: boolean }
+      get_caller_min_priority: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       get_classes_overview: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           advisor_email: string
           advisor_name: string
@@ -2116,29 +2532,86 @@ export type Database = {
       }
       get_email_by_roll_no: { Args: { p_roll_no: string }; Returns: string }
       get_my_section: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["user_section"]
+      }
+      get_post_view_counts: {
+        Args: { p_target_ids: string[]; p_target_type: string }
+        Returns: {
+          target_id: string
+          total_views: number
+          unique_viewers: number
+        }[]
+      }
+      get_route_guard_context: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_user_effective_permissions: {
+        Args: { check_user_id?: string }
+        Returns: Json
+      }
+      get_user_min_priority: {
+        Args: { check_user_id?: string }
+        Returns: number
+      }
+      has_effective_permission: {
+        Args: { check_user_id?: string; perm_key: string }
+        Returns: boolean
+      }
+      has_media_hub_feature: {
+        Args: { check_user_id?: string; p_feature: string }
+        Returns: boolean
+      }
+      has_non_rep_permission: {
+        Args: { check_user_id?: string; perm_key: string }
+        Returns: boolean
       }
       increment_campus_media_views: {
         Args: { p_media_id: string }
-        Returns: number | null
+        Returns: number
       }
-      is_campus_media_viewer_analyst: {
-        Args: never
+      is_access_control_manager: {
+        Args: { check_user_id?: string }
         Returns: boolean
       }
-      is_authorized_staff: { Args: never; Returns: boolean }
+      is_advisory_manager: {
+        Args: { check_user_id?: string }
+        Returns: boolean
+      }
+      is_authorized_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_campus_media_viewer_analyst: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_class_rep: { Args: { check_user_id?: string }; Returns: boolean }
+      is_class_rep_for_class: {
+        Args: { check_class_id: string; check_user_id?: string }
+        Returns: boolean
+      }
+      is_class_rep_for_section: {
+        Args: { check_section: string; check_user_id?: string }
+        Returns: boolean
+      }
       is_club_admin: {
         Args: { check_club_id: string; check_user_id?: string }
         Returns: boolean
       }
-      is_club_advisor: {
-        Args: { check_club_id: string; check_user_id?: string }
+      is_developer: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_faculty: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_general_president: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
-      is_developer: { Args: never; Returns: boolean }
-      is_faculty: { Args: never; Returns: boolean }
-      is_general_president: { Args: never; Returns: boolean }
+      is_media_club_president: {
+        Args: { check_user_id?: string }
+        Returns: boolean
+      }
+      is_media_hub_admin: { Args: { check_user_id?: string }; Returns: boolean }
+      leave_team_squad: { Args: { p_post_id: string }; Returns: Json }
       log_audit_event: {
         Args: {
           p_action_type: string
@@ -2157,106 +2630,187 @@ export type Database = {
         }
         Returns: boolean
       }
+      propagate_tier_ceilings: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       reassign_student_class: {
-        Args: {
-          p_student_id: string
-          p_target_class_id: string
-        }
+        Args: { p_student_id: string; p_target_class_id: string }
         Returns: boolean
+      }
+      recompute_user_club_system_role: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      record_post_view: {
+        Args: { p_target_id: string; p_target_type: string }
+        Returns: Json
       }
       register_current_device: {
         Args: {
-          p_browser?: string | null
+          p_browser?: string
           p_device_id: string
           p_device_name: string
           p_device_type?: string
-          p_os?: string | null
+          p_os?: string
         }
         Returns: Json
       }
-      revoke_other_device_sessions: {
-        Args: { p_current_device_id: string }
-        Returns: boolean
+      register_for_campus_event: { Args: { p_event_id: string }; Returns: Json }
+      reject_team_join_request: {
+        Args: { p_request_id: string }
+        Returns: {
+          applicant_id: string | null
+          applicant_name: string
+          applicant_roll_no: string | null
+          applicant_section: string | null
+          created_at: string
+          id: string
+          message: string | null
+          post_id: string | null
+          status: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "team_join_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
-      revoke_user_device: {
-        Args: { p_device_id: string }
-        Returns: boolean
-      }
-      toggle_opportunity_like: {
-        Args: { p_opportunity_id: string }
-        Returns: Json
-      }
-      toggle_showcase_star: { Args: { p_showcase_id: string }; Returns: Json }
-      toggle_resource_upvote: { Args: { p_resource_id: string }; Returns: Json }
-      create_custom_role: {
-        Args: { p_description?: string; p_label: string; p_permissions?: Json }
-        Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
-      }
-      delete_custom_role: {
-        Args: { p_role_key: string }
-        Returns: boolean
-      }
-      is_class_rep: {
-        Args: { check_user_id?: string }
+      remove_user_custom_role: {
+        Args: { p_role_key: string; p_user_id: string }
         Returns: boolean
       }
       reorder_role_priorities: {
         Args: { p_ordered_keys: string[] }
         Returns: boolean
       }
-      update_custom_role_details: {
-        Args: { p_description?: string; p_label?: string; p_role_key: string }
-        Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
-      }
-      update_role_permissions: {
-        Args: { p_permissions: Json; p_role_key: string }
-        Returns: Database["public"]["Tables"]["role_permissions"]["Row"]
-      }
-      update_club_president_permissions: {
-        Args: { p_club_id: string; p_permissions: Json }
-        Returns: Database["public"]["Tables"]["club_president_permissions"]["Row"]
-      }
-      reset_club_president_permissions: {
-        Args: { p_club_id: string }
-        Returns: boolean
-      }
-      update_club_role_permissions: {
-        Args: { p_club_id: string; p_club_role: string; p_permissions: Json }
-        Returns: Database["public"]["Tables"]["club_role_permissions"]["Row"]
+      request_team_join: {
+        Args: { p_message?: string; p_post_id: string }
+        Returns: {
+          applicant_id: string | null
+          applicant_name: string
+          applicant_roll_no: string | null
+          applicant_section: string | null
+          created_at: string
+          id: string
+          message: string | null
+          post_id: string | null
+          status: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "team_join_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       reset_club_role_permissions: {
         Args: { p_club_id: string; p_club_role: string }
         Returns: boolean
       }
-      is_media_club_president: {
-        Args: { check_user_id?: string }
+      respond_to_team_invitation: {
+        Args: { p_accept: boolean; p_post_id: string }
+        Returns: Json
+      }
+      revoke_other_device_sessions: {
+        Args: { p_current_device_id: string }
         Returns: boolean
       }
-      is_media_hub_admin: {
-        Args: { check_user_id?: string }
-        Returns: boolean
-      }
-      has_media_hub_feature: {
-        Args: { p_feature: string; check_user_id?: string }
-        Returns: boolean
-      }
-      is_advisory_manager: {
-        Args: { check_user_id?: string }
-        Returns: boolean
-      }
-      update_media_hub_access_config: {
-        Args: { p_access_config: Json }
-        Returns: Database["public"]["Tables"]["media_season_config"]["Row"]
-      }
+      revoke_user_device: { Args: { p_device_id: string }; Returns: boolean }
       submit_help_support: {
         Args: {
           p_club_ids?: string[]
           p_is_anonymous?: boolean
           p_message?: string
-          p_subject?: string | null
+          p_subject?: string
           p_submission_type: string
         }
         Returns: string
+      }
+      toggle_opportunity_like: {
+        Args: { p_opportunity_id: string }
+        Returns: Json
+      }
+      toggle_resource_upvote: { Args: { p_resource_id: string }; Returns: Json }
+      toggle_showcase_star: { Args: { p_showcase_id: string }; Returns: Json }
+      update_club_role_permissions: {
+        Args: { p_club_id: string; p_club_role: string; p_permissions: Json }
+        Returns: {
+          club_id: string
+          club_role: string
+          permissions: NonNullable<Json>
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "club_role_permissions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_custom_role_details: {
+        Args: { p_description?: string; p_label?: string; p_role_key: string }
+        Returns: {
+          description: string | null
+          is_system: boolean
+          label: string
+          permissions: NonNullable<Json>
+          priority: number
+          role_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "role_permissions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_media_hub_access_config: {
+        Args: { p_access_config: Json }
+        Returns: {
+          access_config: NonNullable<Json>
+          active_event_name: string
+          closing_date: string | null
+          id: boolean
+          is_open: boolean
+          max_files_per_drop: number
+          season_tagline: string
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "media_season_config"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      update_role_permissions: {
+        Args: { p_permissions: Json; p_role_key: string }
+        Returns: {
+          description: string | null
+          is_system: boolean
+          label: string
+          permissions: NonNullable<Json>
+          priority: number
+          role_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "role_permissions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      verify_event_pass_checkin: {
+        Args: { p_event_id: string; p_pass_payload: string }
+        Returns: Json
       }
     }
     Enums: {

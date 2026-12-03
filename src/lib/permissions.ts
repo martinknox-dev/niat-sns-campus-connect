@@ -26,7 +26,7 @@ export type PagePermissionKey =
   | 'page.accounts'
   | 'page.access_control';
 
-export type ActionPermissionKey =
+type ActionPermissionKey =
   | 'action.notices.publish'
   | 'action.advisories.manage'
   | 'action.events.manage'
@@ -247,7 +247,7 @@ export interface PermissionDefinition {
   module: string;
 }
 
-export interface RoleMetadata {
+interface RoleMetadata {
   key: ConfigurableRoleKey;
   label: string;
   shortLabel: string;
@@ -698,6 +698,7 @@ export const VIEW_PERMISSION_MAP: Partial<Record<DashboardView, PagePermissionKe
 };
 
 export const ROUTE_PERMISSION_MAP: Record<string, PagePermissionKey> = {
+  '/events': 'page.events',
   '/forms': 'page.forms',
   '/opportunities': 'page.opportunities',
   '/clubs': 'page.clubs',
@@ -1042,24 +1043,6 @@ export function hasEffectivePermission(
 }
 
 /**
- * Evaluates whether a permission is granted independently of the `class_rep` role
- * (used to restrict `class_rep`-only authorities strictly to their own class(es)).
- */
-export function hasNonRepEffectivePermission(
-  effectiveRoles: ConfigurableRoleKey[],
-  matrix: RolePermissionsMatrix,
-  permission: PermissionKey
-): boolean {
-  if (effectiveRoles.includes('developer')) {
-    return true;
-  }
-
-  return effectiveRoles
-    .filter((role) => role !== 'class_rep')
-    .some((role) => Boolean(matrix[role]?.[permission]));
-}
-
-/**
  * Computes the caller's highest tier (minimum priority number; #1 = Developer).
  */
 export function getUserMinPriority(
@@ -1076,23 +1059,6 @@ export function getUserMinPriority(
     if (p < min) min = p;
   }
   return min;
-}
-
-/**
- * Computes the caller's effective combined permissions across all their assigned roles.
- */
-export function getCallerEffectivePermissions(
-  effectiveRoles: ConfigurableRoleKey[],
-  matrix: RolePermissionsMatrix
-): RolePermissionsMap {
-  if (effectiveRoles.includes('developer')) {
-    return { ...FULL_PERMISSIONS };
-  }
-  const combined = { ...DEFAULT_ROLE_PERMISSIONS.student };
-  for (const def of PERMISSION_CATALOG) {
-    combined[def.key] = effectiveRoles.some((role) => Boolean(matrix[role]?.[def.key]));
-  }
-  return combined;
 }
 
 /**
@@ -1140,26 +1106,6 @@ export function canAssignModuleLevel(
     (mod.pageKey ? Boolean(ceilingPerms[mod.pageKey]) : true) &&
     (!mod.actionKey || Boolean(ceilingPerms[mod.actionKey]))
   );
-}
-
-/**
- * Legacy-compatible helper checking editability by system role or priority.
- */
-export function canEditRolePermissions(
-  callerSystemRole: string | null | undefined,
-  targetRole: ConfigurableRoleKey,
-  callerMinPriority?: number,
-  targetPriority?: number
-): boolean {
-  if (targetRole === 'developer') return false;
-  if (typeof callerMinPriority === 'number' && typeof targetPriority === 'number') {
-    return canManageTargetRole(callerMinPriority, targetPriority, targetRole);
-  }
-  if (callerSystemRole === 'developer') return true;
-  if (callerSystemRole === 'faculty') {
-    return targetRole !== 'faculty';
-  }
-  return false;
 }
 
 /**

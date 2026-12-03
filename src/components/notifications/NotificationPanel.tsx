@@ -12,10 +12,7 @@ import {
   ShieldAlert,
   Info,
   Clock,
-  ChevronRight,
-  Trash2,
 } from 'lucide-react';
-import { StudentProfile } from '@/types';
 
 export interface InAppNotification {
   id: string;
@@ -30,7 +27,6 @@ export interface InAppNotification {
 interface NotificationPanelProps {
   isOpen: boolean;
   onClose: () => void;
-  student: StudentProfile;
   notifications: InAppNotification[];
   onMarkAsRead: (id: string) => void;
   onMarkAllAsRead: () => void;
@@ -40,7 +36,6 @@ interface NotificationPanelProps {
 export function NotificationPanel({
   isOpen,
   onClose,
-  student,
   notifications,
   onMarkAsRead,
   onMarkAllAsRead,
@@ -149,25 +144,27 @@ export function NotificationPanel({
         {/* Filter Chips Bar */}
         <div className="px-4 py-2 bg-surface-container-low border-b border-surface-container flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1">
-            {[
-              { id: 'all', label: 'All', count: notifications.length },
-              { id: 'unread', label: 'Unread', count: unreadCount },
-              ...(notifications.some((n) => n.type === 'form')
-                ? [{ id: 'forms', label: 'Forms', count: notifications.filter((n) => n.type === 'form').length }]
-                : []),
-              ...(notifications.some((n) => n.type === 'event')
-                ? [{ id: 'events', label: 'Events', count: notifications.filter((n) => n.type === 'event').length }]
-                : []),
-              ...(notifications.some((n) => n.type === 'report')
-                ? [{ id: 'reports', label: 'Reports', count: notifications.filter((n) => n.type === 'report').length }]
-                : []),
-            ].map((tab) => {
+            {(
+              [
+                { id: 'all', label: 'All', count: notifications.length },
+                { id: 'unread', label: 'Unread', count: unreadCount },
+                ...(notifications.some((n) => n.type === 'form')
+                  ? [{ id: 'forms', label: 'Forms', count: notifications.filter((n) => n.type === 'form').length }]
+                  : []),
+                ...(notifications.some((n) => n.type === 'event')
+                  ? [{ id: 'events', label: 'Events', count: notifications.filter((n) => n.type === 'event').length }]
+                  : []),
+                ...(notifications.some((n) => n.type === 'report')
+                  ? [{ id: 'reports', label: 'Reports', count: notifications.filter((n) => n.type === 'report').length }]
+                  : []),
+              ] as Array<{ id: 'all' | 'unread' | 'forms' | 'events' | 'reports'; label: string; count?: number }>
+            ).map((tab) => {
               const isSelected = filterTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setFilterTab(tab.id as any)}
+                  onClick={() => setFilterTab(tab.id)}
                   className={`px-2.5 py-1 rounded-full text-xs font-sans transition-all whitespace-nowrap flex items-center gap-1.5 ${
                     isSelected
                       ? 'bg-primary text-on-primary font-semibold shadow-xs'

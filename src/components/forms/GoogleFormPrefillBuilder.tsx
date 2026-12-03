@@ -6,10 +6,10 @@ import {
   ChevronUp,
   Sparkles,
   Wand2,
-  AlertCircle,
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
+import { FormErrorAlert } from '@/components/shared/FormErrorAlert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -228,12 +228,7 @@ export function GoogleFormPrefillBuilder({
             </Button>
           </div>
 
-          {parseError && (
-            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>{parseError}</span>
-            </div>
-          )}
+          <FormErrorAlert message={parseError} />
         </div>
       )}
 

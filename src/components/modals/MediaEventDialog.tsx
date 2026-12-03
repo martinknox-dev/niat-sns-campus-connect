@@ -13,16 +13,23 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { mediaEventSchema } from '@/lib/validations';
-import { formatDateWithTime } from '@/lib/dateUtils';
-import type { MediaCategory, MediaUploadEvent } from '@/lib/mockMediaData';
+import { formatDateWithTime, toDateTimeLocalInput } from '@/lib/dateUtils';
+import type { MediaCategory, MediaUploadEvent } from '@/features/media-hub/types';
 import { toast } from 'sonner';
 import { CalendarClock, Loader2, Save, Sparkles, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 
 interface MediaEventDialogProps {
   open: boolean;
@@ -32,16 +39,6 @@ interface MediaEventDialogProps {
 }
 
 type AlbumCategory = Exclude<MediaCategory, 'All'>;
-
-function toLocalDateTimeInput(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`;
-}
 
 export function MediaEventDialog({
   open,
@@ -70,7 +67,7 @@ export function MediaEventDialog({
       setBannerUrl(event.bannerUrl || '');
       setAlbumCategory(event.albumCategory || 'Culturals');
       setIsOpenStatus(event.isOpen);
-      setClosesAtLocal(toLocalDateTimeInput(event.closesAt));
+      setClosesAtLocal(toDateTimeLocalInput(event.closesAt));
     } else {
       setTitle('');
       setDescription('');
@@ -189,8 +186,8 @@ export function MediaEventDialog({
       onSaved(saved);
       toast.success(isEditing ? 'Upload event updated.' : 'Upload event added.');
       onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.message || 'Unable to save upload event.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Unable to save upload event.'));
     } finally {
       setIsSaving(false);
     }
@@ -260,17 +257,21 @@ export function MediaEventDialog({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Album Category</Label>
-              <select
+              <Select
                 value={albumCategory}
-                onChange={(e) => setAlbumCategory(e.target.value as AlbumCategory)}
-                className="w-full h-9 px-3 rounded-lg border border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
+                onValueChange={(value) => setAlbumCategory(value as AlbumCategory)}
               >
-                <option value="Culturals">Culturals</option>
-                <option value="Hackathons">Hackathons</option>
-                <option value="Symposiums">Symposiums</option>
-                <option value="Sports">Sports</option>
-                <option value="Campus Life">Campus Life</option>
-              </select>
+                <SelectTrigger className="w-full h-9 rounded-lg border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Culturals">Culturals</SelectItem>
+                  <SelectItem value="Hackathons">Hackathons</SelectItem>
+                  <SelectItem value="Symposiums">Symposiums</SelectItem>
+                  <SelectItem value="Sports">Sports</SelectItem>
+                  <SelectItem value="Campus Life">Campus Life</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">

@@ -13,24 +13,21 @@ import {
   Loader2,
   KeyRound,
   RefreshCw,
-  AlertCircle,
-  CheckCircle2,
-  X,
   Crown,
   Award,
   Building2,
   Mail,
   Eye,
   EyeOff,
-  Image as ImageIcon,
   SlidersHorizontal,
   Pencil,
 } from 'lucide-react'
 import { UserAvatar } from '@/components/ui/user-avatar'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
+import { useActiveSections } from '@/hooks/useActiveSections'
 import { ROLE_METADATA } from '@/lib/permissions'
-import { cn } from '@/lib/utils'
+import { cn, getErrorMessage } from '@/lib/utils'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
 import { BulkAccountsDialog } from './BulkAccountsDialog'
@@ -70,6 +67,12 @@ import {
 import { formatDateWithTime } from '@/lib/dateUtils'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 import { accountCreateSchema, accountUpdateSchema } from '@/lib/validations'
+import { PageHeaderCard } from '@/components/shared/PageHeaderCard'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { FormErrorAlert } from '@/components/shared/FormErrorAlert'
+import { useHashHighlight } from '@/hooks/useHashHighlight'
+import { RoleBadge } from '@/components/shared/RoleBadge'
+import { SectionBadge } from '@/components/shared/SectionBadge'
 import { toast } from 'sonner'
 import type { SystemRole } from '@/types/database.types'
 
@@ -95,6 +98,7 @@ interface ClubOption {
 
 export function AccountManagementView() {
   const [supabase] = useState(() => createClient())
+  const activeSections = useActiveSections()
   const { user: currentProfile, authUser, isDeveloper, hasPermission, callerMinPriority } = useAuth()
   const canManageAccounts = isDeveloper || hasPermission('action.accounts.manage')
 
@@ -155,7 +159,6 @@ export function AccountManagementView() {
   // Form states
   const [actionLoading, setActionLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   // Create Form fields
   const [formRole, setFormRole] = useState<SystemRole>('student')
@@ -164,7 +167,7 @@ export function AccountManagementView() {
   const [formPassword, setFormPassword] = useState('')
   const [formRollNo, setFormRollNo] = useState('')
   const [formNiatId, setFormNiatId] = useState('')
-  const [formSection, setFormSection] = useState<'A' | 'B' | 'none'>('A')
+  const [formSection, setFormSection] = useState<string>('A')
   const [formClubId, setFormClubId] = useState<string>('')
   const [formAvatarUrl, setFormAvatarUrl] = useState('')
 
@@ -177,7 +180,7 @@ export function AccountManagementView() {
   const [editName, setEditName] = useState('')
   const [editRollNo, setEditRollNo] = useState('')
   const [editNiatId, setEditNiatId] = useState('')
-  const [editSection, setEditSection] = useState<'A' | 'B' | 'none'>('A')
+  const [editSection, setEditSection] = useState<string>('A')
   const [editNewEmail, setEditNewEmail] = useState('')
   const [editNewPassword, setEditNewPassword] = useState('')
   const [editClubId, setEditClubId] = useState<string>('')
@@ -208,8 +211,8 @@ export function AccountManagementView() {
       if (clubsData) {
         setClubsList(clubsData)
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to load accounts')
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, 'Failed to load accounts'))
     } finally {
       setIsLoading(false)
     }
@@ -219,33 +222,15 @@ export function AccountManagementView() {
     fetchAccounts()
   }, [fetchAccounts])
 
-  // Highlight referenced account on hash change (e.g. #account-{id}) with scroll + double blink
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    const triggerHighlight = () => {
-      const hash = window.location.hash
-      if (hash && hash.startsWith('#account-')) {
-        if (searchTerm) {
-          setSearchTerm('')
-        }
-        setTimeout(() => {
-          const el = document.getElementById(hash.slice(1))
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            el.classList.add('animate-double-blink')
-            setTimeout(() => {
-              el.classList.remove('animate-double-blink')
-            }, 1800)
-          }
-        }, 300)
-      }
-    }
-
-    triggerHighlight()
-    window.addEventListener('hashchange', triggerHighlight)
-    return () => window.removeEventListener('hashchange', triggerHighlight)
-  }, [accounts.length, searchTerm])
+  useHashHighlight({
+    prefix: '#account-',
+    enabled: accounts.length > 0,
+    delayMs: 300,
+    onBeforeHighlight: () => {
+      if (searchTerm) setSearchTerm('')
+    },
+    deps: [accounts.length, searchTerm],
+  })
 
   // Filter accounts
   const filteredAccounts = useMemo(() => {
@@ -328,7 +313,6 @@ export function AccountManagementView() {
     setFormAvatarUrl('')
     setShowCreatePassword(false)
     setErrorMessage(null)
-    setSuccessMessage(null)
     setIsCreateOpen(true)
   }
 
@@ -370,26 +354,24 @@ export function AccountManagementView() {
         p_email: formEmail.trim(),
         p_password: formPassword,
         p_full_name: formName.trim(),
-        p_roll_no: formRollNo.trim() || null,
+        p_roll_no: formRollNo.trim(),
         p_niat_id: formNiatId.trim(),
-        p_section: formSection === 'none' ? null : formSection,
+        p_section: formSection === 'none' ? '' : formSection,
         p_system_role: formRole,
-        p_club_id: formClubId || null,
-        p_avatar_url: formAvatarUrl.trim() || null,
+        p_club_id: formClubId || undefined,
+        p_avatar_url: formAvatarUrl.trim() || undefined,
       })
 
       if (error) {
         setErrorMessage(error.message)
         toast.error(error.message)
       } else {
-        const successMsg = `Account for ${formName} successfully created!`
-        setSuccessMessage(successMsg)
-        toast.success(successMsg)
+        toast.success(`Account for ${formName} successfully created!`)
         setIsCreateOpen(false)
         await fetchAccounts()
       }
-    } catch (err: any) {
-      const msg = err.message || 'Failed to create account.'
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'Failed to create account.')
       setErrorMessage(msg)
       toast.error(msg)
     } finally {
@@ -403,14 +385,13 @@ export function AccountManagementView() {
     setEditName(acc.full_name)
     setEditRollNo(acc.roll_no || '')
     setEditNiatId(acc.niat_id || '')
-    setEditSection((acc.section as 'A' | 'B') || 'none')
+    setEditSection(acc.section || 'none')
     setEditNewEmail(acc.email || '')
     setEditNewPassword('')
     setShowEditPassword(false)
     setEditClubId(acc.club_id || '')
     setEditAvatarUrl(acc.avatar_url || '')
     setErrorMessage(null)
-    setSuccessMessage(null)
     setIsEditOpen(true)
   }
 
@@ -443,28 +424,26 @@ export function AccountManagementView() {
       const { error } = await supabase.rpc('admin_update_account', {
         p_user_id: selectedAccount.id,
         p_full_name: editName.trim(),
-        p_roll_no: editRollNo.trim() || null,
+        p_roll_no: editRollNo.trim(),
         p_niat_id: editNiatId.trim(),
-        p_section: editSection === 'none' ? null : editSection,
+        p_section: editSection === 'none' ? '' : editSection,
         p_system_role: editRole,
-        p_new_password: editNewPassword.trim() || null,
-        p_new_email: editNewEmail.trim() || null,
-        p_club_id: editClubId || null,
-        p_avatar_url: editAvatarUrl.trim() || null,
+        p_new_password: editNewPassword.trim() || undefined,
+        p_new_email: editNewEmail.trim() || undefined,
+        p_club_id: editClubId || undefined,
+        p_avatar_url: editAvatarUrl.trim(),
       })
 
       if (error) {
         setErrorMessage(error.message)
         toast.error(error.message)
       } else {
-        const successMsg = `Account updated successfully!`
-        setSuccessMessage(successMsg)
-        toast.success(successMsg)
+        toast.success('Account updated successfully!')
         setIsEditOpen(false)
         await fetchAccounts()
       }
-    } catch (err: any) {
-      const msg = err.message || 'Failed to update account.'
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'Failed to update account.')
       setErrorMessage(msg)
       toast.error(msg)
     } finally {
@@ -493,13 +472,14 @@ export function AccountManagementView() {
 
       if (error) {
         setErrorMessage(error.message)
+        toast.error(error.message)
       } else {
-        setSuccessMessage(`Account removed successfully.`)
+        toast.success('Account removed successfully.')
         setIsDeleteOpen(false)
         await fetchAccounts()
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to delete account.')
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, 'Failed to delete account.'))
     } finally {
       setActionLoading(false)
     }
@@ -508,86 +488,58 @@ export function AccountManagementView() {
   return (
     <div className="space-y-6">
       {/* Top Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/60 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold font-sans text-on-surface">Account Management</h2>
-              <p className="text-sm text-on-surface-variant font-sans">
-                Manage authorized campus identities, club leadership, and access roles
-              </p>
-            </div>
-          </div>
-        </div>
+      <PageHeaderCard
+        icon={<Users className="w-5 h-5" />}
+        title="Account Management"
+        description="Manage authorized campus identities, club leadership, and access roles"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchAccounts}
+              disabled={isLoading}
+              className="rounded-xl border-outline-variant"
+            >
+              <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
 
-        <div className="flex items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={fetchAccounts}
-            disabled={isLoading}
-            className="rounded-xl border-outline-variant"
-          >
-            <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
+            {canManageAccounts && assignableRoles.length > 0 ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setBulkDialogState({ open: true, mode: 'create' })}
+                  className="rounded-xl border-outline-variant gap-1.5"
+                >
+                  <Users className="w-4 h-4 text-primary" />
+                  Bulk Add
+                </Button>
+                <Button
+                  onClick={handleOpenCreate}
+                  size="sm"
+                  className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
+                >
+                  <UserPlus className="w-4 h-4 mr-1.5" />
+                  Create Account
+                </Button>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs px-3 py-1.5 rounded-xl bg-surface-container text-on-surface-variant border border-outline-variant/60">
+                <Shield className="w-3.5 h-3.5 text-secondary" />
+                Read-Only Access
+              </span>
+            )}
+          </>
+        }
+      />
 
-          {canManageAccounts && assignableRoles.length > 0 ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setBulkDialogState({ open: true, mode: 'create' })}
-                className="rounded-xl border-outline-variant gap-1.5"
-              >
-                <Users className="w-4 h-4 text-primary" />
-                Bulk Add
-              </Button>
-              <Button
-                onClick={handleOpenCreate}
-                size="sm"
-                className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
-              >
-                <UserPlus className="w-4 h-4 mr-1.5" />
-                Create Account
-              </Button>
-            </>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs px-3 py-1.5 rounded-xl bg-surface-container text-on-surface-variant border border-outline-variant/60">
-              <Shield className="w-3.5 h-3.5 text-secondary" />
-              Read-Only Access
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Notifications */}
-      {successMessage && (
-        <div className="flex items-center justify-between px-4 py-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-800 dark:text-emerald-200 text-sm">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{successMessage}</span>
-          </div>
-          <button onClick={() => setSuccessMessage(null)}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="flex items-center justify-between px-4 py-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-rose-800 dark:text-rose-200 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-            <span>{errorMessage}</span>
-          </div>
-          <button onClick={() => setErrorMessage(null)}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+      <FormErrorAlert
+        message={errorMessage}
+        onDismiss={() => setErrorMessage(null)}
+        className="text-sm px-4 py-3"
+      />
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -683,10 +635,11 @@ export function AccountManagementView() {
         {isLoading ? (
           <AccountTableSkeleton rows={6} />
         ) : filteredAccounts.length === 0 ? (
-          <div className="py-16 text-center text-on-surface-variant">
-            <Users className="w-10 h-10 mx-auto text-outline mb-2" />
-            <p className="text-sm font-medium">No accounts found matching criteria</p>
-          </div>
+          <EmptyState
+            icon={<Users className="w-10 h-10" />}
+            title="No accounts found matching criteria"
+            className="border-0 rounded-none py-16"
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
@@ -792,36 +745,24 @@ export function AccountManagementView() {
 
                       <td className="py-3 px-4">
                         <div className="flex flex-col gap-1 items-start">
-                          {acc.system_role === 'student' && (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                              <GraduationCap className="w-3 h-3" />
-                              Student
-                            </span>
-                          )}
-                          {acc.system_role === 'president' && (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                              <Crown className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                              President
-                            </span>
-                          )}
-                          {acc.system_role === 'vice_president' && (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                              <Award className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                              Vice President
-                            </span>
-                          )}
-                          {acc.system_role === 'faculty' && (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                              <Shield className="w-3 h-3" />
-                              Faculty
-                            </span>
-                          )}
-                          {acc.system_role === 'developer' && (
-                            <span className="inline-flex items-center gap-1 font-mono text-xs px-2.5 py-0.5 rounded-full font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                              <Terminal className="w-3 h-3" />
-                              Developer
-                            </span>
-                          )}
+                          <RoleBadge
+                            role={acc.system_role}
+                            variant="compact"
+                            icon={
+                              acc.system_role === 'student' ? (
+                                <GraduationCap className="w-3 h-3" />
+                              ) : acc.system_role === 'president' ? (
+                                <Crown className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                              ) : acc.system_role === 'vice_president' ? (
+                                <Award className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                              ) : acc.system_role === 'faculty' ? (
+                                <Shield className="w-3 h-3" />
+                              ) : acc.system_role === 'developer' ? (
+                                <Terminal className="w-3 h-3" />
+                              ) : undefined
+                            }
+                            className="rounded-full text-xs px-2.5 py-0.5"
+                          />
 
                           {acc.club_name && (
                             <span className="font-sans text-[11px] text-on-surface-variant flex items-center gap-1">
@@ -855,9 +796,12 @@ export function AccountManagementView() {
 
                       <td className="py-3 px-4">
                         {acc.section ? (
-                          <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-semibold">
-                            Sec {acc.section}
-                          </span>
+                          <SectionBadge
+                            section={acc.section}
+                            variant="pill"
+                            showAllLabel={false}
+                            className="text-xs px-2 py-0.5 bg-secondary-fixed text-on-secondary-fixed border-transparent"
+                          />
                         ) : (
                           <span className="font-mono text-xs text-outline">N/A</span>
                         )}
@@ -937,7 +881,7 @@ export function AccountManagementView() {
               </Label>
               <Select
                 value={formRole}
-                onValueChange={(val: any) => setFormRole(val)}
+                onValueChange={(val) => setFormRole(val as SystemRole)}
               >
                 <SelectTrigger className="rounded-xl border-outline-variant">
                   <SelectValue placeholder="Select system role" />
@@ -959,19 +903,22 @@ export function AccountManagementView() {
                   <Building2 className="w-3.5 h-3.5 text-primary" />
                   Assigned Club {formRole === 'president' && <span className="text-rose-500">*</span>}
                 </Label>
-                <select
-                  value={formClubId}
-                  onChange={(e) => setFormClubId(e.target.value)}
-                  required={formRole === 'president'}
-                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                <Select
+                  value={formClubId || '__none__'}
+                  onValueChange={(value) => setFormClubId(value === '__none__' ? '' : value)}
                 >
-                  <option value="">Select a Club to Lead...</option>
-                  {clubsList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
+                    <SelectValue placeholder="Select a Club to Lead..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Select a Club to Lead...</SelectItem>
+                    {clubsList.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <p className="text-[11px] text-on-surface-variant">
                   {formRole === 'president'
                     ? 'A President must be assigned to an active club or General Council.'
@@ -1085,7 +1032,7 @@ export function AccountManagementView() {
               </div>
               <Select
                 value={formSection}
-                onValueChange={(val: any) => setFormSection(val)}
+                onValueChange={(val) => setFormSection(val)}
               >
                 <SelectTrigger className="rounded-xl border-outline-variant">
                   <SelectValue placeholder="Select section" />
@@ -1094,8 +1041,11 @@ export function AccountManagementView() {
                   {(formRole === 'developer' || formRole === 'faculty') && (
                     <SelectItem value="none">No Specific Section</SelectItem>
                   )}
-                  <SelectItem value="A">Section A</SelectItem>
-                  <SelectItem value="B">Section B</SelectItem>
+                  {activeSections.map((sec) => (
+                    <SelectItem key={sec} value={sec}>
+                      Section {sec}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -1172,7 +1122,7 @@ export function AccountManagementView() {
               </Label>
               <Select
                 value={editRole}
-                onValueChange={(val: any) => setEditRole(val)}
+                onValueChange={(val) => setEditRole(val as SystemRole)}
               >
                 <SelectTrigger className="rounded-xl border-outline-variant">
                   <SelectValue placeholder="Select role" />
@@ -1194,19 +1144,22 @@ export function AccountManagementView() {
                   <Building2 className="w-3.5 h-3.5 text-primary" />
                   Assigned Club {editRole === 'president' && <span className="text-rose-500">*</span>}
                 </Label>
-                <select
-                  value={editClubId}
-                  onChange={(e) => setEditClubId(e.target.value)}
-                  required={editRole === 'president'}
-                  className="w-full h-10 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                <Select
+                  value={editClubId || '__none__'}
+                  onValueChange={(value) => setEditClubId(value === '__none__' ? '' : value)}
                 >
-                  <option value="">Select a Club to Lead...</option>
-                  {clubsList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
+                    <SelectValue placeholder="Select a Club to Lead..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Select a Club to Lead...</SelectItem>
+                    {clubsList.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
 
@@ -1257,7 +1210,7 @@ export function AccountManagementView() {
               </div>
               <Select
                 value={editSection}
-                onValueChange={(val: any) => setEditSection(val)}
+                onValueChange={(val) => setEditSection(val)}
               >
                 <SelectTrigger className="rounded-xl border-outline-variant">
                   <SelectValue placeholder="Select section" />
@@ -1266,8 +1219,11 @@ export function AccountManagementView() {
                   {(editRole === 'developer' || editRole === 'faculty') && (
                     <SelectItem value="none">No Specific Section</SelectItem>
                   )}
-                  <SelectItem value="A">Section A</SelectItem>
-                  <SelectItem value="B">Section B</SelectItem>
+                  {activeSections.map((sec) => (
+                    <SelectItem key={sec} value={sec}>
+                      Section {sec}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

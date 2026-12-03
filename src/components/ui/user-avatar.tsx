@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
+import Image from 'next/image'
 import { getInitials } from '@/lib/utils'
 
 export { getInitials }
@@ -11,6 +12,14 @@ interface UserAvatarProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
   className?: string
 }
+
+const AVATAR_SIZE_PIXELS = {
+  xs: 24,
+  sm: 28,
+  md: 32,
+  lg: 40,
+  xl: 48,
+} as const
 
 export function UserAvatar({
   name,
@@ -28,11 +37,16 @@ export function UserAvatar({
     xl: 'w-12 h-12 text-base',
   }[size]
 
+  const pixelSize = AVATAR_SIZE_PIXELS[size]
+
   if (avatarUrl && !imageError) {
     return (
-      <img
+      <Image
         src={avatarUrl}
         alt={name || 'Avatar'}
+        width={pixelSize}
+        height={pixelSize}
+        unoptimized
         onError={() => setImageError(true)}
         className={`${sizeClasses} rounded-full object-cover ring-2 ring-primary/20 shrink-0 ${className}`}
       />

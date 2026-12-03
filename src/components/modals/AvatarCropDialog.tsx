@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import Image from 'next/image';
 import {
   Dialog,
   DialogContent,
@@ -217,10 +218,13 @@ export function AvatarCropDialog({
             className="relative rounded-2xl overflow-hidden bg-zinc-950 select-none touch-none cursor-grab active:cursor-grabbing border border-outline-variant/50 shadow-inner flex items-center justify-center"
           >
             {imageUrl && (
-              <img
+              <Image
                 ref={imageRef}
                 src={imageUrl}
                 alt="Crop preview"
+                width={naturalSize?.w || VIEWPORT_SIZE}
+                height={naturalSize?.h || VIEWPORT_SIZE}
+                unoptimized
                 draggable={false}
                 onLoad={(e) => {
                   const img = e.currentTarget;

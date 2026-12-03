@@ -5,9 +5,12 @@
 
 import { initializeApp, getApps, cert, type App } from 'firebase-admin/app';
 import { getMessaging, type MulticastMessage } from 'firebase-admin/messaging';
-import { createClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createAdminClient } from '@/lib/supabase/server';
+import { getErrorMessage } from '@/lib/utils';
+import type { Database } from '@/types/database.types';
 
-export interface FcmNotificationPayload {
+interface FcmNotificationPayload {
   title: string;
   body: string;
   url?: string;
@@ -16,7 +19,7 @@ export interface FcmNotificationPayload {
   data?: Record<string, string>;
 }
 
-export interface FcmSendResult {
+interface FcmSendResult {
   success: boolean;
   delivered: number;
   failed: number;
@@ -70,20 +73,15 @@ function getFirebaseAdmin(): App | null {
         privateKey,
       }),
     });
-  } catch (err: any) {
-    console.error('Failed to initialize Firebase Admin SDK:', err?.message || err);
+  } catch (err: unknown) {
+    console.error('Failed to initialize Firebase Admin SDK:', getErrorMessage(err));
     return null;
   }
 }
 
 /**
- * Server-side Supabase client for reading tokens and cleaning invalid ones
+ * Server-only FCM dispatcher relies on createAdminClient() (SUPABASE_SERVICE_ROLE_KEY)
  */
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-  return createClient(url, key);
-}
 
 /**
  * Send a push notification to all registered devices of a specific user.
@@ -92,7 +90,7 @@ function getSupabaseAdmin() {
 export async function sendFcmPushToUser(
   userId: string,
   payload: FcmNotificationPayload,
-  customSupabase?: any
+  customSupabase?: SupabaseClient<Database>
 ): Promise<FcmSendResult> {
   const firebaseApp = getFirebaseAdmin();
   if (!firebaseApp) {
@@ -104,7 +102,7 @@ export async function sendFcmPushToUser(
     };
   }
 
-  const supabase = customSupabase || getSupabaseAdmin();
+  const supabase = customSupabase || createAdminClient();
   const { data: rows, error } = await supabase
     .from('user_fcm_tokens')
     .select('token')
@@ -181,7 +179,7 @@ export async function sendFcmPushToTokens(
     const tokensToRemove: string[] = [];
     let lastError = '';
 
-    response.responses.forEach((resp: any, idx: number) => {
+    response.responses.forEach((resp, idx) => {
       if (resp.success) {
         delivered++;
       } else {
@@ -203,7 +201,7 @@ export async function sendFcmPushToTokens(
     // Cleanup expired tokens from database in background
     if (tokensToRemove.length > 0) {
       try {
-        const supabase = getSupabaseAdmin();
+        const supabase = createAdminClient();
         await supabase.from('user_fcm_tokens').delete().in('token', tokensToRemove);
       } catch (cleanupErr) {
         console.error('Failed to cleanup expired FCM tokens:', cleanupErr);
@@ -216,13 +214,13 @@ export async function sendFcmPushToTokens(
       failed,
       error: delivered === 0 && lastError ? lastError : undefined,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error dispatching multicast FCM push:', err);
     return {
       success: false,
       delivered: 0,
       failed: tokens.length,
-      error: err?.message || 'Error communicating with Firebase Cloud Messaging.',
+      error: getErrorMessage(err, 'Error communicating with Firebase Cloud Messaging.'),
     };
   }
 }

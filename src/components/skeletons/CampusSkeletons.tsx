@@ -402,7 +402,7 @@ export function AppShellLoadingSkeleton() {
       </header>
 
       {/* Sidebar Skeleton */}
-      <aside className="fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest border-r border-surface-container p-3 space-y-2 z-30">
+      <aside className="hidden lg:block fixed left-0 top-16 bottom-0 w-72 bg-surface-container-lowest border-r border-surface-container p-3 space-y-2 z-30">
         {[1, 2, 3, 4, 5, 6].map((k) => (
           <Skeleton key={`side-skel-${k}`} className="h-10 w-full rounded-xl bg-surface-container" />
         ))}
@@ -414,7 +414,7 @@ export function AppShellLoadingSkeleton() {
       </aside>
 
       {/* Main Content Area Skeleton */}
-      <div className="pl-72 pt-16 min-h-screen bg-surface">
+      <div className="lg:pl-72 pt-16 min-h-screen bg-surface">
         <main className="max-w-7xl mx-auto p-6 md:p-8 space-y-6">
           {/* Advisory banner skeleton */}
           <Skeleton className="h-12 w-full rounded-2xl bg-surface-container" />

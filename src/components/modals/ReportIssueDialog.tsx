@@ -9,20 +9,16 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  ShieldAlert,
-  FileText,
-  Calendar,
-  Layers,
-  FileCheck2,
-  AlertTriangle,
-  Loader2,
-  CheckCircle2,
-  Camera,
-} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { FormErrorAlert } from '@/components/shared/FormErrorAlert';
+import { TargetTypeBadge } from '@/components/shared/TargetTypeBadge';
+import { ShieldAlert, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export interface ReportIssueDialogProps {
@@ -61,43 +57,6 @@ export function ReportIssueDialog({
   const [priority, setPriority] = useState<'low' | 'medium' | 'high'>('medium');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const getTargetBadge = () => {
-    switch (targetType) {
-      case 'notice':
-        return {
-          icon: <Layers className="w-3.5 h-3.5 text-primary" />,
-          label: 'Notice / Circular',
-          bgColor: 'bg-primary/10 text-primary border-primary/20',
-        };
-      case 'form':
-        return {
-          icon: <FileCheck2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />,
-          label: 'Compliance Form',
-          bgColor: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-        };
-      case 'event':
-        return {
-          icon: <Calendar className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />,
-          label: 'Campus Event',
-          bgColor: 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
-        };
-      case 'media':
-        return {
-          icon: <Camera className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />,
-          label: 'Campus Media',
-          bgColor: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-        };
-      default:
-        return {
-          icon: <FileText className="w-3.5 h-3.5 text-secondary" />,
-          label: 'Campus Item',
-          bgColor: 'bg-surface-container text-secondary',
-        };
-    }
-  };
-
-  const badge = getTargetBadge();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,9 +127,9 @@ export function ReportIssueDialog({
       if (onSubmitSuccess) {
         onSubmitSuccess(`Report submitted. Campus authorities have been notified.`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to submit report:', err);
-      const msg = err.message || 'Failed to submit report. Please try again.';
+      const msg = getErrorMessage(err, 'Failed to submit report. Please try again.');
       setErrorMsg(msg);
       toast.error(msg);
     } finally {
@@ -200,12 +159,10 @@ export function ReportIssueDialog({
         {/* Target Item Card Preview */}
         <div className="p-3.5 rounded-xl bg-surface-container/60 border border-outline-variant/40 space-y-1.5 my-1">
           <div className="flex items-center justify-between gap-2">
-            <span
-              className={`font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${badge.bgColor}`}
-            >
-              {badge.icon}
-              <span>{badge.label}</span>
-            </span>
+            <TargetTypeBadge
+              targetType={targetType}
+              className="rounded-full text-[11px] font-semibold normal-case tracking-normal px-2.5 py-0.5"
+            />
             {targetIssuer && (
               <span className="font-mono text-[11px] text-on-surface-variant truncate">
                 by {targetIssuer}
@@ -247,19 +204,23 @@ export function ReportIssueDialog({
           {/* Description Textarea */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="font-sans text-xs font-semibold text-on-surface">
+              <Label
+                htmlFor="report-issue-description"
+                className="font-sans text-xs font-semibold text-on-surface"
+              >
                 Detailed Explanation / Note
-              </label>
+              </Label>
               <span className="font-mono text-[10px] text-on-surface-variant">
                 {description.length} chars
               </span>
             </div>
-            <textarea
+            <Textarea
+              id="report-issue-description"
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What seems incorrect or problematic? E.g., The registration link leads to an 404 page, or the venue timing conflicts with lab schedules..."
-              className="w-full px-3 py-2.5 rounded-xl bg-surface border border-outline-variant/60 focus:border-primary focus:ring-1 focus:ring-primary text-xs font-sans text-on-surface placeholder:text-on-surface-variant/60 resize-none transition-colors"
+              className="w-full px-3 py-2.5 rounded-xl bg-surface border-outline-variant/60 text-xs font-sans text-on-surface placeholder:text-on-surface-variant/60 resize-none"
             />
           </div>
 
@@ -277,7 +238,7 @@ export function ReportIssueDialog({
                 <button
                   key={p.key}
                   type="button"
-                  onClick={() => setPriority(p.key as any)}
+                  onClick={() => setPriority(p.key as 'low' | 'medium' | 'high')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium font-sans border transition-all flex items-center gap-1.5 ${
                     priority === p.key
                       ? `border-primary bg-primary/10 text-primary font-semibold`
@@ -299,26 +260,25 @@ export function ReportIssueDialog({
             </div>
           </div>
 
-          {errorMsg && (
-            <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 flex items-center gap-2 text-rose-700 dark:text-rose-300 text-xs">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+          <FormErrorAlert
+            message={errorMsg}
+            onDismiss={() => setErrorMsg(null)}
+          />
 
           <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-surface-container">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               disabled={isSubmitting}
               onClick={() => onOpenChange(false)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold font-sans text-on-surface-variant hover:bg-surface-container transition-colors"
+              className="rounded-xl text-xs font-semibold text-on-surface-variant"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={isSubmitting || !description.trim()}
-              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold font-sans flex items-center gap-2 shadow-xs transition-all active:scale-95"
+              className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center gap-2 shadow-xs"
             >
               {isSubmitting ? (
                 <>
@@ -331,7 +291,7 @@ export function ReportIssueDialog({
                   <span>Submit Report</span>
                 </>
               )}
-            </button>
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

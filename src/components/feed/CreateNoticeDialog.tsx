@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -21,14 +22,16 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useAuth } from '@/context/AuthContext'
+import { useActiveSections } from '@/hooks/useActiveSections'
 import { createClient } from '@/lib/supabase/client'
 import { logClientAction } from '@/lib/auditLogger'
 import { noticeSchema } from '@/lib/validations'
 import { toast } from 'sonner'
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
-import { PlusCircle, Loader2, Send, CheckCircle2 } from 'lucide-react'
+import { PlusCircle, Loader2, Send } from 'lucide-react'
 import type { Notice, TargetAudience, StudentProfile } from '@/types'
-import { getInitials } from '@/lib/utils'
+import { getErrorMessage, getInitials } from '@/lib/utils'
+import { formatRelativeTime } from '@/lib/dateUtils'
 
 interface ClubOption {
   id: string
@@ -50,10 +53,11 @@ export function CreateNoticeDialog({
   onNoticeCreated,
 }: CreateNoticeDialogProps) {
   const { user, isDeveloper, isFaculty, isClassRep, repSections, canManageClub, hasPermission, hasNonRepPermission } = useAuth()
+  const activeSections = useActiveSections()
   const isScopedClassRep = isClassRep && !isDeveloper && !isFaculty && !hasNonRepPermission('action.notices.publish')
   const defaultSection: TargetAudience =
-    isScopedClassRep && repSections[0] && (repSections[0] === 'A' || repSections[0] === 'B')
-      ? (repSections[0] as TargetAudience)
+    isScopedClassRep && repSections[0]
+      ? (repSections[0].toUpperCase() as TargetAudience)
       : 'ALL'
   const canPublishDirectly = isDeveloper || hasPermission('action.notices.publish')
   const [supabase] = useState(() => createClient())
@@ -147,14 +151,21 @@ export function CreateNoticeDialog({
       ? 'published'
       : 'pending_faculty_review'
 
-    const sessionSpecs: any = {
-      author_name: user?.full_name || student.fullName,
-      author_role: isFaculty ? 'Faculty Advisor' : isDeveloper ? 'Lead Architect' : 'Club Lead',
-      author_avatar_url: user?.avatar_url || student.avatarUrl,
+    const authorName = user?.full_name || student.fullName
+    const authorRole = isFaculty ? 'Faculty Advisor' : isDeveloper ? 'Lead Architect' : 'Club Lead'
+    const authorAvatarUrl = user?.avatar_url || student.avatarUrl
+    const imagePosterUrl = posterUrl.trim() || undefined
+    const protocols = validData.venue_checkin ? { venueCheckIn: validData.venue_checkin } : undefined
+    const actionLinks = validData.register_url ? { registerUrl: validData.register_url } : undefined
+
+    const sessionSpecs = {
+      author_name: authorName,
+      author_role: authorRole,
+      author_avatar_url: authorAvatarUrl,
       category: validData.category,
-      image_poster_url: posterUrl.trim() || undefined,
-      protocols: validData.venue_checkin ? { venueCheckIn: validData.venue_checkin } : undefined,
-      action_links: validData.register_url ? { registerUrl: validData.register_url } : undefined,
+      ...(imagePosterUrl ? { image_poster_url: imagePosterUrl } : {}),
+      ...(protocols ? { protocols } : {}),
+      ...(actionLinks ? { action_links: actionLinks } : {}),
     }
 
     setIsSubmitting(true)
@@ -167,7 +178,7 @@ export function CreateNoticeDialog({
           content: validData.content,
           club_id: validData.club_id,
           author_id: user?.id || student.id || null,
-          target_section: validData.target_section,
+          target_section: validData.target_section as TargetAudience,
           is_pinned: validData.is_pinned,
           status: initialStatus,
           session_specs: sessionSpecs,
@@ -186,11 +197,6 @@ export function CreateNoticeDialog({
             id,
             name,
             slug
-          ),
-          author:profiles (
-            id,
-            full_name,
-            avatar_url
           )
         `)
         .single()
@@ -206,26 +212,27 @@ export function CreateNoticeDialog({
         metadata: { notice_id: data.id, club_id: selectedClubId, status: initialStatus },
       })
 
-      const clubName = (data.club as any)?.name || chosenClub?.name || 'Campus Club'
+      const clubName = data.club?.name || chosenClub?.name || 'Campus Club'
       const newNotice: Notice = {
         id: data.id,
         title: data.title,
         issuerClub: clubName,
         issuerClubCode: getInitials(clubName, 'CC'),
-        authorName: sessionSpecs.author_name,
-        authorRole: sessionSpecs.author_role,
-        authorAvatarUrl: sessionSpecs.author_avatar_url,
+        authorName,
+        authorRole,
+        authorAvatarUrl,
         circularNo: data.circular_no || undefined,
         summary: data.content,
         targetSection: data.target_section,
         isPinned: data.is_pinned,
-        createdAt: 'Just now',
+        createdAt: formatRelativeTime(data.created_at),
+        createdAtIso: data.created_at,
         category,
         clubId: selectedClubId,
         status: data.status,
-        imagePosterUrl: sessionSpecs.image_poster_url,
-        protocols: sessionSpecs.protocols,
-        actionLinks: sessionSpecs.action_links,
+        imagePosterUrl,
+        protocols,
+        actionLinks,
       }
 
       if (onNoticeCreated) {
@@ -247,9 +254,9 @@ export function CreateNoticeDialog({
       setPosterUrl('')
       setIsPinned(false)
       onClose()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Notice creation error:', err)
-      toast.error(err.message || 'Failed to submit notice.')
+      toast.error(getErrorMessage(err, 'Failed to submit notice.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -301,7 +308,14 @@ export function CreateNoticeDialog({
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Category</Label>
-              <Select value={category} onValueChange={(val: any) => setCategory(val)}>
+              <Select
+                value={category}
+                onValueChange={(val) =>
+                  setCategory(
+                    val as 'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
+                  )
+                }
+              >
                 <SelectTrigger className="rounded-xl border-outline-variant/60">
                   <SelectValue />
                 </SelectTrigger>
@@ -370,12 +384,13 @@ export function CreateNoticeDialog({
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   {!isScopedClassRep && <SelectItem value="ALL">All Sections (Campus-Wide)</SelectItem>}
-                  {(!isScopedClassRep || repSections.includes('A')) && (
-                    <SelectItem value="A">Section A Only</SelectItem>
-                  )}
-                  {(!isScopedClassRep || repSections.includes('B')) && (
-                    <SelectItem value="B">Section B Only</SelectItem>
-                  )}
+                  {activeSections
+                    .filter((sec) => !isScopedClassRep || repSections.includes(sec))
+                    .map((sec) => (
+                      <SelectItem key={sec} value={sec}>
+                        Section {sec} Only
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>
@@ -417,12 +432,10 @@ export function CreateNoticeDialog({
           {/* Publishing Mode Checkbox */}
           {canPublishDirectly && (
             <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/40">
-              <input
-                type="checkbox"
+              <Checkbox
                 id="directPublish"
                 checked={directPublish}
-                onChange={(e) => setDirectPublish(e.target.checked)}
-                className="w-4 h-4 rounded text-primary focus:ring-primary/30"
+                onCheckedChange={(checked) => setDirectPublish(Boolean(checked))}
               />
               <label htmlFor="directPublish" className="text-xs font-medium text-on-surface cursor-pointer">
                 <strong>Publish Immediately</strong> (Bypasses Faculty review queue since you have approval authority)

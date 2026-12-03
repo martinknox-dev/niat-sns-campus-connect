@@ -1,23 +1,21 @@
 'use client'
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import Image from 'next/image'
 import {
   Layers,
   Plus,
-  Search,
   Settings2,
   Trash2,
   RefreshCw,
   Loader2,
-  AlertCircle,
-  CheckCircle2,
-  X,
   Crown,
   Award,
   Users,
   UserPlus,
   ArrowRightLeft,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
 import { logClientAction } from '@/lib/auditLogger'
@@ -35,10 +33,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
-import { formatDateWithTime } from '@/lib/dateUtils'
-import { getInitials, slugify } from '@/lib/utils'
+import { buildClubOccupancyMap } from '@/lib/clubRoster'
+import { getErrorMessage, getInitials, slugify } from '@/lib/utils'
+import { clubSchema } from '@/lib/validations'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog'
+import { PageHeaderCard } from '@/components/shared/PageHeaderCard'
+import { FilterToolbar } from '@/components/shared/FilterToolbar'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { FormErrorAlert } from '@/components/shared/FormErrorAlert'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
 import { StudentSelectDropdown, type StudentOption } from '@/components/ui/student-select-dropdown'
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
@@ -58,19 +61,11 @@ interface ClubWithLeadership extends Club {
   member_count?: number
 }
 
-interface UserCandidate {
-  id: string
-  full_name: string
-  roll_no: string | null
-  system_role: string
-}
-
 export function ClubManagementView() {
   const [supabase] = useState(() => createClient())
-  const { user: currentProfile, refreshProfile } = useAuth()
+  const { refreshProfile } = useAuth()
 
   const [clubs, setClubs] = useState<ClubWithLeadership[]>([])
-  const [studentCandidates, setStudentCandidates] = useState<UserCandidate[]>([])
   const [occupiedMemberships, setOccupiedMemberships] = useState<
     Record<string, { clubId: string; clubName: string; role: string }>
   >({})
@@ -95,7 +90,6 @@ export function ClubManagementView() {
   // Form states
   const [actionLoading, setActionLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   // Add Form fields
   const [clubName, setClubName] = useState('')
@@ -105,7 +99,6 @@ export function ClubManagementView() {
   const [clubLogoUrl, setClubLogoUrl] = useState('')
   const [clubPresidentId, setClubPresidentId] = useState<string>('')
   const [clubVicePresidentId, setClubVicePresidentId] = useState<string>('')
-  const [candidateSearchQuery, setCandidateSearchQuery] = useState('')
 
   // Edit Form fields
   const [editName, setEditName] = useState('')
@@ -115,63 +108,17 @@ export function ClubManagementView() {
   const [editLogoUrl, setEditLogoUrl] = useState('')
   const [editPresidentId, setEditPresidentId] = useState<string>('')
   const [editVicePresidentId, setEditVicePresidentId] = useState<string>('')
-  const [editCandidateSearchQuery, setEditCandidateSearchQuery] = useState('')
-
-  const isValidUrl = (url: string) => {
-    if (!url) return true
-    try {
-      const full = url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`
-      const parsed = new URL(full)
-      return Boolean(parsed.hostname && parsed.hostname.includes('.'))
-    } catch {
-      return false
-    }
-  }
-
-  const filteredStudentCandidates = useMemo(() => {
-    const q = candidateSearchQuery.trim().toLowerCase()
-    if (!q) return studentCandidates
-    return studentCandidates.filter(
-      (s) =>
-        s.full_name?.toLowerCase().includes(q) ||
-        (s.roll_no && s.roll_no.toLowerCase().includes(q))
-    )
-  }, [studentCandidates, candidateSearchQuery])
-
-  const editFilteredCandidates = useMemo(() => {
-    const q = editCandidateSearchQuery.trim().toLowerCase()
-    if (!q) return studentCandidates
-    return studentCandidates.filter(
-      (s) =>
-        s.id === editPresidentId ||
-        s.id === editVicePresidentId ||
-        s.full_name?.toLowerCase().includes(q) ||
-        (s.roll_no && s.roll_no.toLowerCase().includes(q))
-    )
-  }, [studentCandidates, editCandidateSearchQuery, editPresidentId, editVicePresidentId])
 
   const fetchClubs = useCallback(async () => {
     try {
       setIsLoading(true)
       setErrorMessage(null)
 
-      // Fetch clubs with president and vice president profiles + membership counts
+      // Fetch clubs + membership counts, then resolve leader names via public_profile_directory
       const [{ data, error }, { data: membershipRows }] = await Promise.all([
         supabase
           .from('clubs')
-          .select(`
-            id,
-            name,
-            slug,
-            tag,
-            description,
-            logo_url,
-            president_id,
-            vice_president_id,
-            created_at,
-            president:profiles!clubs_president_id_fkey(full_name),
-            vice_president:profiles!clubs_vice_president_id_fkey(full_name)
-          `)
+          .select('id, name, slug, tag, description, logo_url, president_id, vice_president_id, created_at')
           .order('name', { ascending: true }),
         supabase.from('club_memberships').select('club_id, user_id, role'),
       ])
@@ -180,37 +127,35 @@ export function ClubManagementView() {
         console.error('Error fetching clubs:', error)
         setErrorMessage(error.message)
       } else if (data) {
-        const countMap = new Map<string, number>()
-        const clubNameById = new Map<string, string>()
-        const occupiedMap: Record<string, { clubId: string; clubName: string; role: string }> = {}
+        const typedClubs = data as Club[]
+        const leaderIds = Array.from(
+          new Set(
+            typedClubs
+              .flatMap((c) => [c.president_id, c.vice_president_id])
+              .filter((id): id is string => Boolean(id))
+          )
+        )
+        const { data: leaderProfiles } =
+          leaderIds.length > 0
+            ? await supabase
+                .from('public_profile_directory')
+                .select('id, full_name')
+                .in('id', leaderIds)
+            : { data: [] as Array<{ id: string | null; full_name: string | null }> }
 
-        data.forEach((c: any) => {
-          clubNameById.set(c.id, c.name)
-          if (c.president_id) {
-            occupiedMap[c.president_id] = { clubId: c.id, clubName: c.name, role: 'president' }
-          }
-          if (c.vice_president_id) {
-            occupiedMap[c.vice_president_id] = {
-              clubId: c.id,
-              clubName: c.name,
-              role: 'vice_president',
-            }
-          }
-        })
+        const leaderNameMap = new Map(
+          (leaderProfiles || [])
+            .filter((p): p is { id: string; full_name: string | null } => Boolean(p.id))
+            .map((p) => [p.id, p.full_name])
+        )
 
-        ;(membershipRows || []).forEach((m: { club_id: string; user_id: string; role: string }) => {
-          countMap.set(m.club_id, (countMap.get(m.club_id) || 0) + 1)
-          if (!occupiedMap[m.user_id]) {
-            occupiedMap[m.user_id] = {
-              clubId: m.club_id,
-              clubName: clubNameById.get(m.club_id) || 'Another Club',
-              role: m.role || 'member',
-            }
-          }
-        })
+        const { occupiedMap, countMap } = buildClubOccupancyMap(
+          typedClubs,
+          (membershipRows || []) as { club_id: string; user_id: string; role: string }[]
+        )
         setOccupiedMemberships(occupiedMap)
 
-        const mapped: ClubWithLeadership[] = data.map((item: any) => ({
+        const mapped: ClubWithLeadership[] = typedClubs.map((item) => ({
           id: item.id,
           name: item.name,
           slug: item.slug,
@@ -220,25 +165,16 @@ export function ClubManagementView() {
           president_id: item.president_id,
           vice_president_id: item.vice_president_id,
           created_at: item.created_at,
-          president_name: item.president?.full_name || null,
-          vice_president_name: item.vice_president?.full_name || null,
+          president_name: item.president_id ? leaderNameMap.get(item.president_id) || null : null,
+          vice_president_name: item.vice_president_id
+            ? leaderNameMap.get(item.vice_president_id) || null
+            : null,
           member_count: countMap.get(item.id) || 0,
         }))
         setClubs(mapped)
       }
-
-      // Fetch student / leader candidates for President and Vice President
-      const { data: candidateData } = await supabase
-        .from('profiles')
-        .select('id, full_name, roll_no, system_role')
-        .in('system_role', ['student', 'president', 'vice_president'])
-        .order('full_name', { ascending: true })
-
-      if (candidateData) {
-        setStudentCandidates(candidateData)
-      }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to load clubs.')
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, 'Failed to load clubs.'))
     } finally {
       setIsLoading(false)
     }
@@ -287,12 +223,7 @@ export function ClubManagementView() {
   // Auto-generate slug from name
   const handleNameChange = (val: string) => {
     setClubName(val)
-    const generated = val
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-    setClubSlug(generated)
+    setClubSlug(slugify(val))
   }
 
   const handleOpenAdd = () => {
@@ -303,9 +234,7 @@ export function ClubManagementView() {
     setClubLogoUrl('')
     setClubPresidentId('')
     setClubVicePresidentId('')
-    setCandidateSearchQuery('')
     setErrorMessage(null)
-    setSuccessMessage(null)
     setIsAddOpen(true)
   }
 
@@ -313,13 +242,17 @@ export function ClubManagementView() {
     e.preventDefault()
     setErrorMessage(null)
 
-    if (!clubName.trim() || !clubSlug.trim() || !clubTag.trim()) {
-      setErrorMessage('Club name, unique slug, and tag identifier are required.')
-      return
-    }
-
-    if (clubLogoUrl.trim() && !isValidUrl(clubLogoUrl.trim())) {
-      setErrorMessage('Please enter a valid logo URL (e.g. https://.../logo.png)')
+    const parsed = clubSchema.safeParse({
+      name: clubName,
+      slug: clubSlug,
+      tag: clubTag,
+      description: clubDescription,
+      logoUrl: clubLogoUrl,
+      presidentId: clubPresidentId,
+      vicePresidentId: clubVicePresidentId,
+    })
+    if (!parsed.success) {
+      setErrorMessage(parsed.error.issues[0]?.message || 'Invalid club details.')
       return
     }
 
@@ -344,25 +277,37 @@ export function ClubManagementView() {
       } else {
         // DB trigger trg_sync_clubs_leadership handles memberships + system_role sync; upsert as safety net
         if (clubPresidentId) {
-          await supabase.from('club_memberships').upsert(
-            {
-              club_id: newClub.id,
-              user_id: clubPresidentId,
-              role: 'president',
-            },
-            { onConflict: 'club_id,user_id' }
-          )
+          const { data: presRows, error: presErr } = await supabase
+            .from('club_memberships')
+            .upsert(
+              {
+                club_id: newClub.id,
+                user_id: clubPresidentId,
+                role: 'president',
+              },
+              { onConflict: 'club_id,user_id' }
+            )
+            .select('id')
+          if (presErr || !presRows || presRows.length === 0) {
+            toast.error(presErr?.message || 'Club created, but president membership failed to sync.')
+          }
         }
 
         if (clubVicePresidentId && clubVicePresidentId !== clubPresidentId) {
-          await supabase.from('club_memberships').upsert(
-            {
-              club_id: newClub.id,
-              user_id: clubVicePresidentId,
-              role: 'vice_president',
-            },
-            { onConflict: 'club_id,user_id' }
-          )
+          const { data: vpRows, error: vpErr } = await supabase
+            .from('club_memberships')
+            .upsert(
+              {
+                club_id: newClub.id,
+                user_id: clubVicePresidentId,
+                role: 'vice_president',
+              },
+              { onConflict: 'club_id,user_id' }
+            )
+            .select('id')
+          if (vpErr || !vpRows || vpRows.length === 0) {
+            toast.error(vpErr?.message || 'Club created, but vice president membership failed to sync.')
+          }
         }
 
         await refreshProfile()
@@ -378,12 +323,12 @@ export function ClubManagementView() {
           },
         })
 
-        setSuccessMessage(`Club "${clubName}" created successfully!`)
+        toast.success(`Club "${clubName}" created successfully!`)
         setIsAddOpen(false)
         await fetchClubs()
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to create club.')
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, 'Failed to create club.'))
     } finally {
       setActionLoading(false)
     }
@@ -398,9 +343,7 @@ export function ClubManagementView() {
     setEditLogoUrl(club.logo_url || '')
     setEditPresidentId(club.president_id || '')
     setEditVicePresidentId(club.vice_president_id || '')
-    setEditCandidateSearchQuery('')
     setErrorMessage(null)
-    setSuccessMessage(null)
     setIsEditOpen(true)
   }
 
@@ -409,19 +352,23 @@ export function ClubManagementView() {
     if (!selectedClub) return
     setErrorMessage(null)
 
-    if (!editName.trim() || !editSlug.trim() || !editTag.trim()) {
-      setErrorMessage('Club name, unique slug, and tag identifier are required.')
-      return
-    }
-
-    if (editLogoUrl.trim() && !isValidUrl(editLogoUrl.trim())) {
-      setErrorMessage('Please enter a valid logo URL (e.g. https://.../logo.png)')
+    const parsed = clubSchema.safeParse({
+      name: editName,
+      slug: editSlug,
+      tag: editTag,
+      description: editDescription,
+      logoUrl: editLogoUrl,
+      presidentId: editPresidentId,
+      vicePresidentId: editVicePresidentId,
+    })
+    if (!parsed.success) {
+      setErrorMessage(parsed.error.issues[0]?.message || 'Invalid club details.')
       return
     }
 
     setActionLoading(true)
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from('clubs')
         .update({
           name: editName.trim(),
@@ -433,9 +380,10 @@ export function ClubManagementView() {
           vice_president_id: editVicePresidentId ? editVicePresidentId : null,
         })
         .eq('id', selectedClub.id)
+        .select('id')
 
-      if (error) {
-        setErrorMessage(error.message)
+      if (error || !updatedRows || updatedRows.length === 0) {
+        setErrorMessage(error?.message || 'Club could not be updated or permission was denied.')
       } else {
         // DB triggers handle club_memberships demotion/promotion + profiles.system_role sync automatically
         await refreshProfile()
@@ -451,12 +399,12 @@ export function ClubManagementView() {
           },
         })
 
-        setSuccessMessage(`Club "${editName}" updated successfully!`)
+        toast.success(`Club "${editName}" updated successfully!`)
         setIsEditOpen(false)
         await fetchClubs()
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to update club.')
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, 'Failed to update club.'))
     } finally {
       setActionLoading(false)
     }
@@ -473,10 +421,14 @@ export function ClubManagementView() {
     setActionLoading(true)
 
     try {
-      const { error } = await supabase.from('clubs').delete().eq('id', selectedClub.id)
+      const { data: deletedRows, error } = await supabase
+        .from('clubs')
+        .delete()
+        .eq('id', selectedClub.id)
+        .select('id')
 
-      if (error) {
-        setErrorMessage(error.message)
+      if (error || !deletedRows || deletedRows.length === 0) {
+        setErrorMessage(error?.message || 'Club could not be deleted or permission was denied.')
       } else {
         await logClientAction(supabase, {
           actionType: 'club.delete',
@@ -488,12 +440,12 @@ export function ClubManagementView() {
           },
         })
 
-        setSuccessMessage(`Club "${selectedClub.name}" deleted.`)
+        toast.success(`Club "${selectedClub.name}" deleted.`)
         setIsDeleteOpen(false)
         await fetchClubs()
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to delete club.')
+    } catch (err: unknown) {
+      setErrorMessage(getErrorMessage(err, 'Failed to delete club.'))
     } finally {
       setActionLoading(false)
     }
@@ -502,100 +454,66 @@ export function ClubManagementView() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/60 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <Layers className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold font-sans text-on-surface">Club Management</h2>
-              <p className="text-sm text-on-surface-variant font-sans">
-                Create, update, and manage official campus club organizations and student leadership
-              </p>
-            </div>
-          </div>
-        </div>
+      <PageHeaderCard
+        icon={<Layers className="w-5 h-5" />}
+        title="Club Management"
+        description="Create, update, and manage official campus club organizations and student leadership"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchClubs}
+              disabled={isLoading}
+              className="rounded-xl border-outline-variant"
+            >
+              <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
 
-        <div className="flex items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={fetchClubs}
-            disabled={isLoading}
-            className="rounded-xl border-outline-variant"
-          >
-            <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
+            <Button
+              onClick={handleOpenAdd}
+              size="sm"
+              className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Add Club
+            </Button>
+          </>
+        }
+      />
 
-          <Button
-            onClick={handleOpenAdd}
-            size="sm"
-            className="bg-primary text-on-primary hover:bg-primary/90 rounded-xl shadow-xs"
-          >
-            <Plus className="w-4 h-4 mr-1.5" />
-            Add Club
-          </Button>
-        </div>
-      </div>
-
-      {/* Notifications */}
-      {successMessage && (
-        <div className="flex items-center justify-between px-4 py-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-emerald-800 dark:text-emerald-200 text-sm">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{successMessage}</span>
-          </div>
-          <button onClick={() => setSuccessMessage(null)}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="flex items-center justify-between px-4 py-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-rose-800 dark:text-rose-200 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-            <span>{errorMessage}</span>
-          </div>
-          <button onClick={() => setErrorMessage(null)}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+      <FormErrorAlert
+        message={errorMessage}
+        onDismiss={() => setErrorMessage(null)}
+        className="text-sm px-4 py-3"
+      />
 
       {/* Search Bar & Sort */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-            <Input
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search clubs, presidents, or slugs..."
-              className="pl-9 bg-surface-container-lowest rounded-xl border-outline-variant/60 text-sm"
-            />
-          </div>
-          <SortDropdown
-            options={CLUB_DEV_SORT_OPTIONS}
-            value={sortOption}
-            onChange={setSortOption}
-          />
-        </div>
-        <span className="font-mono text-xs text-on-surface-variant">
+      <FilterToolbar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search clubs, presidents, or slugs..."
+        searchMaxWidthClass="sm:max-w-xs"
+      >
+        <SortDropdown
+          options={CLUB_DEV_SORT_OPTIONS}
+          value={sortOption}
+          onChange={setSortOption}
+        />
+        <span className="font-mono text-xs text-on-surface-variant ml-auto">
           Total: <strong className="text-on-surface">{clubs.length}</strong> clubs
         </span>
-      </div>
+      </FilterToolbar>
 
       {/* Clubs Grid / Cards */}
       {isLoading ? (
         <ClubManagementGridSkeleton count={6} />
       ) : filteredClubs.length === 0 ? (
-        <div className="py-16 text-center text-on-surface-variant bg-surface-container-lowest rounded-2xl border border-outline-variant/60">
-          <Layers className="w-10 h-10 mx-auto text-outline mb-2" />
-          <p className="text-sm font-medium">No clubs found matching criteria</p>
-        </div>
+        <EmptyState
+          icon={<Layers className="w-10 h-10" />}
+          title="No clubs found matching criteria"
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredClubs.map((club) => {
@@ -609,12 +527,15 @@ export function ClubManagementView() {
                   <div className="flex items-start justify-between gap-3 mb-3">
                     {/* Club Logo / Fallback Letter Avatar */}
                     {club.logo_url ? (
-                      <img
+                      <Image
                         src={club.logo_url}
                         alt={club.name}
+                        width={48}
+                        height={48}
+                        unoptimized
                         className="w-12 h-12 rounded-xl object-cover ring-1 ring-outline-variant shrink-0"
                         onError={(e) => {
-                          ;(e.target as HTMLElement).style.display = 'none'
+                          e.currentTarget.style.display = 'none'
                         }}
                       />
                     ) : (

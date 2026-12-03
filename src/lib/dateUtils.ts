@@ -87,7 +87,7 @@ export function formatDeadlineText(deadline: Date | string): string {
   return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} • ${timeStr}`
 }
 
-export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 
 export function formatEventDateTime(
   startIso: string,
@@ -129,6 +129,28 @@ export function formatEventDateTime(
   return startStr
 }
 
+export function formatTimeWithSeconds(date?: Date | string | null): string {
+  const target = date ?? new Date()
+  const d = typeof target === 'string' ? new Date(target) : target
+  if (Number.isNaN(d.getTime())) return 'N/A'
+  let hours = d.getHours()
+  const minutes = d.getMinutes().toString().padStart(2, '0')
+  const seconds = d.getSeconds().toString().padStart(2, '0')
+  const ampm = hours >= 12 ? 'PM' : 'AM'
+  hours = hours % 12 || 12
+  return `${hours.toString().padStart(2, '0')}:${minutes}:${seconds} ${ampm}`
+}
+
+export function toDateTimeLocalInput(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`
+}
+
 export function parseDateToPicker(dateText?: string | null): string {
   if (!dateText) return ''
   const clean = dateText.replace('•', '')
@@ -161,7 +183,10 @@ export function parseToDateInput(val?: string | null): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val
   const d = new Date(val)
   if (!isNaN(d.getTime())) {
-    return d.toISOString().split('T')[0]
+    const year = d.getFullYear()
+    const month = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
   }
   return ''
 }

@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { driveItemPatchSchema } from '@/lib/validations';
+import { DRIVE_ID_REGEX, driveItemPatchSchema } from '@/lib/validations';
+import { getErrorMessage } from '@/lib/utils';
 import {
+  assertDriveFileInRootWithMetadata,
   DRIVE_FOLDER_MIME,
-  getDriveFileMetadata,
+  getDriveBucketRootFolderId,
+  getDriveRootFolderId,
   isCampusMediaAuthority,
   isDriveConfigured,
+  isGlobalMediaAdminServer,
   moveDriveItem,
   renameDriveItem,
 } from '@/lib/googleDrive';
-
-const DRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,120}$/;
 
 export async function PATCH(
   request: NextRequest,
@@ -56,9 +58,63 @@ export async function PATCH(
       );
     }
 
-    const beforeMeta = await getDriveFileMetadata(itemId);
+    const [baseRootId, campusMediaRootId] = await Promise.all([
+      Promise.resolve(getDriveRootFolderId()),
+      getDriveBucketRootFolderId('campus-media'),
+    ]);
+    if (itemId === baseRootId || itemId === campusMediaRootId) {
+      return NextResponse.json(
+        { error: 'Cannot rename or move a Campus Drive root folder.' },
+        { status: 400 }
+      );
+    }
+
+    let beforeMeta;
+    try {
+      beforeMeta = await assertDriveFileInRootWithMetadata(itemId, 'campus-media');
+    } catch {
+      return NextResponse.json(
+        { error: 'Drive item is outside the Campus Media directory.' },
+        { status: 403 }
+      );
+    }
     if (!beforeMeta) {
       return NextResponse.json({ error: 'Drive item not found.' }, { status: 404 });
+    }
+
+    const isGlobalAdmin = await isGlobalMediaAdminServer(supabase, user.id);
+    if (!isGlobalAdmin) {
+      if (beforeMeta.mimeType === DRIVE_FOLDER_MIME) {
+        const { data: ownedEvent } = await supabase
+          .from('media_events')
+          .select('id, created_by')
+          .eq('title', beforeMeta.name)
+          .maybeSingle();
+
+        if (!ownedEvent || ownedEvent.created_by !== user.id) {
+          return NextResponse.json(
+            { error: 'You can only modify event folders that you created.' },
+            { status: 403 }
+          );
+        }
+      } else {
+        const { data: ownedMedia } = await supabase
+          .from('campus_media')
+          .select('id, uploaded_by')
+          .eq('drive_file_id', itemId)
+          .maybeSingle();
+
+        const isOwner =
+          beforeMeta.appProperties?.uploadedBy === user.id ||
+          ownedMedia?.uploaded_by === user.id;
+
+        if (!isOwner) {
+          return NextResponse.json(
+            { error: 'You can only rename or move media items that you uploaded.' },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     let updated = beforeMeta;
@@ -67,44 +123,83 @@ export async function PATCH(
       updated = await renameDriveItem({
         itemId,
         newName: parsed.data.newName,
+        scopeBucket: 'campus-media',
       });
 
       if (beforeMeta.mimeType === DRIVE_FOLDER_MIME) {
-        await supabase
-          .from('campus_media')
-          .update({ event_title: updated.name })
-          .eq('event_title', beforeMeta.name);
+        const [mediaUpdateRes, eventUpdateRes] = await Promise.all([
+          supabase
+            .from('campus_media')
+            .update({ event_title: updated.name })
+            .eq('event_title', beforeMeta.name),
+          supabase
+            .from('media_events')
+            .update({ title: updated.name })
+            .eq('title', beforeMeta.name),
+        ]);
+        if (mediaUpdateRes.error || eventUpdateRes.error) {
+          return NextResponse.json(
+            { error: 'Drive folder renamed, but syncing album records failed.' },
+            { status: 500 }
+          );
+        }
       } else {
-        await supabase
+        const { error: titleUpdateErr } = await supabase
           .from('campus_media')
           .update({ title: updated.name })
           .eq('drive_file_id', itemId);
+        if (titleUpdateErr) {
+          return NextResponse.json(
+            { error: 'Drive file renamed, but syncing media title failed.' },
+            { status: 500 }
+          );
+        }
       }
     }
 
     if (parsed.data.targetFolderId) {
+      if (
+        parsed.data.removeParentId &&
+        !(beforeMeta.parents || []).includes(parsed.data.removeParentId)
+      ) {
+        return NextResponse.json(
+          { error: 'Invalid removeParentId for this Drive item.' },
+          { status: 400 }
+        );
+      }
+
       updated = await moveDriveItem({
         itemId,
         targetFolderId: parsed.data.targetFolderId,
         removeParentId: parsed.data.removeParentId,
+        scopeBucket: 'campus-media',
       });
 
       if (beforeMeta.mimeType !== DRIVE_FOLDER_MIME) {
-        const targetFolderMeta = await getDriveFileMetadata(parsed.data.targetFolderId);
+        const targetFolderMeta = await assertDriveFileInRootWithMetadata(
+          parsed.data.targetFolderId,
+          'campus-media'
+        );
         if (targetFolderMeta && targetFolderMeta.name !== 'campus-media') {
-          await supabase
+          const { error: moveSyncErr } = await supabase
             .from('campus_media')
             .update({ event_title: targetFolderMeta.name })
             .eq('drive_file_id', itemId);
+          if (moveSyncErr) {
+            return NextResponse.json(
+              { error: 'Drive file moved, but syncing album folder record failed.' },
+              { status: 500 }
+            );
+          }
         }
       }
     }
 
     return NextResponse.json({ item: updated });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Drive item PATCH error:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to update Drive item.' },
+      { error: getErrorMessage(err, 'Failed to update Drive item.') },
       { status: 500 }
     );
   }

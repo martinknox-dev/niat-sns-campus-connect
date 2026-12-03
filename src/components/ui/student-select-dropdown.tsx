@@ -16,7 +16,14 @@ import { createClient } from '@/lib/supabase/client';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { cn, getErrorMessage } from '@/lib/utils';
 import type { Database } from '@/types/database.types';
 
 export type SystemRole = Database['public']['Enums']['system_role'];
@@ -148,48 +155,63 @@ export function StudentSelectDropdown({
 
       if (!activeFetchPromise || classId) {
         activeFetchPromise = (async () => {
-          let profilesQuery = supabase
-            .from('profiles')
-            .select('id, full_name, roll_no, section, system_role, avatar_url, class_id')
-            .order('full_name', { ascending: true });
-
-          if (rolesToQuery.length > 0) {
-            profilesQuery = profilesQuery.in('system_role', rolesToQuery);
-          }
-
-          if (classId) {
-            profilesQuery = profilesQuery.eq('class_id', classId);
-          }
+          const profilesPromise = (() => {
+            let q = supabase
+              .from('public_profile_directory')
+              .select('id, full_name, roll_no, section, system_role, avatar_url, class_id')
+              .order('full_name', { ascending: true });
+            if (classId) {
+              q = q.eq('class_id', classId);
+            }
+            if (rolesToQuery.length > 0) {
+              q = q.in('system_role', rolesToQuery);
+            }
+            return q;
+          })();
 
           const [classesRes, profilesRes] = await Promise.all([
             supabase
               .from('classes')
               .select('id, department, batch_label, section, current_year, current_semester')
               .order('current_year', { ascending: true }),
-            profilesQuery,
+            profilesPromise,
           ]);
 
           const classesList: ClassFilterOption[] = (classesRes.data as ClassFilterOption[]) || [];
           const classMap = new Map<string, ClassFilterOption>();
           classesList.forEach((c) => classMap.set(c.id, c));
 
-          const formatted: StudentOption[] = (profilesRes.data || []).map((p: any) => {
-            const cls = p.class_id ? classMap.get(p.class_id) : null;
-            return {
-              id: p.id,
-              full_name: p.full_name,
-              roll_no: p.roll_no,
-              avatar_url: p.avatar_url,
-              section: p.section,
-              system_role: p.system_role,
-              class_id: p.class_id,
-              batch_label: cls?.batch_label || null,
-              current_year: cls?.current_year || null,
-              current_semester: cls?.current_semester || null,
-              department: cls?.department || null,
-              class_section: cls?.section || p.section || null,
-            };
-          });
+          type ProfileRow = {
+            id: string | null;
+            full_name: string | null;
+            roll_no: string | null;
+            section: string | null;
+            system_role: SystemRole | null;
+            avatar_url: string | null;
+            class_id?: string | null;
+          };
+          const rawProfiles = (profilesRes.data || []) as ProfileRow[];
+          const formatted: StudentOption[] = rawProfiles
+            .filter((p): p is ProfileRow & { id: string; full_name: string } =>
+              Boolean(p.id && p.full_name)
+            )
+            .map((p) => {
+              const cls = p.class_id ? classMap.get(p.class_id) : null;
+              return {
+                id: p.id,
+                full_name: p.full_name,
+                roll_no: p.roll_no,
+                avatar_url: p.avatar_url,
+                section: p.section,
+                system_role: p.system_role ?? undefined,
+                class_id: p.class_id ?? undefined,
+                batch_label: cls?.batch_label || null,
+                current_year: cls?.current_year || null,
+                current_semester: cls?.current_semester || null,
+                department: cls?.department || null,
+                class_section: cls?.section || p.section || null,
+              };
+            });
 
           return { students: formatted, classes: classesList };
         })();
@@ -204,8 +226,8 @@ export function StudentSelectDropdown({
 
       setInternalStudents(fetchedStudents);
       setAvailableClasses(fetchedClasses);
-    } catch (err: any) {
-      console.error('Failed to load students in StudentSelectDropdown:', err?.message || err);
+    } catch (err: unknown) {
+      console.error('Failed to load students in StudentSelectDropdown:', getErrorMessage(err));
     } finally {
       activeFetchPromise = null;
       setIsLoading(false);
@@ -720,18 +742,22 @@ export function StudentSelectDropdown({
 
                 {dynamicClasses.length > 1 && (
                   <div className="flex-1 min-w-[130px]">
-                    <select
-                      value={selectedClassFilter}
-                      onChange={(e) => setSelectedClassFilter(e.target.value)}
-                      className="w-full h-6 px-1.5 text-[10px] rounded bg-surface-container-lowest border border-outline-variant text-on-surface"
+                    <Select
+                      value={selectedClassFilter || 'all'}
+                      onValueChange={setSelectedClassFilter}
                     >
-                      <option value="all">All Rosters</option>
-                      {dynamicClasses.map((cls) => (
-                        <option key={cls.id} value={cls.id}>
-                          {cls.department} ({cls.section})
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full h-6 px-1.5 text-[10px] rounded bg-surface-container-lowest border-outline-variant text-on-surface">
+                        <SelectValue placeholder="All Rosters" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Rosters</SelectItem>
+                        {dynamicClasses.map((cls) => (
+                          <SelectItem key={cls.id} value={cls.id}>
+                            {cls.department} ({cls.section})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
               </div>

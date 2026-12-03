@@ -1,26 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { createEventFolderSchema } from '@/lib/validations';
+import { getErrorMessage } from '@/lib/utils';
 import {
   ensureCampusMediaEventFolder,
   isCampusMediaAuthority,
   isDriveConfigured,
 } from '@/lib/googleDrive';
 
-const createEventFolderSchema = z.object({
-  eventTitle: z
-    .string()
-    .trim()
-    .min(3, 'Event name must be at least 3 characters.')
-    .max(150, 'Event name cannot exceed 150 characters.'),
-});
-
 export async function POST(request: NextRequest) {
   try {
-    if (!isDriveConfigured()) {
-      return NextResponse.json({ folderId: null, skipped: true });
-    }
-
     const supabase = createClient();
     const {
       data: { user },
@@ -39,6 +28,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!isDriveConfigured()) {
+      return NextResponse.json({ folderId: null, skipped: true });
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = createEventFolderSchema.safeParse(body);
     if (!parsed.success) {
@@ -50,10 +43,10 @@ export async function POST(request: NextRequest) {
 
     const folderId = await ensureCampusMediaEventFolder(parsed.data.eventTitle);
     return NextResponse.json({ folderId }, { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Event Drive folder creation error:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to create event folder on Google Drive.' },
+      { error: getErrorMessage(err, 'Failed to create event folder on Google Drive.') },
       { status: 500 }
     );
   }

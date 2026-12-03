@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
+import Image from 'next/image';
 import {
   UploadCloud,
   FileText,
@@ -23,7 +24,7 @@ import {
   deleteDriveFileByUrlOrId,
   validateFileForBucket,
 } from '@/lib/storage';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage, safeExternalUrl } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export interface SupabaseFileDropzoneProps {
@@ -38,6 +39,8 @@ export interface SupabaseFileDropzoneProps {
   allowExternalUrl?: boolean;
   /** Optional hook allowing parent modals (e.g. avatar crop studio) to transform the chosen File before upload */
   onFilePickedOverride?: (file: File, completeUpload: (processedFile: File) => Promise<void>) => void;
+  /** Optional callback invoked when an already-persisted file URL is cleared or replaced (deferred deletion) */
+  onPendingDelete?: (url: string) => void;
 }
 
 export function SupabaseFileDropzone({
@@ -51,9 +54,11 @@ export function SupabaseFileDropzone({
   hint,
   allowExternalUrl = true,
   onFilePickedOverride,
+  onPendingDelete,
 }: SupabaseFileDropzoneProps) {
   const [supabase] = useState(() => createClient());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sessionUploadsRef = useRef<Set<string>>(new Set());
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -73,9 +78,16 @@ export function SupabaseFileDropzone({
           onProgress: setUploadProgress,
         });
 
+        sessionUploadsRef.current.add(result.previewUrl);
+
         if (value && value !== result.previewUrl) {
-          deleteDriveFileByUrlOrId(value);
-          removeFileByPublicUrl(supabase, bucket, value);
+          if (sessionUploadsRef.current.has(value)) {
+            sessionUploadsRef.current.delete(value);
+            deleteDriveFileByUrlOrId(value);
+            removeFileByPublicUrl(supabase, bucket, value);
+          } else {
+            onPendingDelete?.(value);
+          }
         }
 
         setUploadedFileName(fileToUpload.name);
@@ -89,17 +101,24 @@ export function SupabaseFileDropzone({
           folder,
         });
 
-        // Best-effort cleanup if replacing an earlier Supabase Storage upload in the same session
+        sessionUploadsRef.current.add(publicUrl);
+
+        // Best-effort cleanup only for unsaved uploads from this session; defer persisted files until parent commits
         if (value && value !== publicUrl) {
-          removeFileByPublicUrl(supabase, bucket, value);
+          if (sessionUploadsRef.current.has(value)) {
+            sessionUploadsRef.current.delete(value);
+            removeFileByPublicUrl(supabase, bucket, value);
+          } else {
+            onPendingDelete?.(value);
+          }
         }
 
         setUploadedFileName(fileToUpload.name);
         onChange(publicUrl);
         toast.success('File uploaded to campus storage!');
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Upload failed.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Upload failed.'));
     } finally {
       setIsUploading(false);
       setUploadProgress(0);
@@ -133,10 +152,16 @@ export function SupabaseFileDropzone({
 
   const handleClear = () => {
     if (value) {
-      if (bucket === 'learning-resources') {
-        deleteDriveFileByUrlOrId(value);
+      if (sessionUploadsRef.current.has(value)) {
+        sessionUploadsRef.current.delete(value);
+        if (bucket === 'learning-resources') {
+          deleteDriveFileByUrlOrId(value);
+        }
+        removeFileByPublicUrl(supabase, bucket, value);
+      } else {
+        // Do not delete pre-existing persisted files immediately; parent form may still cancel.
+        onPendingDelete?.(value);
       }
-      removeFileByPublicUrl(supabase, bucket, value);
     }
     setUploadedFileName(null);
     onChange('');
@@ -145,6 +170,7 @@ export function SupabaseFileDropzone({
     }
   };
 
+  const safePreviewUrl = safeExternalUrl(value);
   const displayName =
     uploadedFileName ||
     (value ? decodeURIComponent(value.split('/').pop()?.split('?')[0] || 'Uploaded file') : '');
@@ -206,7 +232,7 @@ export function SupabaseFileDropzone({
             ) : (
               <div
                 className={cn(
-                  'bg-surface-container border border-outline-variant/60 overflow-hidden shrink-0 flex items-center justify-center',
+                  'relative bg-surface-container border border-outline-variant/60 overflow-hidden shrink-0 flex items-center justify-center',
                   previewShape === 'circle'
                     ? 'w-12 h-12 rounded-full'
                     : previewShape === 'banner'
@@ -214,11 +240,18 @@ export function SupabaseFileDropzone({
                       : 'w-12 h-12 rounded-xl'
                 )}
               >
-                <img
-                  src={value}
-                  alt="Uploaded preview"
-                  className="w-full h-full object-cover"
-                />
+                {safePreviewUrl ? (
+                  <Image
+                    src={safePreviewUrl}
+                    alt="Uploaded preview"
+                    fill
+                    sizes="80px"
+                    unoptimized
+                    className="object-cover"
+                  />
+                ) : (
+                  <ImageIcon className="w-5 h-5 text-on-surface-variant" />
+                )}
               </div>
             )}
 
@@ -229,15 +262,17 @@ export function SupabaseFileDropzone({
                   {displayName}
                 </span>
               </div>
-              <a
-                href={value}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[10px] font-mono text-primary hover:underline inline-flex items-center gap-1 mt-0.5"
-              >
-                <span>Open file preview</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
+              {safePreviewUrl && (
+                <a
+                  href={safePreviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[10px] font-mono text-primary hover:underline inline-flex items-center gap-1 mt-0.5"
+                >
+                  <span>Open file preview</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              )}
             </div>
           </div>
 

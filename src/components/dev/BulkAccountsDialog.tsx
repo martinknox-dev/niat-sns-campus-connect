@@ -33,8 +33,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
+import { useActiveSections } from '@/hooks/useActiveSections'
 import { accountCreateSchema, accountUpdateSchema } from '@/lib/validations'
 import { toast } from 'sonner'
+import { getErrorMessage } from '@/lib/utils'
 import type { SystemRole } from '@/types/database.types'
 import type { ManagedAccount } from './AccountManagementView'
 
@@ -52,7 +54,7 @@ interface BulkCreateRow {
   rollNo: string
   password: string
   systemRole: SystemRole
-  section: 'A' | 'B' | 'none'
+  section: string
   clubId: string
   serverError?: string | null
 }
@@ -66,7 +68,7 @@ interface BulkEditRow {
   rollNo: string
   newPassword: string
   systemRole: SystemRole
-  section: 'A' | 'B' | 'none'
+  section: string
   clubId: string
   serverError?: string | null
 }
@@ -78,6 +80,15 @@ interface BatchRpcResultItem {
   full_name?: string
   success: boolean
   error?: string | null
+}
+
+function parseBatchRpcResults(data: unknown): BatchRpcResultItem[] {
+  if (!Array.isArray(data)) return []
+  return data.filter((item): item is BatchRpcResultItem => {
+    if (!item || typeof item !== 'object') return false
+    const record = item as Record<string, unknown>
+    return typeof record.index === 'number' && typeof record.success === 'boolean'
+  })
 }
 
 export interface BulkAccountsDialogProps {
@@ -93,7 +104,7 @@ export interface BulkAccountsDialogProps {
 
 function makeEmptyCreateRow(
   role: SystemRole = 'student',
-  section: 'A' | 'B' | 'none' = 'A',
+  section: string = 'A',
   password = ''
 ): BulkCreateRow {
   return {
@@ -110,10 +121,12 @@ function makeEmptyCreateRow(
   }
 }
 
-function normalizeSectionToken(raw: string): 'A' | 'B' | 'none' {
+function normalizeSectionToken(raw: string, validSections: string[] = ['A', 'B']): string {
   const cleaned = raw.trim().toUpperCase().replace(/^SEC(TION)?\s*/i, '')
-  if (cleaned === 'A') return 'A'
-  if (cleaned === 'B') return 'B'
+  if (!cleaned || cleaned === 'NONE' || cleaned === 'NULL' || cleaned === '-') return 'none'
+  if (validSections.includes(cleaned) || /^[A-Z0-9]{1,8}$/.test(cleaned)) {
+    return cleaned
+  }
   return 'none'
 }
 
@@ -150,6 +163,7 @@ export function BulkAccountsDialog({
   onCompleted,
 }: BulkAccountsDialogProps) {
   const [supabase] = useState(() => createClient())
+  const activeSections = useActiveSections()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Shared Create defaults
@@ -161,7 +175,7 @@ export function BulkAccountsDialog({
     [assignableRoles]
   )
   const [batchDefaultRole, setBatchDefaultRole] = useState<SystemRole>(defaultRole)
-  const [batchDefaultSection, setBatchDefaultSection] = useState<'A' | 'B' | 'none'>('A')
+  const [batchDefaultSection, setBatchDefaultSection] = useState<string>('A')
   const [batchDefaultPassword, setBatchDefaultPassword] = useState('')
   const [showPasteBox, setShowPasteBox] = useState(false)
   const [pasteText, setPasteText] = useState('')
@@ -204,7 +218,7 @@ export function BulkAccountsDialog({
           rollNo: acc.roll_no || '',
           newPassword: '',
           systemRole: acc.system_role,
-          section: (acc.section as 'A' | 'B') || 'none',
+          section: acc.section || 'none',
           clubId: acc.club_id || '',
           serverError: null,
         }))
@@ -547,7 +561,7 @@ export function BulkAccountsDialog({
         return
       }
 
-      const results = (Array.isArray(data) ? data : []) as unknown as BatchRpcResultItem[]
+      const results = parseBatchRpcResults(data)
       const succeededCount = results.filter((r) => r.success).length
       const failedItems = results.filter((r) => !r.success)
 
@@ -578,8 +592,8 @@ export function BulkAccountsDialog({
           toast.error(`All ${failedItems.length} row(s) failed. Check highlighted errors.`)
         }
       }
-    } catch (err: any) {
-      toast.error(err?.message || 'Unexpected error during bulk creation.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Unexpected error during bulk creation.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -625,7 +639,7 @@ export function BulkAccountsDialog({
         return
       }
 
-      const results = (Array.isArray(data) ? data : []) as unknown as BatchRpcResultItem[]
+      const results = parseBatchRpcResults(data)
       const succeededCount = results.filter((r) => r.success).length
       const failedItems = results.filter((r) => !r.success)
 
@@ -653,8 +667,8 @@ export function BulkAccountsDialog({
           toast.error(`Failed to update ${failedItems.length} account(s). Check row errors.`)
         }
       }
-    } catch (err: any) {
-      toast.error(err?.message || 'Unexpected error during bulk update.')
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Unexpected error during bulk update.'))
     } finally {
       setIsSubmitting(false)
     }
@@ -727,14 +741,17 @@ export function BulkAccountsDialog({
                     </Label>
                     <Select
                       value={batchDefaultSection}
-                      onValueChange={(v) => setBatchDefaultSection(v as 'A' | 'B' | 'none')}
+                      onValueChange={(v) => setBatchDefaultSection(v)}
                     >
                       <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl">
-                        <SelectItem value="A">Section A</SelectItem>
-                        <SelectItem value="B">Section B</SelectItem>
+                        {activeSections.map((sec) => (
+                          <SelectItem key={sec} value={sec}>
+                            Section {sec}
+                          </SelectItem>
+                        ))}
                         <SelectItem value="none">None</SelectItem>
                       </SelectContent>
                     </Select>
@@ -890,8 +907,11 @@ export function BulkAccountsDialog({
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
                       <SelectItem value="keep">Keep per row</SelectItem>
-                      <SelectItem value="A">Section A</SelectItem>
-                      <SelectItem value="B">Section B</SelectItem>
+                      {activeSections.map((sec) => (
+                        <SelectItem key={sec} value={sec}>
+                          Section {sec}
+                        </SelectItem>
+                      ))}
                       <SelectItem value="none">No Specific Section</SelectItem>
                     </SelectContent>
                   </Select>
@@ -1064,83 +1084,102 @@ export function BulkAccountsDialog({
                               />
                             </td>
                             <td className="py-2 px-1.5">
-                              <select
+                              <Select
                                 value={row.systemRole}
-                                onChange={(e) =>
+                                onValueChange={(value) =>
                                   setCreateRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
                                         ? {
                                             ...r,
-                                            systemRole: e.target.value as SystemRole,
+                                            systemRole: value as SystemRole,
                                             serverError: null,
                                           }
                                         : r
                                     )
                                   )
                                 }
-                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
                               >
-                                {assignableRoles.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {assignableRoles.map((opt) => (
+                                    <SelectItem key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
                             </td>
                             <td className="py-2 px-1.5">
-                              <select
+                              <Select
                                 value={row.section}
-                                onChange={(e) =>
+                                onValueChange={(value) =>
                                   setCreateRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
                                         ? {
                                             ...r,
-                                            section: e.target.value as 'A' | 'B' | 'none',
+                                            section: value as 'A' | 'B' | 'none',
                                             serverError: null,
                                           }
                                         : r
                                     )
                                   )
                                 }
-                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
                               >
-                                <option value="A">Sec A</option>
-                                <option value="B">Sec B</option>
-                                {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
-                                  <option value="none">None</option>
-                                )}
-                              </select>
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {activeSections.map((sec) => (
+                                    <SelectItem key={sec} value={sec}>
+                                      Sec {sec}
+                                    </SelectItem>
+                                  ))}
+                                  {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
+                                    <SelectItem value="none">None</SelectItem>
+                                  )}
+                                </SelectContent>
+                              </Select>
                             </td>
                             <td className="py-2 px-1.5">
-                              <select
-                                value={row.clubId}
+                              <Select
+                                value={row.clubId || '__none__'}
                                 disabled={
                                   row.systemRole === 'faculty' || row.systemRole === 'developer'
                                 }
-                                onChange={(e) =>
+                                onValueChange={(value) =>
                                   setCreateRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
-                                        ? { ...r, clubId: e.target.value, serverError: null }
+                                        ? {
+                                            ...r,
+                                            clubId: value === '__none__' ? '' : value,
+                                            serverError: null,
+                                          }
                                         : r
                                     )
                                   )
                                 }
-                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-50"
                               >
-                                <option value="">
-                                  {row.systemRole === 'president'
-                                    ? 'Required...'
-                                    : 'Optional club...'}
-                                </option>
-                                {clubsList.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.name}
-                                  </option>
-                                ))}
-                              </select>
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-50">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="__none__">
+                                    {row.systemRole === 'president'
+                                      ? 'Required...'
+                                      : 'Optional club...'}
+                                  </SelectItem>
+                                  {clubsList.map((c) => (
+                                    <SelectItem key={c.id} value={c.id}>
+                                      {c.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
                             </td>
                             <td className="py-2 px-1.5 text-center">
                               <button
@@ -1271,82 +1310,101 @@ export function BulkAccountsDialog({
                               />
                             </td>
                             <td className="py-2 px-1.5">
-                              <select
+                              <Select
                                 value={row.systemRole}
-                                onChange={(e) =>
+                                onValueChange={(value) =>
                                   setEditRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
                                         ? {
                                             ...r,
-                                            systemRole: e.target.value as SystemRole,
+                                            systemRole: value as SystemRole,
                                             serverError: null,
                                           }
                                         : r
                                     )
                                   )
                                 }
-                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
                               >
-                                {assignableRoles.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {assignableRoles.map((opt) => (
+                                    <SelectItem key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
                             </td>
                             <td className="py-2 px-1.5">
-                              <select
+                              <Select
                                 value={row.section}
-                                onChange={(e) =>
+                                onValueChange={(value) =>
                                   setEditRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
                                         ? {
                                             ...r,
-                                            section: e.target.value as 'A' | 'B' | 'none',
+                                            section: value as 'A' | 'B' | 'none',
                                             serverError: null,
                                           }
                                         : r
                                     )
                                   )
                                 }
-                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface"
                               >
-                                <option value="A">Sec A</option>
-                                <option value="B">Sec B</option>
-                                {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
-                                  <option value="none">None</option>
-                                )}
-                              </select>
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {activeSections.map((sec) => (
+                                    <SelectItem key={sec} value={sec}>
+                                      Sec {sec}
+                                    </SelectItem>
+                                  ))}
+                                  {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
+                                    <SelectItem value="none">None</SelectItem>
+                                  )}
+                                </SelectContent>
+                              </Select>
                             </td>
                             <td className="py-2 px-1.5">
-                              <select
-                                value={row.clubId}
+                              <Select
+                                value={row.clubId || '__none__'}
                                 disabled={
                                   row.systemRole !== 'president' &&
                                   row.systemRole !== 'vice_president'
                                 }
-                                onChange={(e) =>
+                                onValueChange={(value) =>
                                   setEditRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
-                                        ? { ...r, clubId: e.target.value, serverError: null }
+                                        ? {
+                                            ...r,
+                                            clubId: value === '__none__' ? '' : value,
+                                            serverError: null,
+                                          }
                                         : r
                                     )
                                   )
                                 }
-                                className="w-full h-8 px-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-45"
                               >
-                                <option value="">
-                                  {row.systemRole === 'president' ? 'Required...' : 'None'}
-                                </option>
-                                {clubsList.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.name}
-                                  </option>
-                                ))}
-                              </select>
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-45">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="__none__">
+                                    {row.systemRole === 'president' ? 'Required...' : 'None'}
+                                  </SelectItem>
+                                  {clubsList.map((c) => (
+                                    <SelectItem key={c.id} value={c.id}>
+                                      {c.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
                             </td>
                             <td className="py-2 px-1.5">
                               <Input

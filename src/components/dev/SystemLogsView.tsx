@@ -4,27 +4,19 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   ScrollText,
   Search,
-  Filter,
   RefreshCw,
-  Loader2,
   Terminal,
   Shield,
   GraduationCap,
   Laptop,
-  Smartphone,
-  Globe,
-  Monitor,
-  Calendar,
   Clock,
-  Layers,
-  FileCheck2,
-  CheckCircle2,
-  X,
   ChevronRight,
-  Info,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { SystemLogsTableSkeleton } from '@/components/skeletons/CampusSkeletons'
+import { PageHeaderCard } from '@/components/shared/PageHeaderCard'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { RoleBadge } from '@/components/shared/RoleBadge'
 import type { SystemAuditLogRow } from '@/types/database.types'
 import {
   Dialog,
@@ -37,6 +29,15 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { formatDateWithTime, formatRelativeTime } from '@/lib/dateUtils'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
+import type { Json } from '@/types/database.types'
+
+function getMetadataField(metadata: Json | null, key: string): string | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return null
+  }
+  const value = (metadata as Record<string, Json | undefined>)[key]
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
 
 export type LogSortOption = 'newest' | 'oldest' | 'action-asc'
 
@@ -154,22 +155,11 @@ export function SystemLogsView() {
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/60 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <ScrollText className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold font-sans text-on-surface">System Audit Logs</h2>
-              <p className="text-sm text-on-surface-variant font-sans">
-                Real-time forensic telemetry of authentication, modifications, and administrative actions
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
+      <PageHeaderCard
+        icon={<ScrollText className="w-5 h-5" />}
+        title="System Audit Logs"
+        description="Real-time forensic telemetry of authentication, modifications, and administrative actions"
+        actions={
           <Button
             variant="outline"
             size="sm"
@@ -180,8 +170,8 @@ export function SystemLogsView() {
             <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
@@ -243,17 +233,14 @@ export function SystemLogsView() {
         {isLoading ? (
           <SystemLogsTableSkeleton rows={6} />
         ) : filteredLogs.length === 0 ? (
-          <div className="py-16 text-center text-on-surface-variant">
-            <ScrollText className="w-10 h-10 mx-auto text-outline mb-2" />
-            <p className="text-sm font-medium">No audit events match your filter criteria</p>
-          </div>
+          <EmptyState
+            icon={<ScrollText className="w-10 h-10" />}
+            title="No audit events match your filter criteria"
+            className="border-0 rounded-none py-16"
+          />
         ) : (
           <div className="divide-y divide-surface-container">
-            {filteredLogs.map((log) => {
-              const meta = (log.metadata || {}) as Record<string, any>
-              const deviceType = meta.device_type || 'Desktop'
-
-              return (
+            {filteredLogs.map((log) => (
                 <div
                   key={log.id}
                   onClick={() => handleRowClick(log)}
@@ -273,18 +260,7 @@ export function SystemLogsView() {
                           {log.actor_name}
                         </span>
 
-                        {/* Actor Role Pill */}
-                        <span
-                          className={`font-mono text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                            log.actor_role === 'developer'
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : log.actor_role === 'faculty'
-                                ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
-                                : 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
-                          }`}
-                        >
-                          {log.actor_role.toUpperCase()}
-                        </span>
+                        <RoleBadge role={log.actor_role} variant="compact" className="rounded-full uppercase" />
 
                         {/* Action Type Badge */}
                         <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary uppercase font-bold">
@@ -317,8 +293,7 @@ export function SystemLogsView() {
                     </div>
                   </div>
                 </div>
-              )
-            })}
+              ))}
           </div>
         )}
       </div>
@@ -377,52 +352,52 @@ export function SystemLogsView() {
               </div>
 
               {/* Client & Device Telemetry */}
-              {selectedLog.metadata && typeof selectedLog.metadata === 'object' && (
+              {selectedLog.metadata && typeof selectedLog.metadata === 'object' && !Array.isArray(selectedLog.metadata) && (
                 <div className="p-4 rounded-xl bg-surface-container-low border border-surface-container space-y-2">
                   <h4 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
                     <Laptop className="w-3.5 h-3.5" />
                     Device &amp; Telemetry
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    {(selectedLog.metadata as any).device_type && (
+                    {getMetadataField(selectedLog.metadata, 'device_type') && (
                       <div>
                         <span className="text-on-surface-variant block">Device Form Factor:</span>
                         <strong className="text-on-surface">
-                          {(selectedLog.metadata as any).device_type}
+                          {getMetadataField(selectedLog.metadata, 'device_type')}
                         </strong>
                       </div>
                     )}
-                    {(selectedLog.metadata as any).platform && (
+                    {getMetadataField(selectedLog.metadata, 'platform') && (
                       <div>
                         <span className="text-on-surface-variant block">Platform / OS:</span>
                         <span className="font-mono text-on-surface">
-                          {(selectedLog.metadata as any).platform}
+                          {getMetadataField(selectedLog.metadata, 'platform')}
                         </span>
                       </div>
                     )}
-                    {(selectedLog.metadata as any).screen_resolution && (
+                    {getMetadataField(selectedLog.metadata, 'screen_resolution') && (
                       <div>
                         <span className="text-on-surface-variant block">Screen Resolution:</span>
                         <span className="font-mono text-on-surface">
-                          {(selectedLog.metadata as any).screen_resolution}
+                          {getMetadataField(selectedLog.metadata, 'screen_resolution')}
                         </span>
                       </div>
                     )}
-                    {(selectedLog.metadata as any).language && (
+                    {getMetadataField(selectedLog.metadata, 'language') && (
                       <div>
                         <span className="text-on-surface-variant block">Client Language:</span>
                         <span className="font-mono text-on-surface">
-                          {(selectedLog.metadata as any).language}
+                          {getMetadataField(selectedLog.metadata, 'language')}
                         </span>
                       </div>
                     )}
                   </div>
 
-                  {(selectedLog.metadata as any).user_agent && (
+                  {getMetadataField(selectedLog.metadata, 'user_agent') && (
                     <div className="pt-2 border-t border-surface-container text-xs">
                       <span className="text-on-surface-variant block mb-1">User Agent:</span>
                       <p className="font-mono text-[11px] bg-surface-container-lowest p-2 rounded-lg border border-surface-container text-on-surface break-all">
-                        {(selectedLog.metadata as any).user_agent}
+                        {getMetadataField(selectedLog.metadata, 'user_agent')}
                       </p>
                     </div>
                   )}

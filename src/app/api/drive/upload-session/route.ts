@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { BUCKET_CONFIG } from '@/lib/storage';
+import { validateDriveFileSpec } from '@/lib/storage';
 import { driveUploadSessionSchema } from '@/lib/validations';
+import { getErrorMessage } from '@/lib/utils';
 import {
   getUserMediaAccessServer,
   initiateDriveResumableUpload,
@@ -44,39 +45,79 @@ export async function POST(request: NextRequest) {
 
     const { fileName, mimeType, fileSize, bucket, eventTitle } = parsed.data;
     if (bucket === 'campus-media') {
-      const access = await getUserMediaAccessServer(supabase, user.id);
+      const [access, seasonRes] = await Promise.all([
+        getUserMediaAccessServer(supabase, user.id),
+        supabase
+          .from('media_season_config')
+          .select('is_open')
+          .eq('id', true)
+          .maybeSingle(),
+      ]);
+
       if (!access.upload && !access.manage) {
         return NextResponse.json(
           { error: 'You do not have permission to upload Campus Media.' },
           { status: 403 }
         );
       }
+
+      if (seasonRes.error || !seasonRes.data?.is_open) {
+        return NextResponse.json(
+          { error: 'Campus Media uploads are currently closed for this season.' },
+          { status: 403 }
+        );
+      }
+
+      const trimmedEventTitle = eventTitle?.trim();
+      if (!trimmedEventTitle) {
+        return NextResponse.json(
+          { error: 'An active Campus Media event album must be selected before uploading.' },
+          { status: 400 }
+        );
+      }
+
+      const { data: matchingEvents, error: eventLookupError } = await supabase
+        .from('media_events')
+        .select('id, is_open, closes_at')
+        .eq('title', trimmedEventTitle)
+        .limit(1);
+
+      if (eventLookupError) {
+        return NextResponse.json(
+          { error: 'Unable to verify media event upload window.' },
+          { status: 500 }
+        );
+      }
+
+      const targetEvent = matchingEvents?.[0];
+      const isPastClose =
+        Boolean(targetEvent?.closes_at) &&
+        new Date(targetEvent!.closes_at!).getTime() <= Date.now();
+      if (!targetEvent || !targetEvent.is_open || isPastClose) {
+        return NextResponse.json(
+          { error: 'Submissions for this event album are closed or unavailable.' },
+          { status: 403 }
+        );
+      }
     }
 
-    const config = BUCKET_CONFIG[bucket];
-    if (fileSize > config.maxSizeBytes) {
-      return NextResponse.json(
-        {
-          error: `File "${fileName}" exceeds the ${config.maxSizeLabel} limit.`,
-        },
-        { status: 400 }
-      );
+    const specError = validateDriveFileSpec({
+      bucket,
+      fileName,
+      mimeType,
+      fileSize,
+    });
+    if (specError) {
+      return NextResponse.json({ error: specError }, { status: 400 });
     }
 
     const normalizedMime = mimeType.toLowerCase();
     const isPdfFallback =
-      bucket === 'learning-resources' && fileName.toLowerCase().endsWith('.pdf');
-    const isAllowedMime =
-      isPdfFallback || config.acceptedMimePrefixes.includes(normalizedMime);
-
-    if (!isAllowedMime) {
-      return NextResponse.json(
-        {
-          error: `Unsupported file type. Allowed: ${config.friendlyTypes}.`,
-        },
-        { status: 400 }
-      );
-    }
+      bucket === 'learning-resources' &&
+      fileName.toLowerCase().endsWith('.pdf') &&
+      (!normalizedMime ||
+        normalizedMime === 'application/pdf' ||
+        normalizedMime === 'application/octet-stream');
 
     const origin = request.headers.get('origin');
     const { uploadUrl } = await initiateDriveResumableUpload({
@@ -86,14 +127,15 @@ export async function POST(request: NextRequest) {
       bucket,
       eventTitle,
       origin,
+      requestOrigin: request.nextUrl.origin,
       uploadedBy: user.id,
     });
 
     return NextResponse.json({ uploadUrl });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Drive upload-session error:', err);
     return NextResponse.json(
-      { error: err?.message || 'Failed to initiate Google Drive upload session.' },
+      { error: getErrorMessage(err, 'Failed to initiate Google Drive upload session.') },
       { status: 500 }
     );
   }

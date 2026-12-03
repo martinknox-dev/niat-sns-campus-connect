@@ -10,7 +10,15 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SlidersHorizontal, RotateCcw, Check, Building2, Users, Layers, Image as ImageIcon } from 'lucide-react';
+import { useActiveSections } from '@/hooks/useActiveSections';
 
 export interface AccountFilterState {
   roles: string[]; // 'student', 'president', 'vice_president', 'faculty', 'developer'. [] means all
@@ -47,6 +55,7 @@ export function AccountFilterDialog({
   onFiltersChange,
   clubsList,
 }: AccountFilterDialogProps) {
+  const activeSections = useActiveSections();
   const [localFilters, setLocalFilters] = React.useState<AccountFilterState>(filters);
 
   React.useEffect(() => {
@@ -156,20 +165,26 @@ export function AccountFilterDialog({
               <Building2 className="w-3.5 h-3.5 text-primary" />
               <span>Club Affiliation</span>
             </label>
-            <select
-              value={localFilters.club}
-              onChange={(e) => setLocalFilters((prev) => ({ ...prev, club: e.target.value }))}
-              aria-label="Filter by Club Affiliation"
-              className="w-full bg-surface-container-low text-on-surface font-sans text-xs px-3.5 py-2.5 rounded-xl border border-outline-variant/60 focus:outline-none focus:ring-2 focus:ring-primary/20"
+            <Select
+              value={localFilters.club || 'all'}
+              onValueChange={(value) => setLocalFilters((prev) => ({ ...prev, club: value }))}
             >
-              <option value="all">All Accounts (Any Club)</option>
-              <option value="none">No Club Assigned (Independent)</option>
-              {clubsList.map((club) => (
-                <option key={club.id} value={club.name}>
-                  {club.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Filter by Club Affiliation"
+                className="w-full h-9 bg-surface-container-low text-on-surface font-sans text-xs rounded-xl border-outline-variant/60"
+              >
+                <SelectValue placeholder="All Accounts (Any Club)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Accounts (Any Club)</SelectItem>
+                <SelectItem value="none">No Club Assigned (Independent)</SelectItem>
+                {clubsList.filter((club) => Boolean(club.name)).map((club) => (
+                  <SelectItem key={club.id} value={club.name}>
+                    {club.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* 3. Class / Section */}
@@ -181,8 +196,7 @@ export function AccountFilterDialog({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { id: 'all', label: 'All' },
-                { id: 'A', label: 'Sec A' },
-                { id: 'B', label: 'Sec B' },
+                ...activeSections.map((sec) => ({ id: sec, label: `Sec ${sec}` })),
                 { id: 'none', label: 'None' },
               ].map((s) => {
                 const isAll = s.id === 'all';

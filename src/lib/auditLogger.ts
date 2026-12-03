@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export interface LogActionParams {
+interface LogActionParams {
   actionType: string
   category: 'auth' | 'account' | 'club' | 'post' | 'compliance' | 'system'
   description: string
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 }
 
 export async function logClientAction(
@@ -17,7 +17,7 @@ export async function logClientAction(
       ? {
           user_agent: navigator.userAgent,
           platform:
-            (navigator as any).userAgentData?.platform ||
+            (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
             navigator.platform ||
             'Unknown',
           language: navigator.language,

@@ -29,7 +29,7 @@ export async function requestBrowserNotificationPermission(): Promise<Notificati
   }
 }
 
-export interface BrowserNotificationOptions {
+interface BrowserNotificationOptions {
   title: string;
   body: string;
   icon?: string;
