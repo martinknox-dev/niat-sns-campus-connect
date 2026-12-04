@@ -13,6 +13,7 @@ import {
 } from '@/lib/storage';
 import { optionalHttpUrlSchema } from '@/lib/validations';
 import { getErrorMessage } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import type { ResourceItem, ResourceSortOption, ResourceTypeFilter } from '../types';
 
 export function useResources() {
@@ -28,7 +29,8 @@ export function useResources() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<ResourceTypeFilter>('all');
-  const [selectedSubject, setSelectedSubject] = useState<string>('All');
+  const [selectedSubject, setSelectedSubject] = useState<string>('all');
+  const [semesterFilter, setSemesterFilter] = useState<string>('all');
   const [sortOption, setSortOption] = useState<ResourceSortOption>('newest');
 
   const [activeVideo, setActiveVideo] = useState<{
@@ -43,11 +45,11 @@ export function useResources() {
 
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [formTitle, setFormTitle] = useState('');
-  const [formType, setFormType] = useState<'youtube' | 'pdf' | 'article' | 'drive'>('youtube');
+  const [formType, setFormType] = useState<'youtube' | 'pdf' | 'article' | 'drive' | ''>('');
   const [formUrl, setFormUrl] = useState('');
-  const [formSubject, setFormSubject] = useState('Web Development');
+  const [formSubject, setFormSubject] = useState('');
   const [customSubject, setCustomSubject] = useState('');
-  const [formSemester, setFormSemester] = useState('ALL');
+  const [formSemester, setFormSemester] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -176,11 +178,11 @@ export function useResources() {
 
   const handleOpenShare = () => {
     setFormTitle('');
-    setFormType('youtube');
+    setFormType('');
     setFormUrl('');
-    setFormSubject('Web Development');
+    setFormSubject('');
     setCustomSubject('');
-    setFormSemester('ALL');
+    setFormSemester('');
     setFormDescription('');
     setFormError(null);
     setIsShareOpen(true);
@@ -188,6 +190,10 @@ export function useResources() {
 
   const handleSaveResource = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formType) {
+      setFormError('Please select a resource format.');
+      return;
+    }
     if (!formTitle.trim() || !formUrl.trim()) {
       setFormError('Title and URL are required.');
       return;
@@ -224,7 +230,7 @@ export function useResources() {
         resource_type: formType,
         url: urlValidation.data,
         subject_tag: resolvedSubject,
-        semester_target: formSemester,
+        semester_target: formSemester || 'ALL',
         created_by: user?.id || null,
       });
 
@@ -285,6 +291,29 @@ export function useResources() {
     }
   };
 
+  const availableTypes = useMemo(
+    () => extractDistinctOptions(resources.map((r) => r.resource_type)),
+    [resources]
+  );
+
+  const subjectOptions = useMemo(
+    () =>
+      extractDistinctOptions(resources.map((r) => r.subject_tag)).map((subj) => ({
+        value: subj,
+        label: subj,
+      })),
+    [resources]
+  );
+
+  const semesterOptions = useMemo(
+    () =>
+      extractDistinctOptions(resources.map((r) => r.semester_target)).map((sem) => ({
+        value: sem,
+        label: sem === 'ALL' ? 'All Semesters' : sem,
+      })),
+    [resources]
+  );
+
   const filteredResources = useMemo(() => {
     return resources
       .filter((item) => {
@@ -301,7 +330,11 @@ export function useResources() {
           return false;
         }
 
-        if (selectedSubject !== 'All' && item.subject_tag !== selectedSubject) {
+        if (selectedSubject !== 'all' && item.subject_tag !== selectedSubject) {
+          return false;
+        }
+
+        if (semesterFilter !== 'all' && (item.semester_target || '') !== semesterFilter) {
           return false;
         }
 
@@ -316,11 +349,14 @@ export function useResources() {
         }
         return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       });
-  }, [resources, searchTerm, selectedType, selectedSubject, sortOption]);
+  }, [resources, searchTerm, selectedType, selectedSubject, semesterFilter, sortOption]);
 
   return {
     user,
     canModerateResources,
+    availableTypes,
+    subjectOptions,
+    semesterOptions,
     filteredResources,
     resourceViewStats,
     recordResourceView,
@@ -331,6 +367,8 @@ export function useResources() {
     setSelectedType,
     selectedSubject,
     setSelectedSubject,
+    semesterFilter,
+    setSemesterFilter,
     sortOption,
     setSortOption,
     activeVideo,

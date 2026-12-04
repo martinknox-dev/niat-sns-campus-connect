@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Building2,
   Calendar,
@@ -226,6 +227,24 @@ export function OpportunityCard({
               targetTitle={item.title}
               stat={viewStat}
             />
+
+            {item.participation_type === 'Team' && (
+              <Button
+                asChild
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full text-xs gap-1 border-secondary/30 bg-secondary/10 text-secondary hover:bg-secondary/20"
+              >
+                <Link
+                  href={`/teams?create=1&event=${encodeURIComponent(item.title)}&sourceType=opportunity&sourceId=${encodeURIComponent(item.id)}`}
+                  title="Create a squad post in Team Finder for this opportunity"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Find Team</span>
+                </Link>
+              </Button>
+            )}
 
             <Button
               type="button"

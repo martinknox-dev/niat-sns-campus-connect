@@ -31,7 +31,9 @@ import {
   Calendar,
   Loader2,
   Send,
+  UserCog,
 } from 'lucide-react';
+import { AccountSettingsTab } from './AccountSettingsTab';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import {
@@ -57,7 +59,7 @@ import {
 } from '@/lib/fcmClient';
 import { sendTestPushNotification } from '@/app/actions/notifications';
 
-export type SettingsTab = 'general' | 'notifications' | 'devices';
+export type SettingsTab = 'account' | 'general' | 'notifications' | 'devices';
 
 interface SettingsDialogProps {
   isOpen: boolean;
@@ -192,15 +194,21 @@ export function SettingsDialog({
       setPrefBrowserNotifs(true);
 
       // Attempt background push subscription via FCM
+      let fcmRegistered = false;
       if (hasFcmConfig) {
         const res = await subscribeToPushNotifications(userId);
         if (res.success) {
+          fcmRegistered = true;
           setIsFcmSubscribed(true);
+        } else if (res.error) {
+          toast.warning(`Desktop alerts enabled, but background push setup failed: ${res.error}`);
         }
       }
 
       playCampusSound('success', true);
-      toast.success('Push notifications are now active on this device!');
+      if (fcmRegistered || !hasFcmConfig) {
+        toast.success('Push notifications are now active on this device!');
+      }
       showBrowserNotification({
         title: 'NIAT Campus Connect',
         body: 'Push notifications are successfully active on this device. 🔔',
@@ -331,7 +339,7 @@ export function SettingsDialog({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-3xl w-[95vw] max-h-[92dvh] flex flex-col p-0 overflow-hidden bg-surface-container-lowest border border-outline-variant/60 rounded-2xl sm:rounded-3xl shadow-2xl">
+        <DialogContent className="max-w-4xl w-[95vw] max-h-[92dvh] flex flex-col p-0 overflow-hidden bg-surface-container-lowest border border-outline-variant/60 rounded-2xl sm:rounded-3xl shadow-2xl">
           {/* Header */}
           <DialogHeader className="p-4 sm:p-6 pb-3 sm:pb-4 border-b border-surface-container shrink-0 text-left">
             <div className="flex items-center gap-3">
@@ -343,7 +351,7 @@ export function SettingsDialog({
                   Settings &amp; Preferences
                 </DialogTitle>
                 <DialogDescription className="text-xs text-on-surface-variant font-sans">
-                  Manage display theme, notifications, and authenticated linked devices
+                  Manage your account, password, Google linking, theme, notifications, and linked devices
                 </DialogDescription>
               </div>
             </div>
@@ -353,6 +361,19 @@ export function SettingsDialog({
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
             {/* Sidebar Tab List */}
             <div className="w-full md:w-60 p-3 sm:p-4 border-b md:border-b-0 md:border-r border-surface-container bg-surface-container-low/40 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-visible shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab('account')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-sans text-sm font-medium transition-colors shrink-0 ${
+                  activeTab === 'account'
+                    ? 'bg-primary text-on-primary shadow-xs'
+                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
+              >
+                <UserCog className="w-4 h-4 shrink-0" />
+                <span>Account Settings</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setActiveTab('general')}
@@ -406,6 +427,11 @@ export function SettingsDialog({
 
             {/* Tab Content Panel */}
             <div className="flex-1 p-4 sm:p-6 overflow-y-auto">
+              {/* TAB 0: ACCOUNT SETTINGS */}
+              {activeTab === 'account' && (
+                <AccountSettingsTab onCloseDialog={onClose} />
+              )}
+
               {/* TAB 1: GENERAL & THEME */}
               {activeTab === 'general' && (
                 <div className="space-y-6">

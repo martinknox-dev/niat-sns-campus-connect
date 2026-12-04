@@ -9,6 +9,7 @@ import { logClientAction } from '@/lib/auditLogger';
 import { usePostViews } from '@/hooks/usePostViews';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { getErrorMessage } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import type { ShowcaseProject, ShowcaseSortOption } from '../types';
 
 let showcaseMemoryCache: ShowcaseProject[] | null = null;
@@ -23,7 +24,7 @@ export function useShowcaseVault() {
   const { user, isDeveloper, canAccessReports, hasPermission } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
   const canManage = isDeveloper || hasPermission('action.vault.manage');
-  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
+  const canReport = isDeveloper || (!canAccessReports && !isFaculty);
   const [supabase] = useState(() => createClient());
 
   const [projects, setProjects] = useState<ShowcaseProject[]>(
@@ -39,6 +40,8 @@ export function useShowcaseVault() {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<ShowcaseSortOption>('stars-desc');
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [techFilter, setTechFilter] = useState('all');
+  const [teamFilter, setTeamFilter] = useState('all');
 
   const [formDialogMode, setFormDialogMode] = useState<'create' | 'edit' | null>(null);
   const [editingItem, setEditingItem] = useState<ShowcaseProject | null>(null);
@@ -291,15 +294,32 @@ export function useShowcaseVault() {
   const dynamicCategories = useMemo(
     () => [
       'All',
-      ...Array.from(
-        new Set(
-          projects
-            .filter((p) => p.status === 'published' || canManage)
-            .map((p) => p.category)
-            .filter(Boolean)
-        )
+      ...extractDistinctOptions(
+        projects
+          .filter((p) => p.status === 'published' || canManage)
+          .map((p) => p.category)
       ),
     ],
+    [projects, canManage]
+  );
+
+  const techOptions = useMemo(
+    () =>
+      extractDistinctOptions(
+        projects
+          .filter((p) => p.status === 'published' || canManage)
+          .flatMap((p) => p.tech_stack || [])
+      ).map((tech) => ({ value: tech, label: tech })),
+    [projects, canManage]
+  );
+
+  const teamOptions = useMemo(
+    () =>
+      extractDistinctOptions(
+        projects
+          .filter((p) => p.status === 'published' || canManage)
+          .map((p) => p.team)
+      ).map((team) => ({ value: team, label: team })),
     [projects, canManage]
   );
 
@@ -333,6 +353,17 @@ export function useShowcaseVault() {
           return false;
         }
 
+        if (
+          techFilter !== 'all' &&
+          !(item.tech_stack || []).some((t) => t.toLowerCase() === techFilter.toLowerCase())
+        ) {
+          return false;
+        }
+
+        if (teamFilter !== 'all' && item.team !== teamFilter) {
+          return false;
+        }
+
         return true;
       })
       .sort((a, b) => {
@@ -349,7 +380,7 @@ export function useShowcaseVault() {
             return 0;
         }
       });
-  }, [projects, searchTerm, selectedCategories, canManage, sortOption]);
+  }, [projects, searchTerm, selectedCategories, techFilter, teamFilter, canManage, sortOption]);
 
   return {
     user,
@@ -366,6 +397,12 @@ export function useShowcaseVault() {
     sortOption,
     setSortOption,
     selectedCategories,
+    techFilter,
+    setTechFilter,
+    techOptions,
+    teamFilter,
+    setTeamFilter,
+    teamOptions,
     dynamicCategories,
     pendingCount,
     formDialogMode,

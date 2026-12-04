@@ -83,7 +83,7 @@ export function EventFormDialog({
   const [title, setTitle] = useState('');
   const [club, setClub] = useState('');
   const [customClubInput, setCustomClubInput] = useState('');
-  const [category, setCategory] = useState<string>('General');
+  const [category, setCategory] = useState<string>('');
   const [venueType, setVenueType] = useState<string>('');
   const [customVenueInput, setCustomVenueInput] = useState('');
   const [timePicker, setTimePicker] = useState('');
@@ -153,10 +153,10 @@ export function EventFormDialog({
         const match = availableClubs.find(
           (c) => c.name.toLowerCase() === lockedClubName.toLowerCase()
         );
-        setCategory(match?.tag || 'General');
+        setCategory(match?.tag || '');
       } else {
         setClub('');
-        setCategory('General');
+        setCategory('');
       }
       setCustomClubInput('');
       setVenueType('');
@@ -356,7 +356,7 @@ export function EventFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
             {mode === 'create' ? (

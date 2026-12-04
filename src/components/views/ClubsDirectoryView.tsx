@@ -15,8 +15,10 @@ import { ClubsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { FilterToolbar } from '@/components/shared/FilterToolbar';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { getInitials } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown';
 import type { Club } from '@/types/database.types';
 
@@ -50,6 +52,8 @@ export function ClubsDirectoryView() {
   const [isLoading, setIsLoading] = useState(() => !clubsMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<ClubDirectorySortOption>('name-asc');
+  const [tagFilter, setTagFilter] = useState('all');
+  const [leadershipFilter, setLeadershipFilter] = useState('all');
   const [activeClubForMembers, setActiveClubForMembers] = useState<ClubWithLeadership | null>(null);
 
   const fetchClubs = useCallback(async () => {
@@ -112,8 +116,30 @@ export function ClubsDirectoryView() {
     fetchClubs();
   }, [fetchClubs]);
 
+  const tagOptions = extractDistinctOptions(clubs.map((c) => c.tag)).map((tag) => ({
+    value: tag,
+    label: tag,
+  }));
+
+  const leadershipOptions = (() => {
+    const hasBoth = clubs.some((c) => Boolean(c.president_id && c.vice_president_id));
+    const hasPartial = clubs.some((c) => !c.president_id || !c.vice_president_id);
+    const opts: Array<{ value: string; label: string }> = [];
+    if (hasBoth) opts.push({ value: 'complete', label: 'Full Leadership' });
+    if (hasPartial) opts.push({ value: 'open_roles', label: 'Open Officer Slots' });
+    return opts;
+  })();
+
   const filtered = clubs
     .filter((club) => {
+      if (tagFilter !== 'all' && (club.tag || '') !== tagFilter) return false;
+      if (leadershipFilter === 'complete' && (!club.president_id || !club.vice_president_id)) {
+        return false;
+      }
+      if (leadershipFilter === 'open_roles' && club.president_id && club.vice_president_id) {
+        return false;
+      }
+
       const query = searchTerm.toLowerCase();
       const matchesName = club.name.toLowerCase().includes(query);
       const matchesSlug = (club.slug || '').toLowerCase().includes(query);
@@ -166,6 +192,20 @@ export function ClubsDirectoryView() {
         searchMaxWidthClass="max-w-lg"
         className="justify-start"
       >
+        <FacetSelect
+          label="Category"
+          value={tagFilter}
+          onChange={setTagFilter}
+          options={tagOptions}
+          allLabel="All Categories"
+        />
+        <FacetSelect
+          label="Leadership"
+          value={leadershipFilter}
+          onChange={setLeadershipFilter}
+          options={leadershipOptions}
+          allLabel="All Clubs"
+        />
         <SortDropdown
           options={CLUB_DIRECTORY_SORT_OPTIONS}
           value={sortOption}

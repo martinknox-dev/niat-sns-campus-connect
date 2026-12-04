@@ -44,7 +44,7 @@ export interface ResourceDialogsProps {
   onShareOpenChange: (open: boolean) => void;
   formTitle: string;
   onFormTitleChange: (val: string) => void;
-  formType: 'youtube' | 'pdf' | 'article' | 'drive';
+  formType: 'youtube' | 'pdf' | 'article' | 'drive' | '';
   onFormTypeChange: (val: 'youtube' | 'pdf' | 'article' | 'drive') => void;
   formUrl: string;
   onFormUrlChange: (val: string) => void;
@@ -186,7 +186,7 @@ export function ResourceDialogs({
       )}
 
       <Dialog open={isShareOpen} onOpenChange={onShareOpenChange}>
-        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-primary" />
@@ -281,9 +281,9 @@ export function ResourceDialogs({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">Subject / Domain</Label>
-                <Select value={formSubject} onValueChange={onFormSubjectChange}>
+                <Select value={formSubject || undefined} onValueChange={onFormSubjectChange}>
                   <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
-                    <SelectValue />
+                    <SelectValue placeholder="Select subject..." />
                   </SelectTrigger>
                   <SelectContent>
                     {POPULAR_SUBJECTS.filter((s) => s !== 'All').map((subj) => (
@@ -298,9 +298,9 @@ export function ResourceDialogs({
 
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">Target Semester</Label>
-                <Select value={formSemester} onValueChange={onFormSemesterChange}>
+                <Select value={formSemester || undefined} onValueChange={onFormSemesterChange}>
                   <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
-                    <SelectValue />
+                    <SelectValue placeholder="Select semester..." />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ALL">All Semesters</SelectItem>

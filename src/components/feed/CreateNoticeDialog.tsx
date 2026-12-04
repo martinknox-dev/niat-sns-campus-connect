@@ -25,6 +25,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useActiveSections } from '@/hooks/useActiveSections'
 import { createClient } from '@/lib/supabase/client'
 import { logClientAction } from '@/lib/auditLogger'
+import { dispatchCampusPushNotification } from '@/app/actions/notifications'
 import { noticeSchema } from '@/lib/validations'
 import { toast } from 'sonner'
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
@@ -58,7 +59,7 @@ export function CreateNoticeDialog({
   const defaultSection: TargetAudience =
     isScopedClassRep && repSections[0]
       ? (repSections[0].toUpperCase() as TargetAudience)
-      : 'ALL'
+      : ''
   const canPublishDirectly = isDeveloper || hasPermission('action.notices.publish')
   const [supabase] = useState(() => createClient())
 
@@ -74,13 +75,13 @@ export function CreateNoticeDialog({
   const [targetSection, setTargetSection] = useState<TargetAudience>(defaultSection)
 
   useEffect(() => {
-    if (isScopedClassRep && repSections[0] && (repSections[0] === 'A' || repSections[0] === 'B')) {
-      setTargetSection(repSections[0] as TargetAudience)
+    if (isScopedClassRep && repSections[0]) {
+      setTargetSection(repSections[0].toUpperCase() as TargetAudience)
     }
   }, [isScopedClassRep, repSections])
   const [category, setCategory] = useState<
-    'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
-  >('announcements')
+    '' | 'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
+  >('')
   const [isPinned, setIsPinned] = useState(false)
   const [directPublish, setDirectPublish] = useState(canPublishDirectly)
 
@@ -103,13 +104,10 @@ export function CreateNoticeDialog({
         if (!error && data) {
           if (isDeveloper || isFaculty || canPublishDirectly) {
             setClubs(data)
-            if (data.length > 0 && !selectedClubId) {
-              setSelectedClubId(data[0].id)
-            }
           } else {
             const manageable = data.filter((c) => canManageClub(c.id))
             setClubs(manageable)
-            if (manageable.length > 0 && !selectedClubId) {
+            if (manageable.length === 1 && !selectedClubId) {
               setSelectedClubId(manageable[0].id)
             }
           }
@@ -227,7 +225,7 @@ export function CreateNoticeDialog({
         isPinned: data.is_pinned,
         createdAt: formatRelativeTime(data.created_at),
         createdAtIso: data.created_at,
-        category,
+        category: category || 'announcements',
         clubId: selectedClubId,
         status: data.status,
         imagePosterUrl,
@@ -239,6 +237,17 @@ export function CreateNoticeDialog({
         onNoticeCreated(newNotice)
       }
 
+      if (initialStatus === 'published') {
+        void dispatchCampusPushNotification({
+          category: 'notices',
+          title: `${clubName}: ${data.title}`,
+          body: data.content.slice(0, 140),
+          url: `/#notice-${data.id}`,
+          targetSection: data.target_section,
+          tag: `notice-${data.id}`,
+        })
+      }
+
       toast.success(
         initialStatus === 'published'
           ? 'Notice published live to student feeds!'
@@ -247,6 +256,9 @@ export function CreateNoticeDialog({
 
       // Reset fields
       setTitle('')
+      setSelectedClubId('')
+      setCategory('')
+      setTargetSection(defaultSection)
       setCircularNo('')
       setContent('')
       setVenueCheckIn('')
@@ -307,9 +319,11 @@ export function CreateNoticeDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Category</Label>
+              <Label className="text-xs font-semibold text-on-surface">
+                Category <span className="text-rose-500">*</span>
+              </Label>
               <Select
-                value={category}
+                value={category || undefined}
                 onValueChange={(val) =>
                   setCategory(
                     val as 'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
@@ -317,7 +331,7 @@ export function CreateNoticeDialog({
                 }
               >
                 <SelectTrigger className="rounded-xl border-outline-variant/60">
-                  <SelectValue />
+                  <SelectValue placeholder="Select category..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   <SelectItem value="announcements">Announcements</SelectItem>
@@ -373,14 +387,16 @@ export function CreateNoticeDialog({
           {/* Target Section & Controls */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">Target Section Scope</Label>
+              <Label className="text-xs font-semibold text-on-surface">
+                Target Section Scope <span className="text-rose-500">*</span>
+              </Label>
               <Select
-                value={targetSection}
+                value={targetSection || undefined}
                 onValueChange={(val: TargetAudience) => setTargetSection(val)}
                 disabled={isScopedClassRep}
               >
                 <SelectTrigger className="rounded-xl border-outline-variant/60">
-                  <SelectValue />
+                  <SelectValue placeholder="Select target audience..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   {!isScopedClassRep && <SelectItem value="ALL">All Sections (Campus-Wide)</SelectItem>}

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, User, Smartphone, Sliders, LogOut, Sparkles } from 'lucide-react';
+import { ChevronDown, Smartphone, Sliders, LogOut, Sparkles, UserCog } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,8 +16,8 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { SettingsDialog, SettingsTab } from '@/components/modals/SettingsDialog';
-import { EditProfileDialog } from '@/components/modals/EditProfileDialog';
 import { fetchUserDevices } from '@/lib/deviceTracker';
+import { toast } from 'sonner';
 
 interface UserProfileMenuProps {
   student: StudentProfile;
@@ -25,9 +25,8 @@ interface UserProfileMenuProps {
 
 export function UserProfileMenu({ student }: UserProfileMenuProps) {
   const router = useRouter();
-  const { user: authProfile, authUser, signOut } = useAuth();
+  const { user: authProfile, authUser, refreshProfile, signOut } = useAuth();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   const [activeDevicesCount, setActiveDevicesCount] = useState<number>(student.activeDevicesCount ?? 1);
 
@@ -69,6 +68,46 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
       }
     });
   }, [userId]);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const requestedTab = params.get('settings');
+      const googleStatus = params.get('google');
+      const reason = params.get('reason');
+
+      if (
+        requestedTab === 'account' ||
+        requestedTab === 'general' ||
+        requestedTab === 'notifications' ||
+        requestedTab === 'devices'
+      ) {
+        setSettingsTab(requestedTab);
+        setIsSettingsOpen(true);
+
+        if (googleStatus === 'linked') {
+          toast.success('Google account linked to your campus profile!');
+          refreshProfile();
+          const supabase = createClient();
+          logClientAction(supabase, {
+            actionType: 'account.google_link',
+            category: 'account',
+            description: `${fullName} linked a Google account to their campus profile`,
+          });
+        } else if (googleStatus === 'error') {
+          toast.error(
+            reason && reason !== 'oauth_failed'
+              ? decodeURIComponent(reason)
+              : 'Could not link Google account. Make sure this Google account is not already used elsewhere.'
+          );
+        }
+
+        window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+      }
+    } catch {
+      // Ignore URL query parsing errors
+    }
+  }, [fullName, refreshProfile]);
 
   const handleOpenSettings = (tab: SettingsTab) => {
     setSettingsTab(tab);
@@ -146,11 +185,11 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
           </DropdownMenuItem>
 
           <DropdownMenuItem
-            onClick={() => setIsEditProfileOpen(true)}
+            onClick={() => handleOpenSettings('account')}
             className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
           >
-            <User className="w-4 h-4 text-secondary shrink-0" />
-            <span className="font-medium">Quick Avatar &amp; Name</span>
+            <UserCog className="w-4 h-4 text-secondary shrink-0" />
+            <span className="font-medium">Account Settings</span>
           </DropdownMenuItem>
 
           <DropdownMenuItem
@@ -193,12 +232,6 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
         onClose={() => setIsSettingsOpen(false)}
         initialTab={settingsTab}
         onDevicesCountChange={(count) => setActiveDevicesCount(count)}
-      />
-
-      {/* Self-Service Profile & Interactive Avatar Studio */}
-      <EditProfileDialog
-        isOpen={isEditProfileOpen}
-        onClose={() => setIsEditProfileOpen(false)}
       />
     </>
   );

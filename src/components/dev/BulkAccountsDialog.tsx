@@ -37,6 +37,7 @@ import { useActiveSections } from '@/hooks/useActiveSections'
 import { accountCreateSchema, accountUpdateSchema } from '@/lib/validations'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/utils'
+import { storeAccountSecretAction } from '@/app/actions/auth'
 import type { SystemRole } from '@/types/database.types'
 import type { ManagedAccount } from './AccountManagementView'
 
@@ -562,6 +563,19 @@ export function BulkAccountsDialog({
       }
 
       const results = parseBatchRpcResults(data)
+      const secretEntries = results
+        .filter((r) => r.success && r.user_id)
+        .map((r) => {
+          const matchedRow = activeEntries[r.index]?.row
+          return matchedRow?.password && r.user_id
+            ? { userId: r.user_id, password: matchedRow.password }
+            : null
+        })
+        .filter((entry): entry is { userId: string; password: string } => entry !== null)
+      if (secretEntries.length > 0) {
+        void storeAccountSecretAction(secretEntries)
+      }
+
       const succeededCount = results.filter((r) => r.success).length
       const failedItems = results.filter((r) => !r.success)
 
@@ -623,10 +637,7 @@ export function BulkAccountsDialog({
         system_role: row.systemRole,
         new_email: row.email.trim() || null,
         new_password: row.newPassword ? row.newPassword : null,
-        club_id:
-          row.systemRole === 'president' || row.systemRole === 'vice_president'
-            ? row.clubId || null
-            : null,
+        club_id: row.clubId || null,
         avatar_url: null,
       }))
 
@@ -640,6 +651,19 @@ export function BulkAccountsDialog({
       }
 
       const results = parseBatchRpcResults(data)
+      const secretEntries = results
+        .filter((r) => r.success && r.user_id)
+        .map((r) => {
+          const matchedRow = editRows[r.index]
+          return matchedRow?.newPassword && r.user_id
+            ? { userId: r.user_id, password: matchedRow.newPassword }
+            : null
+        })
+        .filter((entry): entry is { userId: string; password: string } => entry !== null)
+      if (secretEntries.length > 0) {
+        void storeAccountSecretAction(secretEntries)
+      }
+
       const succeededCount = results.filter((r) => r.success).length
       const failedItems = results.filter((r) => !r.success)
 
@@ -919,7 +943,7 @@ export function BulkAccountsDialog({
 
                 <div className="space-y-1 min-w-[160px]">
                   <Label className="text-[11px] font-semibold text-on-surface-variant">
-                    Set Club (President/VP)
+                    Set Club
                   </Label>
                   <Select value={bulkApplyClubId} onValueChange={setBulkApplyClubId}>
                     <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
@@ -1147,9 +1171,6 @@ export function BulkAccountsDialog({
                             <td className="py-2 px-1.5">
                               <Select
                                 value={row.clubId || '__none__'}
-                                disabled={
-                                  row.systemRole === 'faculty' || row.systemRole === 'developer'
-                                }
                                 onValueChange={(value) =>
                                   setCreateRows((prev) =>
                                     prev.map((r) =>
@@ -1164,7 +1185,7 @@ export function BulkAccountsDialog({
                                   )
                                 }
                               >
-                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-50">
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1232,7 +1253,7 @@ export function BulkAccountsDialog({
                       <th className="py-2.5 px-2">Institutional Email</th>
                       <th className="py-2.5 px-2 w-[140px]">Role</th>
                       <th className="py-2.5 px-2 w-[105px]">Section</th>
-                      <th className="py-2.5 px-2 w-[165px]">Club (Leader)</th>
+                      <th className="py-2.5 px-2 w-[165px]">Club</th>
                       <th className="py-2.5 px-2">New Password</th>
                       <th className="py-2.5 px-2 w-10 text-center">Drop</th>
                     </tr>
@@ -1373,10 +1394,6 @@ export function BulkAccountsDialog({
                             <td className="py-2 px-1.5">
                               <Select
                                 value={row.clubId || '__none__'}
-                                disabled={
-                                  row.systemRole !== 'president' &&
-                                  row.systemRole !== 'vice_president'
-                                }
                                 onValueChange={(value) =>
                                   setEditRows((prev) =>
                                     prev.map((r) =>
@@ -1391,7 +1408,7 @@ export function BulkAccountsDialog({
                                   )
                                 }
                               >
-                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface disabled:opacity-45">
+                                <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>

@@ -33,6 +33,7 @@ import {
   validateFileForBucket,
 } from '@/lib/storage';
 import { getErrorMessage, isValidUuid } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import { toast } from 'sonner';
 
 export function useMediaHub() {
@@ -163,6 +164,7 @@ export function useMediaHub() {
   const [selectedEventFolder, setSelectedEventFolder] = useState<string>('All');
   const [galleryGrouping, setGalleryGrouping] = useState<'grid' | 'by-event'>('grid');
   const [selectedType, setSelectedType] = useState<MediaType>('all');
+  const [uploaderFilter, setUploaderFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Lightbox Modal state
@@ -486,11 +488,31 @@ export function useMediaHub() {
     [mediaEvents, selectedUploadEventId]
   );
 
+  const availableCategories = useMemo(
+    () => extractDistinctOptions(mediaItems.map((m) => m.albumCategory)),
+    [mediaItems]
+  );
+
+  const availableMediaTypes = useMemo(
+    () => extractDistinctOptions(mediaItems.map((m) => m.mediaType)),
+    [mediaItems]
+  );
+
+  const uploaderOptions = useMemo(
+    () =>
+      extractDistinctOptions(mediaItems.map((m) => m.uploadedBy?.name)).map((name) => ({
+        value: name,
+        label: name,
+      })),
+    [mediaItems]
+  );
+
   const filteredMedia = useMemo(() => {
     return mediaItems.filter((item) => {
       if (selectedCategory !== 'All' && item.albumCategory !== selectedCategory) return false;
       if (selectedEventFolder !== 'All' && item.eventTitle !== selectedEventFolder) return false;
       if (selectedType !== 'all' && item.mediaType !== selectedType) return false;
+      if (uploaderFilter !== 'all' && item.uploadedBy?.name !== uploaderFilter) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const matches =
@@ -502,7 +524,7 @@ export function useMediaHub() {
       }
       return true;
     });
-  }, [mediaItems, selectedCategory, selectedEventFolder, selectedType, searchTerm]);
+  }, [mediaItems, selectedCategory, selectedEventFolder, selectedType, uploaderFilter, searchTerm]);
 
   const groupedByEvent = useMemo(() => {
     const map = new Map<string, Array<{ item: MediaItem; flatIndex: number }>>();
@@ -910,6 +932,11 @@ export function useMediaHub() {
     setGalleryGrouping,
     selectedType,
     setSelectedType,
+    uploaderFilter,
+    setUploaderFilter,
+    uploaderOptions,
+    availableCategories,
+    availableMediaTypes,
     searchTerm,
     setSearchTerm,
     eventFolders,

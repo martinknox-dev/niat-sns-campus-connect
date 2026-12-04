@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Users,
   Sparkles,
@@ -34,6 +35,7 @@ export interface SquadCardProps {
   messages: PostMessage[];
   currentUserId?: string;
   canModify: boolean;
+  canManageRequests?: boolean;
   onOpenDiscussion: (post: TeamPost) => void;
   onViewMembers: (post: TeamPost) => void;
   onRequestJoin: (post: TeamPost) => void;
@@ -52,6 +54,7 @@ export function SquadCard({
   messages,
   currentUserId,
   canModify,
+  canManageRequests,
   onOpenDiscussion,
   onViewMembers,
   onRequestJoin,
@@ -79,10 +82,25 @@ export function SquadCard({
         <div className="space-y-3">
           {/* Top Row: Event Tag & Capacity */}
           <div className="flex items-start justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold">
-              <Calendar className="h-3 w-3 shrink-0" />
-              <span className="truncate max-w-[180px]">{post.event}</span>
-            </span>
+            {post.source_type && post.source_id ? (
+              <Link
+                href={
+                  post.source_type === 'event'
+                    ? `/events#event-${encodeURIComponent(post.source_id)}`
+                    : `/opportunities#opportunity-${encodeURIComponent(post.source_id)}`
+                }
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary hover:bg-primary/20 text-[11px] font-bold transition-colors"
+                title={`View linked ${post.source_type}`}
+              >
+                <Calendar className="h-3 w-3 shrink-0" />
+                <span className="truncate max-w-[180px]">{post.event}</span>
+              </Link>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold">
+                <Calendar className="h-3 w-3 shrink-0" />
+                <span className="truncate max-w-[180px]">{post.event}</span>
+              </span>
+            )}
 
             <div className="flex items-center gap-1.5 shrink-0">
               <PostViewBadge
@@ -209,7 +227,7 @@ export function SquadCard({
 
         {/* Action Row */}
         <div className="flex items-center gap-2">
-          {isAuthor ? (
+          {(isAuthor || canManageRequests) && (
             <Button
               type="button"
               variant="outline"
@@ -223,7 +241,8 @@ export function SquadCard({
                 <span className="ml-1 inline-flex h-2 w-2 rounded-full bg-primary animate-pulse" />
               )}
             </Button>
-          ) : isInvited ? (
+          )}
+          {!isAuthor && (isInvited ? (
             <Button
               type="button"
               size="sm"
@@ -266,7 +285,7 @@ export function SquadCard({
               <UserPlus className="h-3.5 w-3.5" />
               {isFull ? 'Squad Full' : 'Request Join'}
             </Button>
-          )}
+          ))}
 
           <Button
             type="button"

@@ -28,6 +28,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useActiveSections } from '@/hooks/useActiveSections'
 import { ROLE_METADATA } from '@/lib/permissions'
 import { cn, getErrorMessage } from '@/lib/utils'
+import { revealAccountSecretAction, storeAccountSecretAction } from '@/app/actions/auth'
 import { AccountTableSkeleton } from '@/components/skeletons/CampusSkeletons'
 import { AccountFilterDialog, AccountFilterState, INITIAL_ACCOUNT_FILTERS } from './AccountFilterDialog'
 import { BulkAccountsDialog } from './BulkAccountsDialog'
@@ -72,6 +73,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { FormErrorAlert } from '@/components/shared/FormErrorAlert'
 import { useHashHighlight } from '@/hooks/useHashHighlight'
 import { RoleBadge } from '@/components/shared/RoleBadge'
+import { useCampusFilterFacets } from '@/hooks/useCampusFilterFacets'
 import { SectionBadge } from '@/components/shared/SectionBadge'
 import { toast } from 'sonner'
 import type { SystemRole } from '@/types/database.types'
@@ -82,12 +84,14 @@ export interface ManagedAccount {
   email: string | null
   roll_no: string | null
   niat_id: string | null
-  section: 'A' | 'B' | null
+  section: string | null
+  class_id?: string | null
   system_role: SystemRole
   avatar_url: string | null
   created_at: string
   club_id?: string | null
   club_name?: string | null
+  club_role?: string | null
 }
 
 interface ClubOption {
@@ -99,6 +103,7 @@ interface ClubOption {
 export function AccountManagementView() {
   const [supabase] = useState(() => createClient())
   const activeSections = useActiveSections()
+  const { classById } = useCampusFilterFacets()
   const { user: currentProfile, authUser, isDeveloper, hasPermission, callerMinPriority } = useAuth()
   const canManageAccounts = isDeveloper || hasPermission('action.accounts.manage')
 
@@ -141,6 +146,9 @@ export function AccountManagementView() {
       Number(filterMatrix.roles.length > 0) +
       Number(filterMatrix.club !== 'all') +
       Number(filterMatrix.sections.length > 0) +
+      Number(filterMatrix.years.length > 0) +
+      Number(filterMatrix.batches.length > 0) +
+      Number(filterMatrix.departments.length > 0) +
       Number(filterMatrix.avatarStatus !== 'all')
     )
   }, [filterMatrix])
@@ -160,20 +168,22 @@ export function AccountManagementView() {
   const [actionLoading, setActionLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  // Create Form fields
-  const [formRole, setFormRole] = useState<SystemRole>('student')
+  // Create Form fields (no prefilled defaults)
+  const [formRole, setFormRole] = useState<SystemRole | ''>('')
   const [formName, setFormName] = useState('')
   const [formEmail, setFormEmail] = useState('')
   const [formPassword, setFormPassword] = useState('')
   const [formRollNo, setFormRollNo] = useState('')
   const [formNiatId, setFormNiatId] = useState('')
-  const [formSection, setFormSection] = useState<string>('A')
+  const [formSection, setFormSection] = useState<string>('')
   const [formClubId, setFormClubId] = useState<string>('')
   const [formAvatarUrl, setFormAvatarUrl] = useState('')
 
   // Password visibility states
   const [showCreatePassword, setShowCreatePassword] = useState(false)
   const [showEditPassword, setShowEditPassword] = useState(false)
+  const [editPasswordDirty, setEditPasswordDirty] = useState(false)
+  const [editStoredSecret, setEditStoredSecret] = useState<string | null>(null)
 
   // Edit Form fields
   const [editRole, setEditRole] = useState<SystemRole>('student')
@@ -220,7 +230,31 @@ export function AccountManagementView() {
 
   useEffect(() => {
     fetchAccounts()
-  }, [fetchAccounts])
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(() => {
+        void fetchAccounts()
+      }, 350)
+    }
+
+    const channel = supabase
+      .channel('realtime:accounts_club_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleSync)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, scheduleSync)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_memberships' },
+        scheduleSync
+      )
+      .subscribe()
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      supabase.removeChannel(channel)
+    }
+  }, [fetchAccounts, supabase])
 
   useHashHighlight({
     prefix: '#account-',
@@ -253,9 +287,27 @@ export function AccountManagementView() {
       if (filterMatrix.sections.length > 0) {
         const matchSection = filterMatrix.sections.some((sec) => {
           if (sec === 'none') return !acc.section
-          return acc.section === sec
+          return (acc.section || '').toUpperCase() === sec.toUpperCase()
         })
         if (!matchSection) return false
+      }
+
+      // Academic Year / Batch / Department filters
+      const classFacet = acc.class_id ? classById.get(acc.class_id) : undefined
+      if (filterMatrix.years.length > 0) {
+        if (!classFacet || !filterMatrix.years.includes(String(classFacet.current_year))) {
+          return false
+        }
+      }
+      if (filterMatrix.batches.length > 0) {
+        if (!classFacet || !filterMatrix.batches.includes(classFacet.batch_label)) {
+          return false
+        }
+      }
+      if (filterMatrix.departments.length > 0) {
+        if (!classFacet || !filterMatrix.departments.includes(classFacet.department)) {
+          return false
+        }
       }
 
       // Avatar filter
@@ -299,16 +351,16 @@ export function AccountManagementView() {
           return 0
       }
     })
-  }, [accounts, searchTerm, filterMatrix, sortOption])
+  }, [accounts, searchTerm, filterMatrix, sortOption, classById])
 
   const handleOpenCreate = () => {
-    setFormRole('student')
+    setFormRole('')
     setFormName('')
     setFormEmail('')
     setFormPassword('')
     setFormRollNo('')
     setFormNiatId('')
-    setFormSection('A')
+    setFormSection('')
     setFormClubId('')
     setFormAvatarUrl('')
     setShowCreatePassword(false)
@@ -319,6 +371,13 @@ export function AccountManagementView() {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMessage(null)
+
+    if (!formRole) {
+      const msg = 'Please select an access role.'
+      setErrorMessage(msg)
+      toast.error(msg)
+      return
+    }
 
     const parseResult = accountCreateSchema.safeParse({
       fullName: formName,
@@ -341,7 +400,7 @@ export function AccountManagementView() {
 
     if (
       (formRole === 'student' || formRole === 'president' || formRole === 'vice_president') &&
-      formSection === 'none'
+      (!formSection || formSection === 'none')
     ) {
       setErrorMessage('Section is mandatory for students and club leaders.')
       toast.error('Section is mandatory for students and club leaders.')
@@ -350,7 +409,7 @@ export function AccountManagementView() {
 
     setActionLoading(true)
     try {
-      const { error } = await supabase.rpc('admin_create_account', {
+      const { data: createdUserId, error } = await supabase.rpc('admin_create_account', {
         p_email: formEmail.trim(),
         p_password: formPassword,
         p_full_name: formName.trim(),
@@ -366,6 +425,11 @@ export function AccountManagementView() {
         setErrorMessage(error.message)
         toast.error(error.message)
       } else {
+        if (typeof createdUserId === 'string' && formPassword) {
+          void storeAccountSecretAction([
+            { userId: createdUserId, password: formPassword },
+          ])
+        }
         toast.success(`Account for ${formName} successfully created!`)
         setIsCreateOpen(false)
         await fetchAccounts()
@@ -388,17 +452,30 @@ export function AccountManagementView() {
     setEditSection(acc.section || 'none')
     setEditNewEmail(acc.email || '')
     setEditNewPassword('')
+    setEditPasswordDirty(false)
+    setEditStoredSecret(null)
     setShowEditPassword(false)
     setEditClubId(acc.club_id || '')
     setEditAvatarUrl(acc.avatar_url || '')
     setErrorMessage(null)
     setIsEditOpen(true)
+
+    if (isDeveloper) {
+      void revealAccountSecretAction(acc.id).then((res) => {
+        if (res.value) {
+          setEditStoredSecret(res.value)
+        }
+      })
+    }
   }
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedAccount) return
     setErrorMessage(null)
+
+    const effectiveNewPassword =
+      editPasswordDirty && editNewPassword.trim() ? editNewPassword.trim() : ''
 
     const parseResult = accountUpdateSchema.safeParse({
       fullName: editName,
@@ -407,7 +484,7 @@ export function AccountManagementView() {
       niatId: editNiatId,
       section: editSection,
       newEmail: editNewEmail || '',
-      newPassword: editNewPassword || '',
+      newPassword: effectiveNewPassword,
       clubId: editClubId,
       avatarUrl: editAvatarUrl,
     })
@@ -428,7 +505,7 @@ export function AccountManagementView() {
         p_niat_id: editNiatId.trim(),
         p_section: editSection === 'none' ? '' : editSection,
         p_system_role: editRole,
-        p_new_password: editNewPassword.trim() || undefined,
+        p_new_password: effectiveNewPassword || undefined,
         p_new_email: editNewEmail.trim() || undefined,
         p_club_id: editClubId || undefined,
         p_avatar_url: editAvatarUrl.trim(),
@@ -438,6 +515,11 @@ export function AccountManagementView() {
         setErrorMessage(error.message)
         toast.error(error.message)
       } else {
+        if (effectiveNewPassword) {
+          void storeAccountSecretAction([
+            { userId: selectedAccount.id, password: effectiveNewPassword },
+          ])
+        }
         toast.success('Account updated successfully!')
         setIsEditOpen(false)
         await fetchAccounts()
@@ -767,7 +849,7 @@ export function AccountManagementView() {
                           {acc.club_name && (
                             <span className="font-sans text-[11px] text-on-surface-variant flex items-center gap-1">
                               <Building2 className="w-3 h-3 text-secondary shrink-0" />
-                              <span className="truncate max-w-[150px]">{acc.club_name}</span>
+                              <span className="truncate max-w-[160px]">{acc.club_name}</span>
                             </span>
                           )}
                         </div>
@@ -863,7 +945,7 @@ export function AccountManagementView() {
 
       {/* CREATE ACCOUNT DIALOG */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface">
               Create Campus Account
@@ -880,11 +962,11 @@ export function AccountManagementView() {
                 Access Role <span className="text-rose-500">*</span>
               </Label>
               <Select
-                value={formRole}
+                value={formRole || undefined}
                 onValueChange={(val) => setFormRole(val as SystemRole)}
               >
                 <SelectTrigger className="rounded-xl border-outline-variant">
-                  <SelectValue placeholder="Select system role" />
+                  <SelectValue placeholder="Select system role..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   {assignableRoles.map((opt) => (
@@ -896,36 +978,42 @@ export function AccountManagementView() {
               </Select>
             </div>
 
-            {/* Club Assignment if President or Vice President */}
-            {(formRole === 'president' || formRole === 'vice_president') && (
-              <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
-                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-primary" />
-                  Assigned Club {formRole === 'president' && <span className="text-rose-500">*</span>}
-                </Label>
-                <Select
-                  value={formClubId || '__none__'}
-                  onValueChange={(value) => setFormClubId(value === '__none__' ? '' : value)}
-                >
-                  <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
-                    <SelectValue placeholder="Select a Club to Lead..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Select a Club to Lead...</SelectItem>
-                    {clubsList.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-[11px] text-on-surface-variant">
-                  {formRole === 'president'
-                    ? 'A President must be assigned to an active club or General Council.'
-                    : 'Vice President assignment is optional but recommended.'}
-                </p>
-              </div>
-            )}
+            {/* Club Assignment (Synced for Students, Leaders & Staff) */}
+            <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
+              <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-primary" />
+                Assigned Club {formRole === 'president' && <span className="text-rose-500">*</span>}
+              </Label>
+              <Select
+                value={formClubId || undefined}
+                onValueChange={(value) => setFormClubId(value === '__none__' ? '' : value)}
+              >
+                <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
+                  <SelectValue
+                    placeholder={
+                      formRole === 'president'
+                        ? 'Select a Club to Lead...'
+                        : 'Select a Club (Optional)...'
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">No Club Assigned (Independent)</SelectItem>
+                  {clubsList.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-on-surface-variant">
+                {formRole === 'president'
+                  ? 'A President must be assigned to an active club or General Council.'
+                  : formRole === 'vice_president'
+                    ? 'Vice President assignment is optional but recommended.'
+                    : 'Optionally enroll this account directly as a member of a campus club.'}
+              </p>
+            </div>
 
             {/* Full Name */}
             <div className="space-y-1.5">
@@ -1031,11 +1119,11 @@ export function AccountManagementView() {
                 )}
               </div>
               <Select
-                value={formSection}
+                value={formSection || undefined}
                 onValueChange={(val) => setFormSection(val)}
               >
                 <SelectTrigger className="rounded-xl border-outline-variant">
-                  <SelectValue placeholder="Select section" />
+                  <SelectValue placeholder="Select section..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   {(formRole === 'developer' || formRole === 'faculty') && (
@@ -1091,7 +1179,7 @@ export function AccountManagementView() {
 
       {/* EDIT ACCOUNT DIALOG */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface">
               Edit Account Details
@@ -1137,31 +1225,35 @@ export function AccountManagementView() {
               </Select>
             </div>
 
-            {/* Club Assignment if President or Vice President */}
-            {(editRole === 'president' || editRole === 'vice_president') && (
-              <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
-                <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-primary" />
-                  Assigned Club {editRole === 'president' && <span className="text-rose-500">*</span>}
-                </Label>
-                <Select
-                  value={editClubId || '__none__'}
-                  onValueChange={(value) => setEditClubId(value === '__none__' ? '' : value)}
-                >
-                  <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
-                    <SelectValue placeholder="Select a Club to Lead..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Select a Club to Lead...</SelectItem>
-                    {clubsList.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            {/* Club Assignment (Synced for Students, Leaders & Staff) */}
+            <div className="space-y-1.5 p-3 rounded-xl bg-surface-container-low border border-surface-container">
+              <Label className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-primary" />
+                Assigned Club {editRole === 'president' && <span className="text-rose-500">*</span>}
+              </Label>
+              <Select
+                value={editClubId || '__none__'}
+                onValueChange={(value) => setEditClubId(value === '__none__' ? '' : value)}
+              >
+                <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
+                  <SelectValue
+                    placeholder={
+                      editRole === 'president'
+                        ? 'Select a Club to Lead...'
+                        : 'Select a Club (Optional)...'
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">No Club Assigned (Independent)</SelectItem>
+                  {clubsList.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name} {c.slug === 'general-council' ? '(General Club)' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
             {/* NIAT ID (Mandatory) & Roll / Register Number */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1271,8 +1363,17 @@ export function AccountManagementView() {
                 <div className="relative">
                   <Input
                     type={showEditPassword ? 'text' : 'password'}
-                    value={editNewPassword}
-                    onChange={(e) => setEditNewPassword(e.target.value)}
+                    value={
+                      editPasswordDirty
+                        ? editNewPassword
+                        : isDeveloper && showEditPassword && editStoredSecret
+                          ? editStoredSecret
+                          : editNewPassword
+                    }
+                    onChange={(e) => {
+                      setEditPasswordDirty(true)
+                      setEditNewPassword(e.target.value)
+                    }}
                     placeholder="Leave blank to keep existing password"
                     className="rounded-xl border-outline-variant text-sm pr-10"
                   />

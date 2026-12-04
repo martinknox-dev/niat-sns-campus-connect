@@ -9,6 +9,7 @@ import { logClientAction } from '@/lib/auditLogger';
 import { usePostViews } from '@/hooks/usePostViews';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { getErrorMessage, safeExternalUrl } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import type { OpportunityItem, OpportunitySortOption } from '../types';
 
 let opportunitiesMemoryCache: OpportunityItem[] | null = null;
@@ -23,7 +24,7 @@ export function useOpportunities() {
   const { user, isDeveloper, canAccessReports, hasPermission } = useAuth();
   const isFaculty = user?.system_role === 'faculty';
   const canManage = isDeveloper || hasPermission('action.opportunities.manage');
-  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
+  const canReport = isDeveloper || (!canAccessReports && !isFaculty);
   const [supabase] = useState(() => createClient());
 
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>(
@@ -44,6 +45,9 @@ export function useOpportunities() {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<OpportunitySortOption>('newest');
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+  const [participationFilter, setParticipationFilter] = useState('all');
+  const [issuerFilter, setIssuerFilter] = useState('all');
+  const [urgencyFilter, setUrgencyFilter] = useState('all');
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
 
   const [formDialogMode, setFormDialogMode] = useState<'create' | 'edit' | null>(null);
@@ -309,7 +313,60 @@ export function useOpportunities() {
     [opportunities]
   );
 
+  const participationOptions = useMemo(
+    () =>
+      extractDistinctOptions(opportunities.map((o) => o.participation_type)).map((val) => ({
+        value: val,
+        label: val,
+      })),
+    [opportunities]
+  );
+
+  const issuerOptions = useMemo(
+    () =>
+      extractDistinctOptions(opportunities.map((o) => o.issuer)).map((val) => ({
+        value: val,
+        label: val,
+      })),
+    [opportunities]
+  );
+
+  const urgencyOptions = useMemo(() => {
+    const now = Date.now();
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    let hasActive = false;
+    let hasSoon = false;
+    let hasExpired = false;
+
+    for (const o of opportunities) {
+      if (!o.deadline) {
+        hasActive = true;
+        continue;
+      }
+      const ts = new Date(o.deadline).getTime();
+      if (Number.isNaN(ts)) {
+        hasActive = true;
+      } else if (ts < now) {
+        hasExpired = true;
+      } else if (ts - now <= weekMs) {
+        hasSoon = true;
+        hasActive = true;
+      } else {
+        hasActive = true;
+      }
+    }
+
+    const opts: Array<{ value: string; label: string }> = [];
+    if (hasActive) opts.push({ value: 'active', label: 'Open / Active' });
+    if (hasSoon) opts.push({ value: 'soon', label: 'Closing Within 7d' });
+    if (hasExpired) opts.push({ value: 'expired', label: 'Deadline Passed' });
+    return opts;
+  }, [opportunities]);
+
   const filtered = useMemo(() => {
+    const now = Date.now();
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+
     return opportunities
       .filter((item) => {
         const query = searchTerm.toLowerCase();
@@ -339,6 +396,26 @@ export function useOpportunities() {
           return false;
         }
 
+        if (
+          participationFilter !== 'all' &&
+          (item.participation_type || '') !== participationFilter
+        ) {
+          return false;
+        }
+
+        if (issuerFilter !== 'all' && item.issuer !== issuerFilter) {
+          return false;
+        }
+
+        if (urgencyFilter !== 'all') {
+          const ts = item.deadline ? new Date(item.deadline).getTime() : NaN;
+          const isExpired = !Number.isNaN(ts) && ts < now;
+          const isSoon = !Number.isNaN(ts) && ts >= now && ts - now <= weekMs;
+          if (urgencyFilter === 'expired' && !isExpired) return false;
+          if (urgencyFilter === 'soon' && !isSoon) return false;
+          if (urgencyFilter === 'active' && isExpired) return false;
+        }
+
         return true;
       })
       .sort((a, b) => {
@@ -360,7 +437,16 @@ export function useOpportunities() {
             return 0;
         }
       });
-  }, [opportunities, searchTerm, selectedTypes, canManage, sortOption]);
+  }, [
+    opportunities,
+    searchTerm,
+    selectedTypes,
+    participationFilter,
+    issuerFilter,
+    urgencyFilter,
+    canManage,
+    sortOption,
+  ]);
 
   return {
     user,
@@ -377,6 +463,15 @@ export function useOpportunities() {
     sortOption,
     setSortOption,
     selectedTypes,
+    participationFilter,
+    setParticipationFilter,
+    participationOptions,
+    issuerFilter,
+    setIssuerFilter,
+    issuerOptions,
+    urgencyFilter,
+    setUrgencyFilter,
+    urgencyOptions,
     appliedIds,
     pendingCount,
     formDialogMode,

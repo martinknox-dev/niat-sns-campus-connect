@@ -102,7 +102,7 @@ export function ClassFormDialogs({
     <>
       {/* DIALOG 1: ADD CLASS */}
       <Dialog open={isAddOpen} onOpenChange={onAddOpenChange}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
               <GraduationCap className="w-5 h-5 text-primary" />
@@ -152,9 +152,12 @@ export function ClassFormDialogs({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs font-semibold text-on-surface">Academic Year</Label>
-                <Select value={String(formYear)} onValueChange={(val) => setFormYear(Number(val))}>
+                <Select
+                  value={formYear > 0 ? String(formYear) : undefined}
+                  onValueChange={(val) => setFormYear(Number(val))}
+                >
                   <SelectTrigger className="mt-1 rounded-xl text-sm">
-                    <SelectValue />
+                    <SelectValue placeholder="Select year..." />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="1">1st Year</SelectItem>
@@ -168,11 +171,11 @@ export function ClassFormDialogs({
               <div>
                 <Label className="text-xs font-semibold text-on-surface">Semester</Label>
                 <Select
-                  value={String(formSemester)}
+                  value={formSemester > 0 ? String(formSemester) : undefined}
                   onValueChange={(val) => setFormSemester(Number(val))}
                 >
                   <SelectTrigger className="mt-1 rounded-xl text-sm">
-                    <SelectValue />
+                    <SelectValue placeholder="Select semester..." />
                   </SelectTrigger>
                   <SelectContent>
                     {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
@@ -187,9 +190,9 @@ export function ClassFormDialogs({
 
             <div>
               <Label className="text-xs font-semibold text-on-surface">Faculty Class Advisor</Label>
-              <Select value={formAdvisorId} onValueChange={setFormAdvisorId}>
+              <Select value={formAdvisorId || undefined} onValueChange={setFormAdvisorId}>
                 <SelectTrigger className="mt-1 rounded-xl text-sm">
-                  <SelectValue placeholder="Select faculty advisor..." />
+                  <SelectValue placeholder="Select faculty advisor (optional)..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None / Unassigned</SelectItem>
@@ -226,7 +229,7 @@ export function ClassFormDialogs({
 
       {/* DIALOG 2: EDIT CLASS */}
       <Dialog open={isEditOpen} onOpenChange={onEditOpenChange}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
               <Settings2 className="w-5 h-5 text-primary" />
@@ -363,7 +366,7 @@ export function ClassFormDialogs({
 
       {/* DIALOG 3: PROMOTE CLASS */}
       <Dialog open={isPromoteOpen} onOpenChange={onPromoteOpenChange}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
               <ArrowUpRight className="w-5 h-5 text-primary" />

@@ -58,7 +58,7 @@ export function SortDropdown<T extends string = string>({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-52 rounded-xl bg-surface-container-lowest border border-outline-variant/60 shadow-lg p-1.5 z-50"
+        className="w-52 rounded-xl bg-surface-container-lowest border border-outline-variant/60 shadow-lg p-1.5 z-[90]"
       >
         {menuTitle && (
           <>

@@ -48,6 +48,8 @@ export interface TeamPost {
   author_section: string | null;
   author_role: string;
   members: TeamMember[];
+  source_type?: 'event' | 'opportunity' | null;
+  source_id?: string | null;
   created_at: string;
 }
 
@@ -129,6 +131,11 @@ export function toTeamPost(row: Tables<'team_finder_posts'>): TeamPost {
     author_section: row.author_section,
     author_role: row.author_role,
     members: parseTeamMembers(row.members),
+    source_type:
+      row.source_type === 'event' || row.source_type === 'opportunity'
+        ? row.source_type
+        : null,
+    source_id: row.source_id ?? null,
     created_at: row.created_at,
   };
 }

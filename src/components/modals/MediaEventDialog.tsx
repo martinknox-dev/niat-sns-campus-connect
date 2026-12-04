@@ -52,7 +52,7 @@ export function MediaEventDialog({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
-  const [albumCategory, setAlbumCategory] = useState<AlbumCategory>('Culturals');
+  const [albumCategory, setAlbumCategory] = useState<AlbumCategory | ''>('');
   const [isOpenStatus, setIsOpenStatus] = useState(true);
   const [closesAtLocal, setClosesAtLocal] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -65,14 +65,14 @@ export function MediaEventDialog({
       setTitle(event.title);
       setDescription(event.description || '');
       setBannerUrl(event.bannerUrl || '');
-      setAlbumCategory(event.albumCategory || 'Culturals');
+      setAlbumCategory(event.albumCategory || '');
       setIsOpenStatus(event.isOpen);
       setClosesAtLocal(toDateTimeLocalInput(event.closesAt));
     } else {
       setTitle('');
       setDescription('');
       setBannerUrl('');
-      setAlbumCategory('Culturals');
+      setAlbumCategory('');
       setIsOpenStatus(true);
       setClosesAtLocal('');
     }
@@ -80,6 +80,10 @@ export function MediaEventDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!albumCategory) {
+      toast.error('Please select an album category.');
+      return;
+    }
 
     let closesAtIso: string | null = null;
     if (closesAtLocal.trim()) {
@@ -202,7 +206,7 @@ export function MediaEventDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg bg-surface-container-lowest border-outline-variant/80 max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl w-[95vw] bg-surface-container-lowest border-outline-variant/80 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-on-surface">
             <Sparkles className="w-4 h-4 text-primary" />
@@ -258,11 +262,11 @@ export function MediaEventDialog({
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Album Category</Label>
               <Select
-                value={albumCategory}
+                value={albumCategory || undefined}
                 onValueChange={(value) => setAlbumCategory(value as AlbumCategory)}
               >
                 <SelectTrigger className="w-full h-9 rounded-lg border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
-                  <SelectValue />
+                  <SelectValue placeholder="Select category..." />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Culturals">Culturals</SelectItem>

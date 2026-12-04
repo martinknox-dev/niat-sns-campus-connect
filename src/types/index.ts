@@ -8,8 +8,8 @@ type CampusEventRow = DbTables['campus_events']['Row'];
 type EventRegistrationRow = DbTables['event_registrations']['Row'];
 type CampusReportRow = DbTables['campus_reports']['Row'];
 
-export type Section = Database['public']['Enums']['user_section'];
-export type TargetAudience = Database['public']['Enums']['target_audience'];
+export type Section = string;
+export type TargetAudience = string;
 export type FormStatus = 'pending' | 'completed';
 export type FormType = 'spreadsheet' | 'google-form' | 'others' | 'custom' | (string & {});
 export type ParticipationType = 'Individual' | 'Team';

@@ -27,6 +27,7 @@ import {
 } from '@/lib/dateUtils'
 import { formatEventSlotsInfo, getErrorMessage, getInitials, isValidUuid } from '@/lib/utils'
 import { logClientAction } from '@/lib/auditLogger'
+import { dispatchCampusPushNotification } from '@/app/actions/notifications'
 import { playCampusSound } from '@/lib/soundEffects'
 import { showBrowserNotification } from '@/lib/notificationService'
 import { useAuth } from '@/context/AuthContext'
@@ -927,6 +928,14 @@ export function useCampusData(student: StudentProfile) {
         const next = [created, ...prev]
         if (memoryCache) memoryCache.events = next
         return next
+      })
+
+      void dispatchCampusPushNotification({
+        category: 'events',
+        title: `New Event: ${created.title}`,
+        body: `${created.club} · ${created.venue} · ${created.time}`,
+        url: `/events#event-${created.id}`,
+        tag: `event-${created.id}`,
       })
 
       return created

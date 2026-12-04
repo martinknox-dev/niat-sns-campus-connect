@@ -112,7 +112,7 @@ export function ClassRosterDialogs({
     <>
       {/* DIALOG 4: MANAGE CLASS REPRESENTATIVES */}
       <Dialog open={isManageCRsOpen} onOpenChange={onManageCRsOpenChange}>
-        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
               <Crown className="w-5 h-5 text-amber-500" />
@@ -257,7 +257,7 @@ export function ClassRosterDialogs({
 
       {/* DIALOG 5: CLASS ROSTER INSPECTION */}
       <Dialog open={isRosterOpen} onOpenChange={onRosterOpenChange}>
-        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <div className="flex items-center justify-between gap-3 pr-6">
               <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
@@ -438,7 +438,7 @@ export function ClassRosterDialogs({
 
       {/* DIALOG 6: MOVE STUDENT TO ANOTHER CLASS */}
       <Dialog open={isMoveOpen} onOpenChange={onMoveOpenChange}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
               <ArrowRightLeft className="w-5 h-5 text-primary" />

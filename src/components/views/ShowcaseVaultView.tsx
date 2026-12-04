@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { FilterToolbar } from '@/components/shared/FilterToolbar';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
@@ -41,6 +42,12 @@ export function ShowcaseVaultView() {
     sortOption,
     setSortOption,
     selectedCategories,
+    techFilter,
+    setTechFilter,
+    techOptions,
+    teamFilter,
+    setTeamFilter,
+    teamOptions,
     dynamicCategories,
     pendingCount,
     formDialogMode,
@@ -99,66 +106,69 @@ export function ShowcaseVaultView() {
       />
 
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {dynamicCategories.map((cat) => {
-            const isAll = cat === 'All';
-            const isSelected = isAll
-              ? selectedCategories.length === 0
-              : selectedCategories.includes(cat);
-            const count = isAll
-              ? projects.filter((p) => p.status === 'published').length
-              : projects.filter((p) => p.status === 'published' && p.category === cat)
-                  .length;
+        {(dynamicCategories.length > 2 || (canManage && pendingCount > 0)) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {dynamicCategories.length > 2 &&
+              dynamicCategories.map((cat) => {
+                const isAll = cat === 'All';
+                const isSelected = isAll
+                  ? selectedCategories.length === 0
+                  : selectedCategories.includes(cat);
+                const count = isAll
+                  ? projects.filter((p) => p.status === 'published').length
+                  : projects.filter((p) => p.status === 'published' && p.category === cat)
+                      .length;
 
-            return (
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleToggleCategory(cat)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
+                      isSelected
+                        ? 'bg-primary text-on-primary font-medium shadow-xs'
+                        : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span
+                      className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-surface-container-high text-on-surface-variant'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+
+            {canManage && pendingCount > 0 && (
               <button
-                key={cat}
                 type="button"
-                onClick={() => handleToggleCategory(cat)}
+                onClick={() => handleToggleCategory('pending')}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
-                  isSelected
-                    ? 'bg-primary text-on-primary font-medium shadow-xs'
-                    : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                  selectedCategories.includes('pending')
+                    ? 'bg-amber-600 text-white font-semibold shadow-xs'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
                 }`}
               >
-                <span>{cat}</span>
+                <Clock className="w-3.5 h-3.5" />
+                <span>Pending Review</span>
                 <span
                   className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
-                    isSelected
+                    selectedCategories.includes('pending')
                       ? 'bg-white/20 text-white'
-                      : 'bg-surface-container-high text-on-surface-variant'
+                      : 'bg-amber-200 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200'
                   }`}
                 >
-                  {count}
+                  {pendingCount}
                 </span>
               </button>
-            );
-          })}
-
-          {canManage && pendingCount > 0 && (
-            <button
-              type="button"
-              onClick={() => handleToggleCategory('pending')}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all flex items-center gap-1.5 ${
-                selectedCategories.includes('pending')
-                  ? 'bg-amber-600 text-white font-semibold shadow-xs'
-                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Pending Review</span>
-              <span
-                className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full font-medium ${
-                  selectedCategories.includes('pending')
-                    ? 'bg-white/20 text-white'
-                    : 'bg-amber-200 text-amber-900 dark:bg-amber-900/80 dark:text-amber-200'
-                }`}
-              >
-                {pendingCount}
-              </span>
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         <FilterToolbar
           searchValue={searchTerm}
@@ -166,6 +176,20 @@ export function ShowcaseVaultView() {
           searchPlaceholder="Search projects, technologies, teams..."
           searchMaxWidthClass="max-w-md"
         >
+          <FacetSelect
+            label="Tech Stack"
+            value={techFilter}
+            onChange={setTechFilter}
+            options={techOptions}
+            allLabel="All Tech"
+          />
+          <FacetSelect
+            label="Team / Author"
+            value={teamFilter}
+            onChange={setTeamFilter}
+            options={teamOptions}
+            allLabel="All Teams"
+          />
           <SortDropdown
             options={SHOWCASE_SORT_OPTIONS}
             value={sortOption}

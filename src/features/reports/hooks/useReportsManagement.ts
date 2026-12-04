@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { logClientAction } from '@/lib/auditLogger';
 import { getErrorMessage } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import type { CampusReport } from '@/types';
 import type { ReportSortOption, ReportStatusFilter } from '../types';
 
@@ -33,6 +34,7 @@ export function useReportsManagement({
   const [sortOption, setSortOption] = useState<ReportSortOption>('newest');
   const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [clubFilter, setClubFilter] = useState<string>('all');
   const [messagePostMap, setMessagePostMap] = useState<Record<string, string>>(
     {}
   );
@@ -112,10 +114,51 @@ export function useReportsManagement({
     [reports]
   );
 
+  const typeOptions = useMemo(() => {
+    const LABEL_MAP: Record<string, string> = {
+      support_ticket: 'Support',
+      suggestion_box: 'Suggestions',
+      notice: 'Circulars',
+      form: 'Forms',
+      event: 'Events',
+      team_post_message: 'Squad Messages',
+      team_message: 'Squad Messages',
+      team_post: 'Team Posts',
+      opportunity: 'Opportunities',
+      showcase: 'Showcase',
+      media: 'Media',
+      resource: 'Resources',
+    };
+    const distinct = extractDistinctOptions(
+      reports.map((r) =>
+        r.targetType === 'team_post_message' || r.targetType === 'team_message'
+          ? 'messages'
+          : r.targetType
+      )
+    );
+    return distinct.map((val) => ({
+      value: val,
+      label: val === 'messages' ? 'Squad Messages' : LABEL_MAP[val] || val,
+    }));
+  }, [reports]);
+
+  const clubOptions = useMemo(
+    () =>
+      extractDistinctOptions(reports.flatMap((r) => r.clubNames || [])).map((name) => ({
+        value: name,
+        label: name,
+      })),
+    [reports]
+  );
+
   const filteredReports = useMemo(() => {
     return reports
       .filter((report) => {
         if (statusFilter !== 'all' && report.status !== statusFilter) {
+          return false;
+        }
+
+        if (clubFilter !== 'all' && !(report.clubNames || []).includes(clubFilter)) {
           return false;
         }
 
@@ -180,7 +223,7 @@ export function useReportsManagement({
             return 0;
         }
       });
-  }, [reports, statusFilter, typeFilter, searchTerm, sortOption]);
+  }, [reports, statusFilter, typeFilter, clubFilter, searchTerm, sortOption]);
 
   const handleSetStatus = async (
     report: CampusReport,
@@ -301,6 +344,10 @@ export function useReportsManagement({
     setStatusFilter,
     typeFilter,
     setTypeFilter,
+    typeOptions,
+    clubFilter,
+    setClubFilter,
+    clubOptions,
     messagePostMap,
     counts,
     filteredReports,

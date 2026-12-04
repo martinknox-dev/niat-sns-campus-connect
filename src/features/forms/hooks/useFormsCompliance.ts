@@ -10,6 +10,7 @@ import { usePostViews } from '@/hooks/usePostViews';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { formatSectionLabel, isGoogleFormUrl, resolvePrefillTemplateUrl } from '@/lib/formPrefill';
 import { getErrorMessage, isValidUuid } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import { toast } from 'sonner';
 import type { ComplianceForm, StudentProfile, SubmittedFormRecord } from '@/types';
 import type { FormSortOption, FormsComplianceViewProps, PocketDialogState } from '../types';
@@ -36,7 +37,7 @@ export function useFormsCompliance({
   const isScopedClassRep =
     isClassRep && !isDeveloper && !isFaculty && !hasNonRepPermission('action.forms.manage');
   const canManageForms = isDeveloper || hasPermission('action.forms.manage');
-  const canReport = !canAccessReports && !isDeveloper && !isFaculty && !canManageForms;
+  const canReport = isDeveloper || (!canAccessReports && !isFaculty && !canManageForms);
 
   const canManageThisForm = useCallback(
     (form: ComplianceForm): boolean => {
@@ -64,6 +65,9 @@ export function useFormsCompliance({
   const [copiedFormId, setCopiedFormId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState<FormSortOption>('deadline-asc');
+  const [issuerFilter, setIssuerFilter] = useState('all');
+  const [sectionFilter, setSectionFilter] = useState('all');
+  const [completionFilter, setCompletionFilter] = useState('all');
   const [locallyCompletedIds, setLocallyCompletedIds] = useState<Set<string>>(new Set());
   const [selectedHistoryForm, setSelectedHistoryForm] = useState<SubmittedFormRecord | null>(null);
 
@@ -350,11 +354,45 @@ export function useFormsCompliance({
     setSelectedHistoryForm(null);
   };
 
+  const issuerOptions = useMemo(
+    () =>
+      extractDistinctOptions(visibleActiveForms.map((f) => f.issuer)).map((issuer) => ({
+        value: issuer,
+        label: issuer,
+      })),
+    [visibleActiveForms]
+  );
+
+  const sectionOptions = useMemo(
+    () =>
+      extractDistinctOptions(visibleActiveForms.map((f) => f.targetSection)).map((sec) => ({
+        value: sec,
+        label: sec === 'ALL' ? 'All Sections' : formatSectionLabel(sec) || `Section ${sec}`,
+      })),
+    [visibleActiveForms]
+  );
+
+  const completionOptions = useMemo(() => {
+    const hasPending = visibleActiveForms.some((f) => !locallyCompletedIds.has(f.id));
+    const hasDone = visibleActiveForms.some((f) => locallyCompletedIds.has(f.id));
+    const opts: Array<{ value: string; label: string }> = [];
+    if (hasPending) opts.push({ value: 'pending', label: 'Pending Action' });
+    if (hasDone) opts.push({ value: 'done', label: 'Marked Done' });
+    return opts;
+  }, [visibleActiveForms, locallyCompletedIds]);
+
   const filteredForms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return visibleActiveForms
       .filter((form) => {
         if (activeTab !== 'active' && form.category !== activeTab) return false;
+        if (issuerFilter !== 'all' && form.issuer !== issuerFilter) return false;
+        if (sectionFilter !== 'all' && form.targetSection !== sectionFilter) return false;
+        if (completionFilter !== 'all') {
+          const isDone = locallyCompletedIds.has(form.id);
+          if (completionFilter === 'done' && !isDone) return false;
+          if (completionFilter === 'pending' && isDone) return false;
+        }
         if (!q) return true;
         return (
           form.title.toLowerCase().includes(q) ||
@@ -396,7 +434,16 @@ export function useFormsCompliance({
             return 0;
         }
       });
-  }, [visibleActiveForms, activeTab, sortOption, searchQuery]);
+  }, [
+    visibleActiveForms,
+    activeTab,
+    issuerFilter,
+    sectionFilter,
+    completionFilter,
+    locallyCompletedIds,
+    sortOption,
+    searchQuery,
+  ]);
 
   const sortedHistory = useMemo(() => {
     return [...completedHistory]
@@ -457,6 +504,15 @@ export function useFormsCompliance({
     setSearchQuery,
     sortOption,
     setSortOption,
+    issuerFilter,
+    setIssuerFilter,
+    issuerOptions,
+    sectionFilter,
+    setSectionFilter,
+    sectionOptions,
+    completionFilter,
+    setCompletionFilter,
+    completionOptions,
     locallyCompletedIds,
     selectedHistoryForm,
     setSelectedHistoryForm,

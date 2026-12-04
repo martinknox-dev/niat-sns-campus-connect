@@ -19,7 +19,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { SlidersHorizontal, RotateCcw, Check, Building2, Layers, Calendar, Pin } from 'lucide-react';
-import { useActiveSections } from '@/hooks/useActiveSections';
+import { useCampusFilterFacets } from '@/hooks/useCampusFilterFacets';
+import { shouldShowFilter } from '@/lib/filterUtils';
 
 export interface FeedFilterState {
   club: string; // 'ALL' or club name
@@ -52,7 +53,7 @@ export function FeedFilterDialog({
   onFiltersChange,
   availableClubs,
 }: FeedFilterDialogProps) {
-  const activeSections = useActiveSections();
+  const { sections: activeSections, showSectionFilter } = useCampusFilterFacets();
   const [localFilters, setLocalFilters] = React.useState<FeedFilterState>(filters);
 
   // Sync state whenever opened
@@ -82,7 +83,7 @@ export function FeedFilterDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg w-full bg-surface-container-lowest border border-outline-variant/60 rounded-3xl p-6 shadow-2xl space-y-5">
+      <DialogContent className="max-w-2xl w-[95vw] bg-surface-container-lowest border border-outline-variant/60 rounded-3xl p-6 shadow-2xl space-y-5">
         <DialogHeader className="pb-3 border-b border-surface-container">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -108,7 +109,8 @@ export function FeedFilterDialog({
         </DialogHeader>
 
         <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
-          {/* 1. Filter by Issuing Club */}
+          {/* 1. Filter by Issuing Club (only when > 1 clubs exist) */}
+          {shouldShowFilter(availableClubs.filter(Boolean)) && (
           <div className="space-y-2">
             <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
               <Building2 className="w-3.5 h-3.5 text-primary" />
@@ -134,8 +136,10 @@ export function FeedFilterDialog({
               </SelectContent>
             </Select>
           </div>
+          )}
 
-          {/* 2. Target Section Scope */}
+          {/* 2. Target Section Scope (only when > 1 active sections exist) */}
+          {showSectionFilter && (
           <div className="space-y-2">
             <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
               <Layers className="w-3.5 h-3.5 text-primary" />
@@ -180,6 +184,7 @@ export function FeedFilterDialog({
               })}
             </div>
           </div>
+          )}
 
           {/* 3. Category */}
           <div className="space-y-2">

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { FilterToolbar } from '@/components/shared/FilterToolbar';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
@@ -41,6 +42,15 @@ export function OpportunitiesView() {
     sortOption,
     setSortOption,
     selectedTypes,
+    participationFilter,
+    setParticipationFilter,
+    participationOptions,
+    issuerFilter,
+    setIssuerFilter,
+    issuerOptions,
+    urgencyFilter,
+    setUrgencyFilter,
+    urgencyOptions,
     appliedIds,
     pendingCount,
     formDialogMode,
@@ -182,6 +192,27 @@ export function OpportunitiesView() {
           searchPlaceholder="Search roles, skills, clubs..."
           searchMaxWidthClass="max-w-md"
         >
+          <FacetSelect
+            label="Format"
+            value={participationFilter}
+            onChange={setParticipationFilter}
+            options={participationOptions}
+            allLabel="All Formats"
+          />
+          <FacetSelect
+            label="Issuer"
+            value={issuerFilter}
+            onChange={setIssuerFilter}
+            options={issuerOptions}
+            allLabel="All Issuers"
+          />
+          <FacetSelect
+            label="Timeline"
+            value={urgencyFilter}
+            onChange={setUrgencyFilter}
+            options={urgencyOptions}
+            allLabel="All Deadlines"
+          />
           <SortDropdown
             options={OPPORTUNITY_SORT_OPTIONS}
             value={sortOption}

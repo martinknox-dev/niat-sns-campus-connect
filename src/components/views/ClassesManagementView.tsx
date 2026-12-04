@@ -4,18 +4,12 @@ import React from 'react';
 import { GraduationCap, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { ClubManagementGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { ClassCard } from '@/features/classes/components/ClassCard';
 import { ClassFormDialogs } from '@/features/classes/components/ClassFormDialogs';
 import { ClassRosterDialogs } from '@/features/classes/components/ClassRosterDialogs';
@@ -39,9 +33,19 @@ export function ClassesManagementView() {
     setStatusFilter,
     selectedBatchFilter,
     setSelectedBatchFilter,
+    selectedYearFilter,
+    setSelectedYearFilter,
+    selectedDepartmentFilter,
+    setSelectedDepartmentFilter,
+    selectedSectionFilter,
+    setSelectedSectionFilter,
     sortOption,
     setSortOption,
     uniqueBatches,
+    uniqueYears,
+    uniqueDepartments,
+    uniqueSections,
+    uniqueStatuses,
     filteredClasses,
     fetchClasses,
     isAddOpen,
@@ -186,38 +190,60 @@ export function ClassesManagementView() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 border-t md:border-t-0 md:border-l border-outline-variant/60 pt-2 md:pt-0 md:pl-3">
-          <div className="flex items-center bg-surface-container rounded-xl p-1 text-xs font-medium">
-            {(['all', 'active', 'graduated'] as const).map((status) => (
-              <button
-                key={status}
-                onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1 rounded-lg transition-colors capitalize ${
-                  statusFilter === status
-                    ? 'bg-surface-container-lowest text-on-surface font-semibold shadow-xs'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
-
-          {uniqueBatches.length > 0 && (
-            <Select value={selectedBatchFilter} onValueChange={setSelectedBatchFilter}>
-              <SelectTrigger className="w-[140px] h-8 rounded-xl text-xs bg-surface-container border-0">
-                <SelectValue placeholder="All Batches" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Batches</SelectItem>
-                {uniqueBatches.map((batch) => (
-                  <SelectItem key={batch} value={batch}>
-                    {batch}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <div className="flex items-center flex-wrap gap-2 shrink-0 border-t md:border-t-0 md:border-l border-outline-variant/60 pt-2 md:pt-0 md:pl-3">
+          {uniqueStatuses.length > 1 && (
+            <div className="flex items-center bg-surface-container rounded-xl p-1 text-xs font-medium">
+              {(['all', 'active', 'graduated'] as const).map((status) => (
+                <button
+                  key={status}
+                  onClick={() => setStatusFilter(status)}
+                  className={`px-3 py-1 rounded-lg transition-colors capitalize ${
+                    statusFilter === status
+                      ? 'bg-surface-container-lowest text-on-surface font-semibold shadow-xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
           )}
+
+          <FacetSelect
+            label="Batches"
+            value={selectedBatchFilter}
+            onChange={setSelectedBatchFilter}
+            options={uniqueBatches.map((batch) => ({ value: batch, label: batch }))}
+            allLabel="All Batches"
+            className="w-[140px] h-8 rounded-xl text-xs bg-surface-container border-0"
+          />
+
+          <FacetSelect
+            label="Years"
+            value={selectedYearFilter}
+            onChange={setSelectedYearFilter}
+            options={uniqueYears.map((yr) => ({ value: yr, label: `Year ${yr}` }))}
+            allLabel="All Years"
+            className="w-[120px] h-8 rounded-xl text-xs bg-surface-container border-0"
+          />
+
+          <FacetSelect
+            label="Departments"
+            value={selectedDepartmentFilter}
+            onChange={setSelectedDepartmentFilter}
+            options={uniqueDepartments.map((dept) => ({ value: dept, label: dept }))}
+            allLabel="All Departments"
+            className="w-[155px] h-8 rounded-xl text-xs bg-surface-container border-0"
+          />
+
+          <FacetSelect
+            label="Sections"
+            value={selectedSectionFilter}
+            onChange={setSelectedSectionFilter}
+            options={uniqueSections.map((sec) => ({ value: sec, label: `Sec ${sec}` }))}
+            allLabel="All Sections"
+            className="w-[120px] h-8 rounded-xl text-xs bg-surface-container border-0"
+          />
 
           <SortDropdown options={CLASS_SORT_OPTIONS} value={sortOption} onChange={setSortOption} />
         </div>

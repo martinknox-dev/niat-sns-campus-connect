@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { FilterToolbar } from '@/components/shared/FilterToolbar';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import {
@@ -46,6 +47,15 @@ export function ReviewSubmissionsView() {
     setStatusFilter,
     typeFilter,
     setTypeFilter,
+    categoryFilter,
+    setCategoryFilter,
+    categoryOptions,
+    issuerFilter,
+    setIssuerFilter,
+    issuerOptions,
+    sectionFilter,
+    setSectionFilter,
+    sectionOptions,
     totalPendingCount,
     showcasePendingCount,
     oppPendingCount,
@@ -196,6 +206,28 @@ export function ReviewSubmissionsView() {
             </span>
           </button>
         </div>
+
+        <FacetSelect
+          label="Category"
+          value={categoryFilter}
+          onChange={setCategoryFilter}
+          options={categoryOptions}
+          allLabel="All Categories"
+        />
+        <FacetSelect
+          label="Issuer"
+          value={issuerFilter}
+          onChange={setIssuerFilter}
+          options={issuerOptions}
+          allLabel="All Issuers"
+        />
+        <FacetSelect
+          label="Section"
+          value={sectionFilter}
+          onChange={setSectionFilter}
+          options={sectionOptions}
+          allLabel="All Sections"
+        />
 
         <SortDropdown
           options={REVIEW_SORT_OPTIONS}

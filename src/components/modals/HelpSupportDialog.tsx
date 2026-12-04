@@ -161,7 +161,7 @@ export function HelpSupportDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !isSubmitting && onOpenChange(next)}>
-      <DialogContent className="max-w-lg w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-2xl max-h-[88vh] overflow-y-auto p-6">
+      <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-2xl max-h-[90vh] overflow-y-auto p-6">
         <DialogHeader className="text-left space-y-1.5">
           <div className="flex items-center gap-2.5">
             <div

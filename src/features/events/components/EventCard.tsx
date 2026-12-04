@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Bookmark,
   BookmarkCheck,
@@ -153,7 +154,18 @@ export function EventCard({
                     <span>{event.saved ? 'Remove Bookmark' : 'Save Event'}</span>
                   </DropdownMenuItem>
 
-                  {canManageAttendance && (
+                  {event.participationType === 'Team' && (
+              <Link
+                href={`/teams?create=1&event=${encodeURIComponent(event.title)}&sourceType=event&sourceId=${encodeURIComponent(event.id)}`}
+                className="px-3 py-1.5 rounded-full text-xs font-medium border border-secondary/30 bg-secondary/10 text-secondary hover:bg-secondary/20 transition-colors flex items-center gap-1 whitespace-nowrap"
+                title="Create a squad post in Team Finder referencing this event"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Find Team</span>
+              </Link>
+            )}
+
+            {canManageAttendance && (
                     <DropdownMenuItem
                       onClick={() => onManageAttendance(event)}
                       className="text-xs cursor-pointer gap-2 text-emerald-700 dark:text-emerald-400"
@@ -307,6 +319,17 @@ export function EventCard({
               targetTitle={event.title}
               stat={viewStat}
             />
+
+            {event.participationType === 'Team' && (
+              <Link
+                href={`/teams?create=1&event=${encodeURIComponent(event.title)}&sourceType=event&sourceId=${encodeURIComponent(event.id)}`}
+                className="px-3 py-1.5 rounded-full text-xs font-medium border border-secondary/30 bg-secondary/10 text-secondary hover:bg-secondary/20 transition-colors flex items-center gap-1 whitespace-nowrap"
+                title="Create a squad post in Team Finder referencing this event"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Find Team</span>
+              </Link>
+            )}
 
             {canManageAttendance && (
               <Button

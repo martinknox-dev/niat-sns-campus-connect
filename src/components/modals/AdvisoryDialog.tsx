@@ -57,7 +57,7 @@ export function AdvisoryDialog({
   const { user } = useAuth();
   const [supabase] = useState(() => createClient());
 
-  const [headline, setHeadline] = useState('Campus Advisory');
+  const [headline, setHeadline] = useState('');
   const [message, setMessage] = useState('');
   const [actionText, setActionText] = useState('');
   const [actionHref, setActionHref] = useState('');
@@ -70,14 +70,14 @@ export function AdvisoryDialog({
   useEffect(() => {
     if (!open) return;
     if (advisory) {
-      setHeadline(advisory.headline || 'Campus Advisory');
+      setHeadline(advisory.headline || '');
       setMessage(advisory.message || '');
       setActionText(advisory.action_text || '');
       setActionHref(advisory.action_href || '');
       setIsActive(advisory.is_active);
       setExpiresAtLocal(toDateTimeLocalInput(advisory.expires_at));
     } else {
-      setHeadline('Campus Advisory');
+      setHeadline('');
       setMessage('');
       setActionText('');
       setActionHref('');
@@ -180,7 +180,7 @@ export function AdvisoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg bg-surface-container-lowest border-outline-variant/80 max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl w-[95vw] bg-surface-container-lowest border-outline-variant/80 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-on-surface">
             <Megaphone className="w-4 h-4 text-primary" />

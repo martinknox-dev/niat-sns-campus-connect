@@ -46,7 +46,7 @@ export function ManageRequestsDialog({
 }: ManageRequestsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl bg-surface-container-lowest border border-outline-variant/60">
+      <DialogContent className="max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto rounded-2xl bg-surface-container-lowest border border-outline-variant/60">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-on-surface">
             <Users className="h-5 w-5 text-primary" />
@@ -140,7 +140,7 @@ export function DeveloperDeleteMessageDialog({
 }: DeveloperDeleteMessageDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60">
+      <DialogContent className="max-w-xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-on-surface">
             <ShieldCheck className="h-5 w-5 text-primary" />
@@ -210,7 +210,7 @@ export interface SquadMembersDialogProps {
 export function SquadMembersDialog({ post, onClose }: SquadMembersDialogProps) {
   return (
     <Dialog open={Boolean(post)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto rounded-2xl bg-surface-container-lowest border border-outline-variant/60">
+      <DialogContent className="max-w-xl w-[95vw] max-h-[90vh] overflow-y-auto rounded-2xl bg-surface-container-lowest border border-outline-variant/60">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-on-surface">
             <Users className="h-5 w-5 text-primary" />

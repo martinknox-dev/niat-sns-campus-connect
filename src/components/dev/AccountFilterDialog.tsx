@@ -17,13 +17,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { SlidersHorizontal, RotateCcw, Check, Building2, Users, Layers, Image as ImageIcon } from 'lucide-react';
-import { useActiveSections } from '@/hooks/useActiveSections';
+import { SlidersHorizontal, RotateCcw, Check, Building2, Users, Layers, Image as ImageIcon, GraduationCap } from 'lucide-react';
+import { useCampusFilterFacets } from '@/hooks/useCampusFilterFacets';
+import { shouldShowFilter } from '@/lib/filterUtils';
 
 export interface AccountFilterState {
   roles: string[]; // 'student', 'president', 'vice_president', 'faculty', 'developer'. [] means all
   club: string; // 'all', 'none', or club_id / club_name
   sections: string[]; // 'A', 'B', 'none'. [] means all
+  years: string[]; // '1', '2', ... [] means all
+  batches: string[]; // '2026-2030', ... [] means all
+  departments: string[]; // 'NIAT AI & ML', ... [] means all
   avatarStatus: 'all' | 'has_avatar' | 'no_avatar';
 }
 
@@ -31,6 +35,9 @@ export const INITIAL_ACCOUNT_FILTERS: AccountFilterState = {
   roles: [],
   club: 'all',
   sections: [],
+  years: [],
+  batches: [],
+  departments: [],
   avatarStatus: 'all',
 };
 
@@ -55,7 +62,16 @@ export function AccountFilterDialog({
   onFiltersChange,
   clubsList,
 }: AccountFilterDialogProps) {
-  const activeSections = useActiveSections();
+  const {
+    sections: activeSections,
+    years,
+    batches,
+    departments,
+    showSectionFilter,
+    showYearFilter,
+    showBatchFilter,
+    showDepartmentFilter,
+  } = useCampusFilterFacets();
   const [localFilters, setLocalFilters] = React.useState<AccountFilterState>(filters);
 
   React.useEffect(() => {
@@ -79,11 +95,14 @@ export function AccountFilterDialog({
     Number(localFilters.roles.length > 0) +
     Number(localFilters.club !== 'all') +
     Number(localFilters.sections.length > 0) +
+    Number(localFilters.years.length > 0) +
+    Number(localFilters.batches.length > 0) +
+    Number(localFilters.departments.length > 0) +
     Number(localFilters.avatarStatus !== 'all');
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg w-full bg-surface-container-lowest border border-outline-variant/60 rounded-3xl p-6 shadow-2xl space-y-5">
+      <DialogContent className="max-w-2xl w-[95vw] bg-surface-container-lowest border border-outline-variant/60 rounded-3xl p-6 shadow-2xl space-y-5">
         <DialogHeader className="pb-3 border-b border-surface-container">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -159,7 +178,8 @@ export function AccountFilterDialog({
             </div>
           </div>
 
-          {/* 2. Club Affiliation */}
+          {/* 2. Club Affiliation (only if clubs exist) */}
+          {shouldShowFilter(clubsList) && (
           <div className="space-y-2">
             <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
               <Building2 className="w-3.5 h-3.5 text-primary" />
@@ -186,8 +206,148 @@ export function AccountFilterDialog({
               </SelectContent>
             </Select>
           </div>
+          )}
 
-          {/* 3. Class / Section */}
+          {/* 3. Academic Year (only when > 1 year exists) */}
+          {showYearFilter && (
+            <div className="space-y-2">
+              <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
+                <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                <span>Academic Year</span>
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { id: 'all', label: 'All Years' },
+                  ...years.map((y) => ({ id: y, label: `Year ${y}` })),
+                ].map((yr) => {
+                  const isAll = yr.id === 'all';
+                  const isSelected = isAll
+                    ? localFilters.years.length === 0
+                    : localFilters.years.includes(yr.id);
+                  return (
+                    <button
+                      key={yr.id}
+                      type="button"
+                      onClick={() =>
+                        setLocalFilters((prev) => ({
+                          ...prev,
+                          years: isAll
+                            ? []
+                            : prev.years.includes(yr.id)
+                              ? prev.years.filter((x) => x !== yr.id)
+                              : [...prev.years, yr.id],
+                        }))
+                      }
+                      className={`py-2 px-2.5 rounded-xl font-mono text-xs font-semibold border transition-all text-center ${
+                        isSelected
+                          ? 'bg-primary text-on-primary border-primary shadow-xs'
+                          : 'bg-surface-container-low border-outline-variant/60 text-on-surface-variant hover:bg-surface-container'
+                      }`}
+                    >
+                      {yr.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 4. Cohort Batch (only when > 1 batch exists) */}
+          {showBatchFilter && (
+            <div className="space-y-2">
+              <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
+                <GraduationCap className="w-3.5 h-3.5 text-primary" />
+                <span>Batch</span>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLocalFilters((prev) => ({ ...prev, batches: [] }))}
+                  className={`py-1.5 px-3 rounded-xl font-mono text-xs font-semibold border transition-all ${
+                    localFilters.batches.length === 0
+                      ? 'bg-primary text-on-primary border-primary shadow-xs'
+                      : 'bg-surface-container-low border-outline-variant/60 text-on-surface-variant hover:bg-surface-container'
+                  }`}
+                >
+                  All Batches
+                </button>
+                {batches.map((b) => {
+                  const isSelected = localFilters.batches.includes(b);
+                  return (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() =>
+                        setLocalFilters((prev) => ({
+                          ...prev,
+                          batches: isSelected
+                            ? prev.batches.filter((x) => x !== b)
+                            : [...prev.batches, b],
+                        }))
+                      }
+                      className={`py-1.5 px-3 rounded-xl font-mono text-xs font-semibold border transition-all ${
+                        isSelected
+                          ? 'bg-primary text-on-primary border-primary shadow-xs'
+                          : 'bg-surface-container-low border-outline-variant/60 text-on-surface-variant hover:bg-surface-container'
+                      }`}
+                    >
+                      {b}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 5. Department (only when > 1 department exists) */}
+          {showDepartmentFilter && (
+            <div className="space-y-2">
+              <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
+                <Building2 className="w-3.5 h-3.5 text-primary" />
+                <span>Department</span>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLocalFilters((prev) => ({ ...prev, departments: [] }))}
+                  className={`py-1.5 px-3 rounded-xl text-xs font-semibold border transition-all ${
+                    localFilters.departments.length === 0
+                      ? 'bg-primary text-on-primary border-primary shadow-xs'
+                      : 'bg-surface-container-low border-outline-variant/60 text-on-surface-variant hover:bg-surface-container'
+                  }`}
+                >
+                  All Departments
+                </button>
+                {departments.map((dept) => {
+                  const isSelected = localFilters.departments.includes(dept);
+                  return (
+                    <button
+                      key={dept}
+                      type="button"
+                      onClick={() =>
+                        setLocalFilters((prev) => ({
+                          ...prev,
+                          departments: isSelected
+                            ? prev.departments.filter((x) => x !== dept)
+                            : [...prev.departments, dept],
+                        }))
+                      }
+                      className={`py-1.5 px-3 rounded-xl text-xs font-semibold border transition-all ${
+                        isSelected
+                          ? 'bg-primary text-on-primary border-primary shadow-xs'
+                          : 'bg-surface-container-low border-outline-variant/60 text-on-surface-variant hover:bg-surface-container'
+                      }`}
+                    >
+                      {dept}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 6. Class / Section (only when > 1 active sections exist) */}
+          {showSectionFilter && (
           <div className="space-y-2">
             <label className="flex items-center gap-1.5 font-sans text-xs font-bold text-on-surface uppercase tracking-wider">
               <Layers className="w-3.5 h-3.5 text-primary" />
@@ -233,6 +393,7 @@ export function AccountFilterDialog({
               })}
             </div>
           </div>
+          )}
 
           {/* 4. Avatar & Setup Status */}
           <div className="space-y-2">

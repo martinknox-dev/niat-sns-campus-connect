@@ -558,7 +558,7 @@ export function StudentSelectDropdown({
       {isOpen && (
         <div
           className={cn(
-            'absolute top-full left-0 right-0 mt-1.5 z-50 w-full sm:min-w-[340px] max-w-full',
+            'absolute top-full left-0 right-0 mt-1.5 z-[90] w-full sm:min-w-[340px] max-w-full',
             'rounded-2xl bg-surface-container-lowest border border-outline-variant/80 shadow-2xl p-3 space-y-2.5',
             'animate-in fade-in-0 zoom-in-95 duration-100'
           )}

@@ -16,6 +16,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -79,6 +80,11 @@ interface MediaGalleryTabProps {
   onGalleryGroupingChange: (val: 'grid' | 'by-event') => void;
   selectedType: MediaType;
   onSelectType: (val: MediaType) => void;
+  uploaderFilter: string;
+  onUploaderFilterChange: (val: string) => void;
+  uploaderOptions: Array<{ value: string; label: string }>;
+  availableCategories: string[];
+  availableMediaTypes: string[];
   selectedCategory: MediaCategory;
   onSelectCategory: (val: MediaCategory) => void;
   filteredMedia: MediaItem[];
@@ -107,6 +113,11 @@ export function MediaGalleryTab({
   onGalleryGroupingChange,
   selectedType,
   onSelectType,
+  uploaderFilter,
+  onUploaderFilterChange,
+  uploaderOptions,
+  availableCategories,
+  availableMediaTypes,
   selectedCategory,
   onSelectCategory,
   filteredMedia,
@@ -219,7 +230,7 @@ export function MediaGalleryTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {eventFolders.length > 1 && (
+          {eventFolders.length > 2 && (
             <Select value={selectedEventFolder || 'All'} onValueChange={onSelectEventFolder}>
               <SelectTrigger
                 aria-label="Filter by event folder"
@@ -236,6 +247,15 @@ export function MediaGalleryTab({
               </SelectContent>
             </Select>
           )}
+
+          <FacetSelect
+            label="Contributor"
+            value={uploaderFilter}
+            onChange={onUploaderFilterChange}
+            options={uploaderOptions}
+            allLabel="All Contributors"
+            className="h-9 rounded-lg"
+          />
 
           <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
             <button
@@ -268,53 +288,55 @@ export function MediaGalleryTab({
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
-            {[
-              { id: 'all', label: 'All' },
-              { id: 'image', label: 'Photos' },
-              { id: 'video', label: 'Videos' },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onSelectType(t.id as MediaType)}
-                className={cn(
-                  'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-                  selectedType === t.id
-                    ? 'bg-primary text-on-primary'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          {availableMediaTypes.length > 1 && (
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
+              {[
+                { id: 'all', label: 'All' },
+                { id: 'image', label: 'Photos' },
+                { id: 'video', label: 'Videos' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onSelectType(t.id as MediaType)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                    selectedType === t.id
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Album Category Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-        {(
-          ['All', 'Culturals', 'Hackathons', 'Symposiums', 'Sports', 'Campus Life'] as MediaCategory[]
-        ).map((cat) => {
-          const isSelected = selectedCategory === cat;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => onSelectCategory(cat)}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 border',
-                isSelected
-                  ? 'bg-on-surface text-surface border-on-surface'
-                  : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:text-on-surface'
-              )}
-            >
-              {cat === 'All' ? 'All Albums' : cat}
-            </button>
-          );
-        })}
-      </div>
+      {availableCategories.length > 1 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          {(['All', ...availableCategories] as MediaCategory[]).map((cat) => {
+            const isSelected = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => onSelectCategory(cat)}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 border',
+                  isSelected
+                    ? 'bg-on-surface text-surface border-on-surface'
+                    : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:text-on-surface'
+                )}
+              >
+                {cat === 'All' ? 'All Albums' : cat}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Gallery Grid or Event-Grouped Grid */}
       {isLoadingMedia ? (

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
@@ -56,6 +57,18 @@ export function EventsPageView({
     searchTerm,
     setSearchTerm,
     filterCategories,
+    clubFilter,
+    setClubFilter,
+    clubOptions,
+    participationFilter,
+    setParticipationFilter,
+    participationOptions,
+    entryTypeFilter,
+    setEntryTypeFilter,
+    entryTypeOptions,
+    availabilityFilter,
+    setAvailabilityFilter,
+    availabilityOptions,
     statusTab,
     setStatusTab,
     setFilterCategories,
@@ -212,43 +225,91 @@ export function EventsPageView({
       </div>
 
       {/* 3. Filter Bar & Categories */}
-      <div className="flex items-center overflow-x-auto gap-2 no-scrollbar py-1 border-b border-surface-container pb-3">
-        {dynamicCategories.map((cat) => {
-          const count =
-            cat === 'All'
-              ? currentStatusEvents.length
-              : currentStatusEvents.filter(
-                  (e) => (e.category || '').toLowerCase() === cat.toLowerCase()
-                ).length;
+      {(dynamicCategories.length > 2 ||
+        clubOptions.length > 1 ||
+        participationOptions.length > 1 ||
+        entryTypeOptions.length > 1 ||
+        availabilityOptions.length > 1) && (
+        <div className="space-y-2.5 border-b border-surface-container pb-3">
+          {dynamicCategories.length > 2 && (
+            <div className="flex items-center overflow-x-auto gap-2 no-scrollbar py-1">
+              {dynamicCategories.map((cat) => {
+                const count =
+                  cat === 'All'
+                    ? currentStatusEvents.length
+                    : currentStatusEvents.filter(
+                        (e) => (e.category || '').toLowerCase() === cat.toLowerCase()
+                      ).length;
 
-          const isAll = cat === 'All';
-          const isSelected = isAll ? filterCategories.length === 0 : filterCategories.includes(cat);
+                const isAll = cat === 'All';
+                const isSelected = isAll
+                  ? filterCategories.length === 0
+                  : filterCategories.includes(cat);
 
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => handleToggleCategory(cat)}
-              className={`px-3.5 py-1.5 rounded-full font-sans text-xs font-medium transition-all whitespace-nowrap flex items-center gap-1.5 ${
-                isSelected
-                  ? 'bg-primary text-on-primary shadow-xs font-semibold'
-                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
-              }`}
-            >
-              <span>{cat}</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                  isSelected
-                    ? 'bg-white/20 text-white'
-                    : 'bg-surface-container-high text-on-surface-variant'
-                }`}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleToggleCategory(cat)}
+                    className={`px-3.5 py-1.5 rounded-full font-sans text-xs font-medium transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                      isSelected
+                        ? 'bg-primary text-on-primary shadow-xs font-semibold'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : 'bg-surface-container-high text-on-surface-variant'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {(clubOptions.length > 1 ||
+            participationOptions.length > 1 ||
+            entryTypeOptions.length > 1 ||
+            availabilityOptions.length > 1) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <FacetSelect
+                label="Club"
+                value={clubFilter}
+                onChange={setClubFilter}
+                options={clubOptions}
+                allLabel="All Clubs"
+              />
+              <FacetSelect
+                label="Format"
+                value={participationFilter}
+                onChange={setParticipationFilter}
+                options={participationOptions}
+                allLabel="All Formats"
+              />
+              <FacetSelect
+                label="Entry"
+                value={entryTypeFilter}
+                onChange={setEntryTypeFilter}
+                options={entryTypeOptions}
+                allLabel="All Entry Types"
+              />
+              <FacetSelect
+                label="Slots"
+                value={availabilityFilter}
+                onChange={setAvailabilityFilter}
+                options={availabilityOptions}
+                allLabel="All Availability"
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 4. Events Grid */}
       {isLoading && events.length === 0 ? (

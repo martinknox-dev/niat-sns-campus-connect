@@ -15,6 +15,7 @@ import {
 import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
@@ -60,6 +61,15 @@ export function FormsComplianceView({
     setSearchQuery,
     sortOption,
     setSortOption,
+    issuerFilter,
+    setIssuerFilter,
+    issuerOptions,
+    sectionFilter,
+    setSectionFilter,
+    sectionOptions,
+    completionFilter,
+    setCompletionFilter,
+    completionOptions,
     locallyCompletedIds,
     selectedHistoryForm,
     setSelectedHistoryForm,
@@ -297,18 +307,41 @@ export function FormsComplianceView({
           </button>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
-          {activeTab === 'history' && (
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-              <input
-                type="text"
-                placeholder="Search history..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-1.5 text-xs rounded-full bg-surface-container-low border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-primary/20"
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
+          <div className="relative w-full sm:w-56">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <input
+              type="text"
+              placeholder={activeTab === 'history' ? 'Search history...' : 'Search forms, issuers...'}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-1.5 text-xs rounded-full bg-surface-container-low border border-outline-variant/40 focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+          {activeTab !== 'history' && (
+            <>
+              <FacetSelect
+                label="Issuer"
+                value={issuerFilter}
+                onChange={setIssuerFilter}
+                options={issuerOptions}
+                allLabel="All Issuers"
               />
-            </div>
+              <FacetSelect
+                label="Section"
+                value={sectionFilter}
+                onChange={setSectionFilter}
+                options={sectionOptions}
+                allLabel="All Sections"
+              />
+              <FacetSelect
+                label="Status"
+                value={completionFilter}
+                onChange={setCompletionFilter}
+                options={completionOptions}
+                allLabel="All Statuses"
+              />
+            </>
           )}
           <SortDropdown options={FORM_SORT_OPTIONS} value={sortOption} onChange={setSortOption} />
         </div>

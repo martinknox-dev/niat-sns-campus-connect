@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { FilterToolbar } from '@/components/shared/FilterToolbar';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import {
@@ -41,6 +42,9 @@ export function ResourcesView() {
   const {
     user,
     canModerateResources,
+    availableTypes,
+    subjectOptions,
+    semesterOptions,
     filteredResources,
     resourceViewStats,
     recordResourceView,
@@ -51,6 +55,8 @@ export function ResourcesView() {
     setSelectedType,
     selectedSubject,
     setSelectedSubject,
+    semesterFilter,
+    setSemesterFilter,
     sortOption,
     setSortOption,
     activeVideo,
@@ -111,6 +117,20 @@ export function ResourcesView() {
           searchPlaceholder="Search by topic, keyword, or contributor..."
           searchMaxWidthClass="max-w-xl"
         >
+          <FacetSelect
+            label="Subject"
+            value={selectedSubject}
+            onChange={setSelectedSubject}
+            options={subjectOptions}
+            allLabel="All Subjects"
+          />
+          <FacetSelect
+            label="Semester"
+            value={semesterFilter}
+            onChange={setSemesterFilter}
+            options={semesterOptions}
+            allLabel="All Semesters"
+          />
           <Select
             value={sortOption}
             onValueChange={(value) => setSortOption(value as ResourceSortOption)}
@@ -129,55 +149,38 @@ export function ResourcesView() {
           </Select>
         </FilterToolbar>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {[
-            { id: 'all', label: 'All Resources', icon: Globe },
-            { id: 'youtube', label: 'YouTube Videos', icon: Youtube },
-            { id: 'pdf', label: 'PDF Documents', icon: FileText },
-            { id: 'article', label: 'Articles & Docs', icon: Sparkles },
-            { id: 'drive', label: 'Drive Folders', icon: HardDrive },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isSelected = selectedType === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSelectedType(tab.id as ResourceTypeFilter)}
-                className={cn(
-                  'px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 shrink-0',
-                  isSelected
-                    ? 'bg-primary text-on-primary font-semibold shadow-xs'
-                    : 'bg-surface-container-lowest border border-outline-variant/60 text-on-surface-variant hover:border-outline-variant hover:text-on-surface'
-                )}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {POPULAR_SUBJECTS.map((subj) => {
-            const isSelected = selectedSubject === subj;
-            return (
-              <button
-                key={subj}
-                type="button"
-                onClick={() => setSelectedSubject(subj)}
-                className={cn(
-                  'px-2.5 py-1 rounded-lg text-[11px] font-sans font-medium transition-all shrink-0',
-                  isSelected
-                    ? 'bg-secondary text-on-secondary font-semibold'
-                    : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-                )}
-              >
-                {subj}
-              </button>
-            );
-          })}
-        </div>
+        {availableTypes.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {[
+              { id: 'all', label: 'All Resources', icon: Globe },
+              { id: 'youtube', label: 'YouTube Videos', icon: Youtube },
+              { id: 'pdf', label: 'PDF Documents', icon: FileText },
+              { id: 'article', label: 'Articles & Docs', icon: Sparkles },
+              { id: 'drive', label: 'Drive Folders', icon: HardDrive },
+            ]
+              .filter((tab) => tab.id === 'all' || availableTypes.includes(tab.id))
+              .map((tab) => {
+                const Icon = tab.icon;
+                const isSelected = selectedType === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSelectedType(tab.id as ResourceTypeFilter)}
+                    className={cn(
+                      'px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 shrink-0',
+                      isSelected
+                        ? 'bg-primary text-on-primary font-semibold shadow-xs'
+                        : 'bg-surface-container-lowest border border-outline-variant/60 text-on-surface-variant hover:border-outline-variant hover:text-on-surface'
+                    )}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+          </div>
+        )}
       </div>
 
       {isLoading ? (

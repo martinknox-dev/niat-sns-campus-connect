@@ -80,7 +80,7 @@ export function CircularItem({
 }: CircularItemProps) {
   const [supabase] = useState(() => createClient());
   const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, canAccessReports, hasPermission } = useAuth();
-  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
+  const canReport = isDeveloper || (!canAccessReports && !isFaculty);
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
@@ -786,7 +786,7 @@ export function CircularItem({
 
       {/* DEVELOPER EDIT NOTICE DIALOG */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface">
               Edit Notice / Circular

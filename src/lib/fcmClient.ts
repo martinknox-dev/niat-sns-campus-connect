@@ -104,6 +104,7 @@ export async function subscribeToPushNotifications(userId: string): Promise<{
       { scope: '/' }
     );
 
+    await registration.update().catch(() => {});
     await navigator.serviceWorker.ready;
 
     // 3. Obtain Messaging instance and FCM registration token
@@ -138,6 +139,10 @@ export async function subscribeToPushNotifications(userId: string): Promise<{
 
     if (dbError) {
       console.error('Error saving FCM token to Supabase:', dbError);
+      return {
+        success: false,
+        error: dbError.message || 'Failed to save notification token on server.',
+      };
     }
 
     localStorage.setItem('campus_fcm_token', token);
@@ -184,7 +189,23 @@ export function initForegroundPushListener(onReceive?: (payload: MessagePayload)
     if (!messaging) return;
 
     unsubscribe = onMessage(messaging, (payload) => {
-      playCampusSound('notice');
+      if (localStorage.getItem('campus_pref_browser_notifs') === 'false') {
+        return;
+      }
+
+      const categoryPrefKey: Record<string, string> = {
+        notices: 'campus_pref_notices',
+        forms: 'campus_pref_forms',
+        events: 'campus_pref_events',
+        opportunities: 'campus_pref_opportunities',
+      };
+      const cat = payload.data?.category;
+      if (cat && categoryPrefKey[cat] && localStorage.getItem(categoryPrefKey[cat]) === 'false') {
+        return;
+      }
+
+      const audioEnabled = localStorage.getItem('campus_pref_audio') !== 'false';
+      playCampusSound('notice', audioEnabled);
 
       const title = payload.notification?.title || payload.data?.title || 'NIAT Campus Connect';
       const body = payload.notification?.body || payload.data?.body || 'New alert received.';

@@ -41,6 +41,11 @@ export function MediaHubView() {
     setGalleryGrouping,
     selectedType,
     setSelectedType,
+    uploaderFilter,
+    setUploaderFilter,
+    uploaderOptions,
+    availableCategories,
+    availableMediaTypes,
     searchTerm,
     setSearchTerm,
     eventFolders,
@@ -207,6 +212,11 @@ export function MediaHubView() {
           onGalleryGroupingChange={setGalleryGrouping}
           selectedType={selectedType}
           onSelectType={setSelectedType}
+          uploaderFilter={uploaderFilter}
+          onUploaderFilterChange={setUploaderFilter}
+          uploaderOptions={uploaderOptions}
+          availableCategories={availableCategories}
+          availableMediaTypes={availableMediaTypes}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           filteredMedia={filteredMedia}

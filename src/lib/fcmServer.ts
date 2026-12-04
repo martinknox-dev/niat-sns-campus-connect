@@ -147,56 +147,61 @@ export async function sendFcmPushToTokens(
 
   const messaging = getMessaging(firebaseApp);
   const targetUrl = payload.url || '/';
+  const uniqueTokens = Array.from(new Set(tokens.map((t) => t.trim()).filter(Boolean)));
+  const BATCH_SIZE = 500;
 
-  const message: MulticastMessage = {
-    tokens,
-    notification: {
-      title: payload.title,
-      body: payload.body,
-    },
-    webpush: {
-      notification: {
-        title: payload.title,
-        body: payload.body,
-        icon: payload.icon || '/icons/icon-192x192.png',
-        badge: '/icons/icon-192x192.png',
-        tag: payload.tag,
-      },
-      fcmOptions: {
-        link: targetUrl,
-      },
-    },
-    data: {
-      url: targetUrl,
-      ...(payload.data || {}),
-    },
-  };
+  let delivered = 0;
+  let failed = 0;
+  const tokensToRemove: string[] = [];
+  let lastError = '';
 
   try {
-    const response = await messaging.sendEachForMulticast(message);
-    let delivered = 0;
-    let failed = 0;
-    const tokensToRemove: string[] = [];
-    let lastError = '';
+    for (let i = 0; i < uniqueTokens.length; i += BATCH_SIZE) {
+      const batch = uniqueTokens.slice(i, i + BATCH_SIZE);
+      const message: MulticastMessage = {
+        tokens: batch,
+        notification: {
+          title: payload.title,
+          body: payload.body,
+        },
+        webpush: {
+          notification: {
+            title: payload.title,
+            body: payload.body,
+            icon: payload.icon || '/icons/icon-192x192.png',
+            badge: '/icons/icon-192x192.png',
+            tag: payload.tag,
+          },
+          fcmOptions: {
+            link: targetUrl,
+          },
+        },
+        data: {
+          url: targetUrl,
+          ...(payload.data || {}),
+        },
+      };
 
-    response.responses.forEach((resp, idx) => {
-      if (resp.success) {
-        delivered++;
-      } else {
-        failed++;
-        const errorCode = resp.error?.code;
-        const errorMessage = resp.error?.message;
-        if (errorMessage) {
-          lastError = `${errorCode ? `[${errorCode}] ` : ''}${errorMessage}`;
+      const response = await messaging.sendEachForMulticast(message);
+      response.responses.forEach((resp, idx) => {
+        if (resp.success) {
+          delivered++;
+        } else {
+          failed++;
+          const errorCode = resp.error?.code;
+          const errorMessage = resp.error?.message;
+          if (errorMessage) {
+            lastError = `${errorCode ? `[${errorCode}] ` : ''}${errorMessage}`;
+          }
+          if (
+            errorCode === 'messaging/registration-token-not-registered' ||
+            errorCode === 'messaging/invalid-registration-token'
+          ) {
+            tokensToRemove.push(batch[idx]);
+          }
         }
-        if (
-          errorCode === 'messaging/registration-token-not-registered' ||
-          errorCode === 'messaging/invalid-registration-token'
-        ) {
-          tokensToRemove.push(tokens[idx]);
-        }
-      }
-    });
+      });
+    }
 
     // Cleanup expired tokens from database in background
     if (tokensToRemove.length > 0) {
@@ -218,8 +223,8 @@ export async function sendFcmPushToTokens(
     console.error('Error dispatching multicast FCM push:', err);
     return {
       success: false,
-      delivered: 0,
-      failed: tokens.length,
+      delivered,
+      failed: uniqueTokens.length - delivered,
       error: getErrorMessage(err, 'Error communicating with Firebase Cloud Messaging.'),
     };
   }

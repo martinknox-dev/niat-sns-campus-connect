@@ -161,8 +161,8 @@ export function FeedContainer({
       const audienceMatch =
         isDeveloper ||
         isFaculty ||
-        notice.targetSection === 'ALL' ||
-        notice.targetSection === student.section;
+        notice.targetSection.toUpperCase() === 'ALL' ||
+        notice.targetSection.toUpperCase() === (student.section || '').toUpperCase();
 
       if (!audienceMatch) return false;
 

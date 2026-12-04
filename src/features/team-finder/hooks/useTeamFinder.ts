@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { usePostViews } from '@/hooks/usePostViews';
@@ -8,6 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 import { registerCacheReset } from '@/lib/cacheRegistry';
 import { logClientAction } from '@/lib/auditLogger';
 import { getErrorMessage } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import type { Json } from '@/types/database.types';
 import {
   type TeamSortOption,
@@ -51,6 +53,7 @@ function serializeTeamMembers(members: TeamMember[]): Json {
 
 export function useTeamFinder() {
   const { user } = useAuth();
+  const router = useRouter();
   const [supabase] = useState(() => createClient());
 
   // Role & Profile Lookups
@@ -90,6 +93,10 @@ export function useTeamFinder() {
   const [isLoading, setIsLoading] = useState(() => !teamPostsMemoryCache);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<TeamSortOption>('newest');
+  const [eventFilter, setEventFilter] = useState('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState('all');
+  const [skillFilter, setSkillFilter] = useState('all');
+  const [authorSectionFilter, setAuthorSectionFilter] = useState('all');
 
   // Modals State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -114,9 +121,11 @@ export function useTeamFinder() {
 
   // Form Field State (Shared between Create & Edit)
   const [formProjectName, setFormProjectName] = useState('');
-  const [formEvent, setFormEvent] = useState('Smart India Hackathon 2026');
+  const [formEvent, setFormEvent] = useState('');
+  const [formSourceType, setFormSourceType] = useState<'event' | 'opportunity' | null>(null);
+  const [formSourceId, setFormSourceId] = useState<string | null>(null);
   const [formDescription, setFormDescription] = useState('');
-  const [formSkills, setFormSkills] = useState<string[]>(['Next.js', 'Tailwind CSS', 'AI/ML']);
+  const [formSkills, setFormSkills] = useState<string[]>([]);
   const [customSkillInput, setCustomSkillInput] = useState('');
   const [formAuthorRole, setFormAuthorRole] = useState('');
   const [formHasExistingMembers, setFormHasExistingMembers] = useState(false);
@@ -132,6 +141,37 @@ export function useTeamFinder() {
   const showToast = useCallback((message: string) => {
     toast(message);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('create') !== '1') return;
+
+    const eventParam = params.get('event')?.trim() || '';
+    const rawType = params.get('sourceType');
+    const sourceType: 'event' | 'opportunity' | null =
+      rawType === 'event' || rawType === 'opportunity' ? rawType : null;
+    const sourceId = params.get('sourceId')?.trim() || null;
+
+    setEditingPost(null);
+    setFormProjectName('');
+    setFormEvent(eventParam);
+    setFormSourceType(sourceType);
+    setFormSourceId(sourceId);
+    setFormDescription('');
+    setFormSkills([]);
+    setCustomSkillInput('');
+    setFormAuthorRole('');
+    setFormHasExistingMembers(false);
+    setFormCurrentMembersCount(2);
+    setFormSelectedMembers([]);
+    setMemberSearchQuery('');
+    setFormSlotsCapacity('');
+    setModalError(null);
+    setIsCreateOpen(true);
+
+    router.replace('/teams', { scroll: false });
+  }, [router]);
 
   // -----------------------------------------------------------------------
   // FETCH PROFILES & CLUBS
@@ -938,9 +978,11 @@ export function useTeamFinder() {
   const handleOpenCreate = () => {
     setEditingPost(null);
     setFormProjectName('');
-    setFormEvent('Smart India Hackathon 2026');
+    setFormEvent('');
+    setFormSourceType(null);
+    setFormSourceId(null);
     setFormDescription('');
-    setFormSkills(['Next.js', 'Tailwind CSS', 'AI/ML']);
+    setFormSkills([]);
     setCustomSkillInput('');
     setFormAuthorRole('');
     setFormHasExistingMembers(false);
@@ -956,6 +998,8 @@ export function useTeamFinder() {
     setEditingPost(post);
     setFormProjectName(post.project_name);
     setFormEvent(post.event);
+    setFormSourceType(post.source_type ?? null);
+    setFormSourceId(post.source_id ?? null);
     setFormDescription(post.description);
     setFormSkills(post.looking_for || []);
     setCustomSkillInput('');
@@ -1050,6 +1094,8 @@ export function useTeamFinder() {
           author_role: formAuthorRole.trim() || 'Squad Organizer',
           project_name: formProjectName.trim(),
           event: formEvent.trim(),
+          source_type: formSourceType,
+          source_id: formSourceId,
           description: formDescription.trim(),
           looking_for: formSkills,
           current_members: 1,
@@ -1177,6 +1223,8 @@ export function useTeamFinder() {
         .update({
           project_name: formProjectName.trim(),
           event: formEvent.trim(),
+          source_type: formSourceType,
+          source_id: formSourceId,
           description: formDescription.trim(),
           looking_for: formSkills,
           author_role: formAuthorRole.trim() || 'Squad Organizer',
@@ -1297,18 +1345,85 @@ export function useTeamFinder() {
     useMemo(() => posts.map((p) => p.id), [posts])
   );
 
+  const eventOptions = useMemo(
+    () =>
+      extractDistinctOptions(posts.map((p) => p.event)).map((ev) => ({
+        value: ev,
+        label: ev,
+      })),
+    [posts]
+  );
+
+  const skillOptions = useMemo(
+    () =>
+      extractDistinctOptions(posts.flatMap((p) => p.looking_for || [])).map((skill) => ({
+        value: skill,
+        label: skill,
+      })),
+    [posts]
+  );
+
+  const authorSectionOptions = useMemo(
+    () =>
+      extractDistinctOptions(
+        posts.map((p) => p.author_section),
+        { uppercase: true }
+      ).map((sec) => ({
+        value: sec,
+        label: `Section ${sec}`,
+      })),
+    [posts]
+  );
+
+  const availabilityOptions = useMemo(() => {
+    const hasOpen = posts.some((p) => {
+      const cap = p.slots_capacity ?? 999;
+      return cap - getRealMemberCount(p) > 0;
+    });
+    const hasFull = posts.some((p) => {
+      const cap = p.slots_capacity ?? 999;
+      return cap - getRealMemberCount(p) <= 0;
+    });
+    const opts: Array<{ value: string; label: string }> = [];
+    if (hasOpen) opts.push({ value: 'open', label: 'Open Spots' });
+    if (hasFull) opts.push({ value: 'full', label: 'Full Squads' });
+    return opts;
+  }, [posts]);
+
   // Search & Sort
   const filteredPosts = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
     const matched = posts.filter((p) => {
-      if (!q) return true;
-      return (
-        p.project_name.toLowerCase().includes(q) ||
-        p.event.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        p.author_name.toLowerCase().includes(q) ||
-        (p.looking_for || []).some((s) => s.toLowerCase().includes(q))
-      );
+      if (q) {
+        const matchesQuery =
+          p.project_name.toLowerCase().includes(q) ||
+          p.event.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.author_name.toLowerCase().includes(q) ||
+          (p.looking_for || []).some((s) => s.toLowerCase().includes(q));
+        if (!matchesQuery) return false;
+      }
+
+      if (eventFilter !== 'all' && p.event !== eventFilter) return false;
+      if (
+        skillFilter !== 'all' &&
+        !(p.looking_for || []).some((s) => s.toLowerCase() === skillFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        authorSectionFilter !== 'all' &&
+        (p.author_section || '').trim().toUpperCase() !== authorSectionFilter
+      ) {
+        return false;
+      }
+      if (availabilityFilter !== 'all') {
+        const isFull = (p.slots_capacity ?? 999) - getRealMemberCount(p) <= 0;
+        if (availabilityFilter === 'full' && !isFull) return false;
+        if (availabilityFilter === 'open' && isFull) return false;
+      }
+
+      return true;
     });
 
     return [...matched].sort((a, b) => {
@@ -1327,7 +1442,15 @@ export function useTeamFinder() {
       }
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-  }, [posts, searchTerm, sortOption]);
+  }, [
+    posts,
+    searchTerm,
+    eventFilter,
+    skillFilter,
+    authorSectionFilter,
+    availabilityFilter,
+    sortOption,
+  ]);
 
   return {
     user,
@@ -1359,6 +1482,18 @@ export function useTeamFinder() {
     setSearchTerm,
     sortOption,
     setSortOption,
+    eventFilter,
+    setEventFilter,
+    eventOptions,
+    availabilityFilter,
+    setAvailabilityFilter,
+    availabilityOptions,
+    skillFilter,
+    setSkillFilter,
+    skillOptions,
+    authorSectionFilter,
+    setAuthorSectionFilter,
+    authorSectionOptions,
     isCreateOpen,
     setIsCreateOpen,
     isEditOpen,
@@ -1384,6 +1519,12 @@ export function useTeamFinder() {
     setFormProjectName,
     formEvent,
     setFormEvent,
+    formSourceType,
+    formSourceId,
+    clearFormSource: () => {
+      setFormSourceType(null);
+      setFormSourceId(null);
+    },
     formDescription,
     setFormDescription,
     formSkills,

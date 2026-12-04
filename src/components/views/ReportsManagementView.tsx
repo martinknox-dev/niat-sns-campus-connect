@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { FilterToolbar } from '@/components/shared/FilterToolbar';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ReportsManagementSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
@@ -38,6 +39,10 @@ export function ReportsManagementView({
     setStatusFilter,
     typeFilter,
     setTypeFilter,
+    typeOptions,
+    clubFilter,
+    setClubFilter,
+    clubOptions,
     messagePostMap,
     counts,
     filteredReports,
@@ -200,32 +205,32 @@ export function ReportsManagementView({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1 flex-wrap bg-surface-container-low p-1 rounded-xl border border-surface-container shrink-0">
-            {(
-              [
-                { key: 'all', label: 'All Items' },
-                { key: 'support_ticket', label: 'Support' },
-                { key: 'suggestion_box', label: 'Suggestions' },
-                { key: 'notice', label: 'Circulars' },
-                { key: 'form', label: 'Forms' },
-                { key: 'event', label: 'Events' },
-                { key: 'messages', label: 'Squad Messages' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTypeFilter(t.key)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-sans font-medium transition-colors ${
-                  typeFilter === t.key
-                    ? 'bg-surface-container-lowest text-primary font-semibold shadow-xs'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          {typeOptions.length > 1 && (
+            <div className="flex items-center gap-1 flex-wrap bg-surface-container-low p-1 rounded-xl border border-surface-container shrink-0">
+              {[{ value: 'all', label: 'All Items' }, ...typeOptions].map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  onClick={() => setTypeFilter(t.value)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-sans font-medium transition-colors ${
+                    typeFilter === t.value
+                      ? 'bg-surface-container-lowest text-primary font-semibold shadow-xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <FacetSelect
+            label="Club"
+            value={clubFilter}
+            onChange={setClubFilter}
+            options={clubOptions}
+            allLabel="All Clubs"
+          />
 
           <SortDropdown
             options={REPORT_SORT_OPTIONS}
@@ -250,12 +255,12 @@ export function ReportsManagementView({
               : 'No matching campus reports found.'
           }
           description={
-            searchTerm || statusFilter !== 'all' || typeFilter !== 'all'
+            searchTerm || statusFilter !== 'all' || typeFilter !== 'all' || clubFilter !== 'all'
               ? 'Try resetting the active filters or search terms.'
               : 'All student concerns have been addressed or resolved by authorities.'
           }
           action={
-            (searchTerm || statusFilter !== 'all' || typeFilter !== 'all') && (
+            (searchTerm || statusFilter !== 'all' || typeFilter !== 'all' || clubFilter !== 'all') && (
               <Button
                 type="button"
                 variant="secondary"
@@ -264,6 +269,7 @@ export function ReportsManagementView({
                   setSearchTerm('');
                   setStatusFilter('all');
                   setTypeFilter('all');
+                  setClubFilter('all');
                 }}
                 className="rounded-xl text-primary text-xs font-semibold"
               >

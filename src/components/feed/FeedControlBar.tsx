@@ -87,7 +87,7 @@ export function FeedControlBar({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search notices, tags, clubs..."
-              className="w-full bg-surface-container-lowest text-on-surface font-sans text-xs pl-9.5 pr-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/25 transition-all border border-outline-variant/50"
+              className="w-full bg-surface-container-lowest text-on-surface font-sans text-xs pl-10 pr-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/25 transition-all border border-outline-variant/50"
             />
           </div>
 

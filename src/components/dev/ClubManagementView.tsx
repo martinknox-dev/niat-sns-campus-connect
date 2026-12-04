@@ -35,11 +35,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { buildClubOccupancyMap } from '@/lib/clubRoster'
 import { getErrorMessage, getInitials, slugify } from '@/lib/utils'
+import { extractDistinctOptions } from '@/lib/filterUtils'
 import { clubSchema } from '@/lib/validations'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog'
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard'
 import { FilterToolbar } from '@/components/shared/FilterToolbar'
+import { FacetSelect } from '@/components/shared/FacetSelect'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { FormErrorAlert } from '@/components/shared/FormErrorAlert'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
@@ -79,6 +81,8 @@ export function ClubManagementView() {
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [sortOption, setSortOption] = useState<ClubDevSortOption>('name-asc')
+  const [tagFilter, setTagFilter] = useState('all')
+  const [leadershipFilter, setLeadershipFilter] = useState('all')
 
   // Modals state
   const [isAddOpen, setIsAddOpen] = useState(false)
@@ -184,9 +188,35 @@ export function ClubManagementView() {
     fetchClubs()
   }, [fetchClubs])
 
+  const tagOptions = useMemo(
+    () =>
+      extractDistinctOptions(clubs.map((c) => c.tag)).map((tag) => ({
+        value: tag,
+        label: tag,
+      })),
+    [clubs]
+  )
+
+  const leadershipOptions = useMemo(() => {
+    const hasBoth = clubs.some((c) => Boolean(c.president_id && c.vice_president_id))
+    const hasPartial = clubs.some((c) => !c.president_id || !c.vice_president_id)
+    const opts: Array<{ value: string; label: string }> = []
+    if (hasBoth) opts.push({ value: 'complete', label: 'Full Leadership' })
+    if (hasPartial) opts.push({ value: 'open_roles', label: 'Open Officer Slots' })
+    return opts
+  }, [clubs])
+
   const filteredClubs = useMemo(() => {
     return clubs
       .filter((c) => {
+        if (tagFilter !== 'all' && (c.tag || '') !== tagFilter) return false
+        if (leadershipFilter === 'complete' && (!c.president_id || !c.vice_president_id)) {
+          return false
+        }
+        if (leadershipFilter === 'open_roles' && c.president_id && c.vice_president_id) {
+          return false
+        }
+
         const query = searchTerm.toLowerCase().trim()
         return (
           !query ||
@@ -218,7 +248,7 @@ export function ClubManagementView() {
             return 0
         }
       })
-  }, [clubs, searchTerm, sortOption])
+  }, [clubs, tagFilter, leadershipFilter, searchTerm, sortOption])
 
   // Auto-generate slug from name
   const handleNameChange = (val: string) => {
@@ -496,6 +526,20 @@ export function ClubManagementView() {
         searchPlaceholder="Search clubs, presidents, or slugs..."
         searchMaxWidthClass="sm:max-w-xs"
       >
+        <FacetSelect
+          label="Category"
+          value={tagFilter}
+          onChange={setTagFilter}
+          options={tagOptions}
+          allLabel="All Categories"
+        />
+        <FacetSelect
+          label="Leadership"
+          value={leadershipFilter}
+          onChange={setLeadershipFilter}
+          options={leadershipOptions}
+          allLabel="All Clubs"
+        />
         <SortDropdown
           options={CLUB_DEV_SORT_OPTIONS}
           value={sortOption}
@@ -641,7 +685,7 @@ export function ClubManagementView() {
 
       {/* ADD CLUB DIALOG */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface">
               Add New Campus Club
@@ -795,7 +839,7 @@ export function ClubManagementView() {
 
       {/* EDIT CLUB DIALOG */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold font-sans text-on-surface">
               Edit Club Details
@@ -977,7 +1021,7 @@ export function ClubManagementView() {
           if (!open) setLeaderSwitchPrompt(null)
         }}
       >
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
               <ArrowRightLeft className="w-4 h-4 text-amber-500 shrink-0" />

@@ -1,12 +1,25 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
+import { z } from 'zod';
+import { createAdminClient, createClient } from '@/lib/supabase/server';
 import { getErrorMessage } from '@/lib/utils';
 import {
   sendFcmPushToTokens,
   sendFcmPushToUser,
   isFirebaseAdminConfigured,
 } from '@/lib/fcmServer';
+
+const campusPushSchema = z.object({
+  category: z.enum(['notices', 'forms', 'events', 'opportunities']),
+  title: z.string().trim().min(1).max(160),
+  body: z.string().trim().min(1).max(400),
+  url: z.string().trim().min(1).max(200).default('/'),
+  targetSection: z.string().trim().optional().nullable(),
+  targetClassIds: z.array(z.string().uuid()).optional().nullable(),
+  tag: z.string().trim().optional(),
+});
+
+export type CampusPushDispatchInput = z.input<typeof campusPushSchema>;
 
 export async function sendTestPushNotification(clientToken?: string): Promise<{
   success: boolean;
@@ -110,5 +123,128 @@ export async function sendTestPushNotification(clientToken?: string): Promise<{
   } catch (err: unknown) {
     console.error('sendTestPushNotification error:', err);
     return { success: false, message: getErrorMessage(err) };
+  }
+}
+
+export async function dispatchCampusPushNotification(
+  rawInput: CampusPushDispatchInput
+): Promise<{
+  success: boolean;
+  delivered: number;
+  error?: string;
+}> {
+  try {
+    if (!isFirebaseAdminConfigured()) {
+      return {
+        success: false,
+        delivered: 0,
+        error: 'Push notification service credentials are not configured on the server.',
+      };
+    }
+
+    const parsed = campusPushSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        delivered: 0,
+        error: parsed.error.issues[0]?.message || 'Invalid push notification payload.',
+      };
+    }
+
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return { success: false, delivered: 0, error: 'Authentication required.' };
+    }
+
+    const { data: guardRaw } = await supabase.rpc('get_route_guard_context');
+    const guard = (guardRaw && typeof guardRaw === 'object' ? guardRaw : {}) as {
+      system_role?: string | null;
+      effective_permissions?: Record<string, unknown>;
+    };
+    const role = guard.system_role || '';
+    const perms = guard.effective_permissions || {};
+    const hasPerm = (k: string) =>
+      perms[k] === true || perms[k] === 'true' || perms[k] === 'read_write';
+
+    const categoryPermMap: Record<z.infer<typeof campusPushSchema>['category'], string[]> = {
+      notices: ['action.notices.publish', 'action.reviews.moderate'],
+      forms: ['action.forms.manage'],
+      events: ['action.events.manage'],
+      opportunities: ['action.opportunities.manage', 'action.reviews.moderate'],
+    };
+
+    const allowed =
+      role === 'developer' ||
+      role === 'faculty' ||
+      categoryPermMap[parsed.data.category].some(hasPerm);
+
+    if (!allowed) {
+      return { success: false, delivered: 0, error: 'Permission denied for push dispatch.' };
+    }
+
+    const admin = createAdminClient();
+    let profilesQuery = admin.from('profiles').select('id').neq('id', user.id);
+
+    const normalizedSection = parsed.data.targetSection?.trim().toUpperCase();
+    if (normalizedSection && normalizedSection !== 'ALL') {
+      profilesQuery = profilesQuery.ilike('section', normalizedSection);
+    }
+
+    if (parsed.data.targetClassIds && parsed.data.targetClassIds.length > 0) {
+      profilesQuery = profilesQuery.in('class_id', parsed.data.targetClassIds);
+    }
+
+    const { data: targetProfiles, error: profileErr } = await profilesQuery;
+    if (profileErr) {
+      return { success: false, delivered: 0, error: profileErr.message };
+    }
+
+    const targetIds = (targetProfiles || []).map((p) => p.id).filter(Boolean);
+    if (targetIds.length === 0) {
+      return { success: true, delivered: 0 };
+    }
+
+    const { data: tokenRows, error: tokenErr } = await admin
+      .from('user_fcm_tokens')
+      .select('token')
+      .in('user_id', targetIds);
+
+    if (tokenErr) {
+      return { success: false, delivered: 0, error: tokenErr.message };
+    }
+
+    const tokens = (tokenRows || []).map((r) => r.token).filter(Boolean);
+    if (tokens.length === 0) {
+      return { success: true, delivered: 0 };
+    }
+
+    const safeUrl = parsed.data.url.startsWith('/') ? parsed.data.url : '/';
+    const result = await sendFcmPushToTokens(tokens, {
+      title: parsed.data.title,
+      body: parsed.data.body,
+      url: safeUrl,
+      tag: parsed.data.tag || `campus-${parsed.data.category}`,
+      data: {
+        category: parsed.data.category,
+        url: safeUrl,
+      },
+    });
+
+    return {
+      success: result.success,
+      delivered: result.delivered,
+      error: result.error,
+    };
+  } catch (err: unknown) {
+    console.error('dispatchCampusPushNotification error:', err);
+    return {
+      success: false,
+      delivered: 0,
+      error: getErrorMessage(err, 'Failed to dispatch campus push notifications.'),
+    };
   }
 }

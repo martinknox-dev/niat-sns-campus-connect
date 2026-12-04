@@ -8,6 +8,7 @@ import { usePostViews } from '@/hooks/usePostViews';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { isEventEnded } from '@/lib/dateUtils';
 import { getErrorMessage } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import { toast } from 'sonner';
 import type { EventPass } from '@/types';
 import type { ClubOption, EventSortOption, EventsPageViewProps } from '../types';
@@ -52,6 +53,10 @@ export function useEventsPage({
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategories, setFilterCategories] = useState<string[]>([]);
+  const [clubFilter, setClubFilter] = useState('all');
+  const [participationFilter, setParticipationFilter] = useState('all');
+  const [entryTypeFilter, setEntryTypeFilter] = useState('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState('all');
   const [availableClubs, setAvailableClubs] = useState<ClubOption[]>([]);
   const [statusTab, setStatusTab] = useState<'upcoming' | 'ended'>('upcoming');
   const [sortOption, setSortOption] = useState<EventSortOption>('soonest');
@@ -84,7 +89,7 @@ export function useEventsPage({
   const isClubLocked = !isDeveloper && !isFaculty && (isPresident || isVicePresident);
   const lockedClubName = matchedLeaderClub?.name || userLedMembership?.club?.name || '';
   const canCreateEvent = isDeveloper || canManageEventsPermission;
-  const canReport = !canAccessReports && !isDeveloper && !isFaculty;
+  const canReport = isDeveloper || (!canAccessReports && !isFaculty);
   const canManageEvent = useCallback(
     (event: EventPass) =>
       isDeveloper ||
@@ -280,14 +285,58 @@ export function useEventsPage({
   const dynamicCategories: string[] = useMemo(
     () => [
       'All',
-      ...Array.from(
-        new Set(
-          currentStatusEvents.map((e) => e.category).filter((c): c is string => Boolean(c))
-        )
-      ),
+      ...extractDistinctOptions(currentStatusEvents.map((e) => e.category)),
     ],
     [currentStatusEvents]
   );
+
+  const clubOptions = useMemo(
+    () =>
+      extractDistinctOptions(currentStatusEvents.map((e) => e.club)).map((club) => ({
+        value: club,
+        label: club,
+      })),
+    [currentStatusEvents]
+  );
+
+  const participationOptions = useMemo(
+    () =>
+      extractDistinctOptions(currentStatusEvents.map((e) => e.participationType)).map((val) => ({
+        value: val,
+        label: val,
+      })),
+    [currentStatusEvents]
+  );
+
+  const entryTypeOptions = useMemo(
+    () =>
+      extractDistinctOptions(currentStatusEvents.map((e) => e.entryType)).map((val) => ({
+        value: val,
+        label: val,
+      })),
+    [currentStatusEvents]
+  );
+
+  const availabilityOptions = useMemo(() => {
+    const hasOpen = currentStatusEvents.some(
+      (e) =>
+        !(
+          e.slotsCapacity != null &&
+          e.slotsCapacity > 0 &&
+          (e.registeredCount ?? 0) >= e.slotsCapacity
+        )
+    );
+    const hasFull = currentStatusEvents.some(
+      (e) =>
+        e.slotsCapacity != null &&
+        e.slotsCapacity > 0 &&
+        (e.registeredCount ?? 0) >= e.slotsCapacity
+    );
+    const opts: Array<{ value: string; label: string }> = [];
+    if (hasOpen) opts.push({ value: 'open', label: 'Spots Available' });
+    if (hasFull) opts.push({ value: 'full', label: 'Waitlist / Full' });
+    return opts;
+  }, [currentStatusEvents]);
 
   const filteredEvents = useMemo(() => {
     const list = currentStatusEvents.filter((event) => {
@@ -308,6 +357,25 @@ export function useEventsPage({
           (c) => (event.category || '').toLowerCase() === c.toLowerCase()
         );
         if (!matchesCat) return false;
+      }
+
+      if (clubFilter !== 'all' && event.club !== clubFilter) return false;
+      if (
+        participationFilter !== 'all' &&
+        (event.participationType || '') !== participationFilter
+      ) {
+        return false;
+      }
+      if (entryTypeFilter !== 'all' && (event.entryType || '') !== entryTypeFilter) {
+        return false;
+      }
+      if (availabilityFilter !== 'all') {
+        const isFull =
+          event.slotsCapacity != null &&
+          event.slotsCapacity > 0 &&
+          (event.registeredCount ?? 0) >= event.slotsCapacity;
+        if (availabilityFilter === 'full' && !isFull) return false;
+        if (availabilityFilter === 'open' && isFull) return false;
       }
 
       return true;
@@ -334,7 +402,16 @@ export function useEventsPage({
       }
       return 0;
     });
-  }, [currentStatusEvents, searchTerm, filterCategories, sortOption]);
+  }, [
+    currentStatusEvents,
+    searchTerm,
+    filterCategories,
+    clubFilter,
+    participationFilter,
+    entryTypeFilter,
+    availabilityFilter,
+    sortOption,
+  ]);
 
   const handleToggleCategory = (cat: string) => {
     if (cat === 'All') {
@@ -358,6 +435,18 @@ export function useEventsPage({
     searchTerm,
     setSearchTerm,
     filterCategories,
+    clubFilter,
+    setClubFilter,
+    clubOptions,
+    participationFilter,
+    setParticipationFilter,
+    participationOptions,
+    entryTypeFilter,
+    setEntryTypeFilter,
+    entryTypeOptions,
+    availabilityFilter,
+    setAvailabilityFilter,
+    availabilityOptions,
     statusTab,
     setStatusTab,
     setFilterCategories,

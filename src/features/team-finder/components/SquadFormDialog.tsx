@@ -9,6 +9,7 @@ import {
   Loader2,
   Sparkles,
   Edit3,
+  Link2,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,6 +39,9 @@ export interface SquadFormDialogProps {
   onFormProjectNameChange: (val: string) => void;
   formEvent: string;
   onFormEventChange: (val: string) => void;
+  formSourceType?: 'event' | 'opportunity' | null;
+  formSourceId?: string | null;
+  onClearFormSource?: () => void;
   formDescription: string;
   onFormDescriptionChange: (val: string) => void;
   formSkills: string[];
@@ -71,6 +75,9 @@ export function SquadFormDialog({
   onFormProjectNameChange,
   formEvent,
   onFormEventChange,
+  formSourceType,
+  formSourceId,
+  onClearFormSource,
   formDescription,
   onFormDescriptionChange,
   formSkills,
@@ -142,6 +149,23 @@ export function SquadFormDialog({
                 required
                 className="rounded-xl"
               />
+              {formSourceType && formSourceId && (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 text-[11px] text-primary font-medium">
+                  <span className="flex items-center gap-1 truncate">
+                    <Link2 className="w-3 h-3 shrink-0" />
+                    Linked {formSourceType === 'event' ? 'Campus Event' : 'Campus Opportunity'}
+                  </span>
+                  {onClearFormSource && (
+                    <button
+                      type="button"
+                      onClick={onClearFormSource}
+                      className="text-primary/70 hover:text-primary text-[10px] underline shrink-0"
+                    >
+                      Unlink
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

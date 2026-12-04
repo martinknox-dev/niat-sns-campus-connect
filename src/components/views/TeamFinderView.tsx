@@ -5,6 +5,7 @@ import { Compass, Search, Users, Plus, Trash2, Layers } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
+import { FacetSelect } from '@/components/shared/FacetSelect';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import {
@@ -70,6 +71,18 @@ export function TeamFinderView() {
     setSearchTerm,
     sortOption,
     setSortOption,
+    eventFilter,
+    setEventFilter,
+    eventOptions,
+    availabilityFilter,
+    setAvailabilityFilter,
+    availabilityOptions,
+    skillFilter,
+    setSkillFilter,
+    skillOptions,
+    authorSectionFilter,
+    setAuthorSectionFilter,
+    authorSectionOptions,
     isCreateOpen,
     setIsCreateOpen,
     isEditOpen,
@@ -94,6 +107,9 @@ export function TeamFinderView() {
     setFormProjectName,
     formEvent,
     setFormEvent,
+    formSourceType,
+    formSourceId,
+    clearFormSource,
     formDescription,
     setFormDescription,
     formSkills,
@@ -231,23 +247,61 @@ export function TeamFinderView() {
             </div>
           </div>
 
-          {/* Search & Sort Controls */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div className="relative flex-1">
-              <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-              <Input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search squads by project, event, skills, or organizer..."
-                className="pl-10 rounded-xl bg-surface-container-lowest border-outline-variant/60"
+          {/* Search, Facet Filters & Sort Controls */}
+          <div className="space-y-2.5">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="relative flex-1">
+                <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+                <Input
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search squads by project, event, skills, or organizer..."
+                  className="pl-10 rounded-xl bg-surface-container-lowest border-outline-variant/60"
+                />
+              </div>
+
+              <SortDropdown
+                options={TEAM_SORT_OPTIONS}
+                value={sortOption}
+                onChange={setSortOption}
               />
             </div>
 
-            <SortDropdown
-              options={TEAM_SORT_OPTIONS}
-              value={sortOption}
-              onChange={setSortOption}
-            />
+            {(eventOptions.length > 1 ||
+              availabilityOptions.length > 1 ||
+              skillOptions.length > 1 ||
+              authorSectionOptions.length > 1) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <FacetSelect
+                  label="Target"
+                  value={eventFilter}
+                  onChange={setEventFilter}
+                  options={eventOptions}
+                  allLabel="All Events / Topics"
+                />
+                <FacetSelect
+                  label="Availability"
+                  value={availabilityFilter}
+                  onChange={setAvailabilityFilter}
+                  options={availabilityOptions}
+                  allLabel="All Squads"
+                />
+                <FacetSelect
+                  label="Skill Needed"
+                  value={skillFilter}
+                  onChange={setSkillFilter}
+                  options={skillOptions}
+                  allLabel="All Skills"
+                />
+                <FacetSelect
+                  label="Organizer Section"
+                  value={authorSectionFilter}
+                  onChange={setAuthorSectionFilter}
+                  options={authorSectionOptions}
+                  allLabel="All Sections"
+                />
+              </div>
+            )}
           </div>
 
           {/* Squad Listings Grid */}
@@ -292,6 +346,7 @@ export function TeamFinderView() {
                   messages={postMessages[post.id] || []}
                   currentUserId={user?.id}
                   canModify={canModifyPost(post)}
+                  canManageRequests={isDeveloper || post.author_id === user?.id}
                   onOpenDiscussion={handleOpenDiscussion}
                   onViewMembers={setViewingMembersPost}
                   onRequestJoin={handleRequestJoin}
@@ -330,6 +385,9 @@ export function TeamFinderView() {
         onFormProjectNameChange={setFormProjectName}
         formEvent={formEvent}
         onFormEventChange={setFormEvent}
+        formSourceType={formSourceType}
+        formSourceId={formSourceId}
+        onClearFormSource={clearFormSource}
         formDescription={formDescription}
         onFormDescriptionChange={setFormDescription}
         formSkills={formSkills}

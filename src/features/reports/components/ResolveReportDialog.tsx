@@ -39,7 +39,7 @@ export function ResolveReportDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-w-md w-full bg-surface-container-lowest border border-outline-variant/60 shadow-2xl rounded-2xl p-6">
+      <DialogContent className="max-w-xl w-[95vw] bg-surface-container-lowest border border-outline-variant/60 shadow-2xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto">
         <DialogHeader className="space-y-1.5 text-left">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">

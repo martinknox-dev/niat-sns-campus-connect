@@ -5,7 +5,9 @@ import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { getErrorMessage } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import {
   optionalHttpUrlSchema,
   requiredFlexibleHttpUrlSchema,
@@ -47,6 +49,9 @@ export function useReviews() {
   const [statusFilter, setStatusFilter] =
     useState<ReviewStatusFilter>('pending');
   const [typeFilter, setTypeFilter] = useState<ReviewTypeFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [issuerFilter, setIssuerFilter] = useState('all');
+  const [sectionFilter, setSectionFilter] = useState('all');
 
   const [deleteTarget, setDeleteTarget] = useState<UnifiedReviewItem | null>(
     null
@@ -301,6 +306,13 @@ export function useReviews() {
           description: `Approved opportunity "${item.title}"`,
           metadata: { opportunity_id: item.id },
         });
+        void dispatchCampusPushNotification({
+          category: 'opportunities',
+          title: `New Opportunity: ${item.title}`,
+          body: `${item.issuer || 'Campus Hub'} · ${item.description.slice(0, 120)}`,
+          url: `/opportunities#opportunity-${item.id}`,
+          tag: `opportunity-${item.id}`,
+        });
       } else if (item.type === 'notice') {
         if (!canDirectPublishNotice && !canModerateReviews) {
           throw new Error(
@@ -325,6 +337,14 @@ export function useReviews() {
           category: 'post',
           description: `Approved notice circular "${item.title}"`,
           metadata: { notice_id: item.id },
+        });
+        void dispatchCampusPushNotification({
+          category: 'notices',
+          title: `New Circular: ${item.title}`,
+          body: item.description.slice(0, 140),
+          url: `/#notice-${item.id}`,
+          targetSection: item.targetSection,
+          tag: `notice-${item.id}`,
         });
       }
 
@@ -499,6 +519,15 @@ export function useReviews() {
           description: `Updated opportunity "${editTitle}" (Status: ${reviewStatus})`,
           metadata: { opportunity_id: editItem.id },
         });
+        if (publishImmediately) {
+          void dispatchCampusPushNotification({
+            category: 'opportunities',
+            title: `New Opportunity: ${editTitle.trim()}`,
+            body: `${editIssuer.trim() || 'Campus Hub'} · ${editDescription.trim().slice(0, 120)}`,
+            url: `/opportunities#opportunity-${editItem.id}`,
+            tag: `opportunity-${editItem.id}`,
+          });
+        }
       } else if (editItem.type === 'notice') {
         const targetStatus: PostStatus = publishImmediately
           ? 'published'
@@ -542,6 +571,16 @@ export function useReviews() {
           description: `Updated notice "${editTitle}" (Status: ${targetStatus})`,
           metadata: { notice_id: editItem.id },
         });
+        if (publishImmediately) {
+          void dispatchCampusPushNotification({
+            category: 'notices',
+            title: `New Circular: ${editTitle.trim()}`,
+            body: editDescription.trim().slice(0, 140),
+            url: `/#notice-${editItem.id}`,
+            targetSection: editTargetSection,
+            tag: `notice-${editItem.id}`,
+          });
+        }
       }
 
       setItems((prev) =>
@@ -678,12 +717,48 @@ export function useReviews() {
     [items]
   );
 
+  const categoryOptions = useMemo(
+    () =>
+      extractDistinctOptions(items.map((i) => i.category)).map((c) => ({
+        value: c,
+        label: c,
+      })),
+    [items]
+  );
+
+  const issuerOptions = useMemo(
+    () =>
+      extractDistinctOptions(items.map((i) => i.issuer)).map((issuer) => ({
+        value: issuer,
+        label: issuer,
+      })),
+    [items]
+  );
+
+  const sectionOptions = useMemo(
+    () =>
+      extractDistinctOptions(items.map((i) => i.targetSection)).map((sec) => ({
+        value: sec,
+        label: sec === 'ALL' ? 'All Sections' : `Section ${sec}`,
+      })),
+    [items]
+  );
+
   const filteredItems = useMemo(() => {
     return items
       .filter((item) => {
         if (statusFilter === 'pending' && !isReviewItemPending(item)) return false;
         if (statusFilter === 'published' && item.status !== 'published') return false;
         if (typeFilter !== 'all' && item.type !== typeFilter) return false;
+        if (categoryFilter !== 'all' && (item.category || '') !== categoryFilter) {
+          return false;
+        }
+        if (issuerFilter !== 'all' && (item.issuer || '') !== issuerFilter) {
+          return false;
+        }
+        if (sectionFilter !== 'all' && (item.targetSection || '') !== sectionFilter) {
+          return false;
+        }
 
         if (searchTerm.trim()) {
           const q = searchTerm.toLowerCase();
@@ -726,7 +801,16 @@ export function useReviews() {
         }
         return 0;
       });
-  }, [items, statusFilter, typeFilter, searchTerm, sortOption]);
+  }, [
+    items,
+    statusFilter,
+    typeFilter,
+    categoryFilter,
+    issuerFilter,
+    sectionFilter,
+    searchTerm,
+    sortOption,
+  ]);
 
   return {
     canModerateReviews,
@@ -743,6 +827,15 @@ export function useReviews() {
     setStatusFilter,
     typeFilter,
     setTypeFilter,
+    categoryFilter,
+    setCategoryFilter,
+    categoryOptions,
+    issuerFilter,
+    setIssuerFilter,
+    issuerOptions,
+    sectionFilter,
+    setSectionFilter,
+    sectionOptions,
     totalPendingCount,
     showcasePendingCount,
     oppPendingCount,

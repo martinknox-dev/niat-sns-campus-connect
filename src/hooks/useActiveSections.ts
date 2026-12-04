@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 
 const DEFAULT_SECTIONS = ['A', 'B'] as const;
 
@@ -26,12 +27,9 @@ async function fetchActiveClassSections(): Promise<string[]> {
         .order('section', { ascending: true });
 
       if (!error && data && data.length > 0) {
-        const unique = Array.from(
-          new Set(
-            data
-              .map((row) => (row.section || '').trim().toUpperCase())
-              .filter(Boolean)
-          )
+        const unique = extractDistinctOptions(
+          data.map((row) => row.section),
+          { uppercase: true }
         );
         if (unique.length > 0) {
           cachedSections = unique;

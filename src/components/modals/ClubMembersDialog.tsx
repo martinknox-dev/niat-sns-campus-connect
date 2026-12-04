@@ -492,7 +492,7 @@ export function ClubMembersDialog({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-2xl rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[88vh] flex flex-col p-0 overflow-hidden">
+        <DialogContent className="max-w-3xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
           <DialogHeader className="px-6 pt-6 pb-4 border-b border-outline-variant/30 shrink-0">
             <div className="flex items-start justify-between gap-3 pr-6">
               <div>
@@ -759,7 +759,7 @@ export function ClubMembersDialog({
           if (!open && !isSwitching) setSwitchTarget(null);
         }}
       >
-        <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
+        <DialogContent className="max-w-xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
               <ArrowRightLeft className="w-4 h-4 text-amber-500 shrink-0" />

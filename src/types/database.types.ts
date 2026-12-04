@@ -847,7 +847,8 @@ export type Database = {
           is_pinned: boolean | null
           issuer_name: string
           prefill_url: string
-          target_section: Database["public"]["Enums"]["target_audience"]
+          target_class_ids: string[] | null
+          target_section: string
           title: string
         }
         ComputedFields: never
@@ -864,7 +865,8 @@ export type Database = {
           is_pinned?: boolean | null
           issuer_name: string
           prefill_url: string
-          target_section?: Database["public"]["Enums"]["target_audience"]
+          target_class_ids?: string[] | null
+          target_section?: string
           title: string
         }
         Update: {
@@ -880,7 +882,8 @@ export type Database = {
           is_pinned?: boolean | null
           issuer_name?: string
           prefill_url?: string
-          target_section?: Database["public"]["Enums"]["target_audience"]
+          target_class_ids?: string[] | null
+          target_section?: string
           title?: string
         }
         Relationships: [
@@ -899,6 +902,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      dev_account_vault: {
+        Row: {
+          secret_payload: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          secret_payload: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          secret_payload?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       event_registrations: {
         Row: {
@@ -1152,7 +1174,8 @@ export type Database = {
           is_pinned: boolean
           session_specs: NonNullable<Json>
           status: Database["public"]["Enums"]["post_status"]
-          target_section: Database["public"]["Enums"]["target_audience"]
+          target_class_ids: string[] | null
+          target_section: string
           title: string
         }
         ComputedFields: never
@@ -1166,7 +1189,8 @@ export type Database = {
           is_pinned?: boolean
           session_specs?: NonNullable<Json>
           status?: Database["public"]["Enums"]["post_status"]
-          target_section?: Database["public"]["Enums"]["target_audience"]
+          target_class_ids?: string[] | null
+          target_section?: string
           title: string
         }
         Update: {
@@ -1179,7 +1203,8 @@ export type Database = {
           is_pinned?: boolean
           session_specs?: NonNullable<Json>
           status?: Database["public"]["Enums"]["post_status"]
-          target_section?: Database["public"]["Enums"]["target_audience"]
+          target_class_ids?: string[] | null
+          target_section?: string
           title?: string
         }
         Relationships: [
@@ -1382,7 +1407,7 @@ export type Database = {
           roll_no: string | null
           school_category: string | null
           school_civic_status: string | null
-          section: Database["public"]["Enums"]["user_section"] | null
+          section: string | null
           sign_pic_drive_url: string | null
           skills: string[]
           state: string | null
@@ -1479,7 +1504,7 @@ export type Database = {
           roll_no?: string | null
           school_category?: string | null
           school_civic_status?: string | null
-          section?: Database["public"]["Enums"]["user_section"] | null
+          section?: string | null
           sign_pic_drive_url?: string | null
           skills?: string[]
           state?: string | null
@@ -1575,7 +1600,7 @@ export type Database = {
           roll_no?: string | null
           school_category?: string | null
           school_civic_status?: string | null
-          section?: Database["public"]["Enums"]["user_section"] | null
+          section?: string | null
           sign_pic_drive_url?: string | null
           skills?: string[]
           state?: string | null
@@ -1905,6 +1930,8 @@ export type Database = {
           members: Json | null
           project_name: string
           slots_capacity: number | null
+          source_id: string | null
+          source_type: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -1922,6 +1949,8 @@ export type Database = {
           members?: Json | null
           project_name: string
           slots_capacity?: number | null
+          source_id?: string | null
+          source_type?: string | null
           updated_at?: string
         }
         Update: {
@@ -1938,6 +1967,8 @@ export type Database = {
           members?: Json | null
           project_name?: string
           slots_capacity?: number | null
+          source_id?: string | null
+          source_type?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -2357,7 +2388,7 @@ export type Database = {
           niat_id: string | null
           portfolio_url: string | null
           roll_no: string | null
-          section: Database["public"]["Enums"]["user_section"] | null
+          section: string | null
           skills: string[] | null
           system_role: Database["public"]["Enums"]["system_role"] | null
         }
@@ -2373,7 +2404,7 @@ export type Database = {
           niat_id?: string | null
           portfolio_url?: string | null
           roll_no?: string | null
-          section?: Database["public"]["Enums"]["user_section"] | null
+          section?: string | null
           skills?: string[] | null
           system_role?: Database["public"]["Enums"]["system_role"] | null
         }
@@ -2388,7 +2419,7 @@ export type Database = {
           niat_id?: string | null
           portfolio_url?: string | null
           roll_no?: string | null
-          section?: Database["public"]["Enums"]["user_section"] | null
+          section?: string | null
           skills?: string[] | null
           system_role?: Database["public"]["Enums"]["system_role"] | null
         }
@@ -2428,15 +2459,17 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           avatar_url: string
+          class_id: string
           club_id: string
           club_name: string
+          club_role: string
           created_at: string
           email: string
           full_name: string
           id: string
           niat_id: string
           roll_no: string
-          section: Database["public"]["Enums"]["user_section"]
+          section: string
           system_role: Database["public"]["Enums"]["system_role"]
         }[]
       }
@@ -2531,10 +2564,7 @@ export type Database = {
         }[]
       }
       get_email_by_roll_no: { Args: { p_roll_no: string }; Returns: string }
-      get_my_section: {
-        Args: Record<PropertyKey, never>
-        Returns: Database["public"]["Enums"]["user_section"]
-      }
+      get_my_section: { Args: Record<PropertyKey, never>; Returns: string }
       get_post_view_counts: {
         Args: { p_target_ids: string[]; p_target_type: string }
         Returns: {
@@ -2611,6 +2641,10 @@ export type Database = {
         Returns: boolean
       }
       is_media_hub_admin: { Args: { check_user_id?: string }; Returns: boolean }
+      is_user_in_target_classes: {
+        Args: { p_target_class_ids: string[]; p_user_id?: string }
+        Returns: boolean
+      }
       leave_team_squad: { Args: { p_post_id: string }; Returns: Json }
       log_audit_event: {
         Args: {
@@ -2827,8 +2861,6 @@ export type Database = {
         | "developer"
         | "president"
         | "vice_president"
-      target_audience: "ALL" | "A" | "B"
-      user_section: "A" | "B"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2971,8 +3003,6 @@ export const Constants = {
         "president",
         "vice_president",
       ],
-      target_audience: ["ALL", "A", "B"],
-      user_section: ["A", "B"],
     },
   },
 } as const
@@ -3104,9 +3134,9 @@ export type MediaSeasonConfigRow = Tables<"media_season_config">
 export type MediaSeasonConfigInsert = TablesInsert<"media_season_config">
 export type MediaSeasonConfigUpdate = TablesUpdate<"media_season_config">
 
-export type UserSection = Enums<"user_section">
+export type UserSection = string
 export type SystemRole = Enums<"system_role">
 export type ClubRole = Enums<"club_role">
-export type TargetAudience = Enums<"target_audience">
+export type TargetAudience = string
 export type PostStatus = Enums<"post_status">
 export type FormStatus = Enums<"form_status">

@@ -27,6 +27,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useActiveSections } from '@/hooks/useActiveSections';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { complianceFormSchema } from '@/lib/validations';
 import {
   computeUrgencyText,
@@ -68,7 +69,7 @@ export function ComplianceFormDialog({
   const defaultScopedSection: ComplianceForm['targetSection'] =
     isScopedClassRep && repSections[0]
       ? (repSections[0].toUpperCase() as ComplianceForm['targetSection'])
-      : 'ALL';
+      : '';
 
   const [title, setTitle] = useState('');
   const [issuer, setIssuer] = useState('');
@@ -193,6 +194,14 @@ export function ComplianceFormDialog({
         });
 
         onSaved(created, 'create');
+        void dispatchCampusPushNotification({
+          category: 'forms',
+          title: `New Form: ${v.title}`,
+          body: `Due ${formatDeadlineText(data.deadline)} · ${v.issuer}`,
+          url: `/forms#form-${data.id}`,
+          targetSection: v.targetSection,
+          tag: `form-${data.id}`,
+        });
         onOpenChange(false);
         toast.success(`Compliance form "${v.title}" published!`);
       } else if (initialForm) {
@@ -309,7 +318,7 @@ export function ComplianceFormDialog({
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
                     <Select
-                      value={targetSection}
+                      value={targetSection || undefined}
                       onValueChange={(val) => setTargetSection(val as ComplianceForm['targetSection'])}
                       disabled={isScopedClassRep}
                     >

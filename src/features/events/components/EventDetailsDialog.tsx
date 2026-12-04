@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { Clock, Eye, Loader2, MapPin, Ticket, User, UserCheck, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,7 +38,7 @@ export function EventDetailsDialog({
 }: EventDetailsDialogProps) {
   return (
     <Dialog open={Boolean(event)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
         {event && (
           <>
             <DialogHeader>
@@ -126,6 +127,22 @@ export function EventDetailsDialog({
               <Button type="button" variant="outline" onClick={onClose} className="rounded-xl text-xs">
                 Close
               </Button>
+
+              {event.participationType === 'Team' && (
+                <Button
+                  asChild
+                  variant="outline"
+                  className="rounded-xl text-xs gap-1.5 border-secondary/30 text-secondary hover:bg-secondary/10"
+                >
+                  <Link
+                    href={`/teams?create=1&event=${encodeURIComponent(event.title)}&sourceType=event&sourceId=${encodeURIComponent(event.id)}`}
+                    onClick={onClose}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Find / Create Team</span>
+                  </Link>
+                </Button>
+              )}
 
               {canManageAttendance && (
                 <Button

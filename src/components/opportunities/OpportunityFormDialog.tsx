@@ -27,6 +27,7 @@ import { TagChipInput } from '@/components/shared/TagChipInput';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { opportunitySchema } from '@/lib/validations';
 import { parseToDateInput } from '@/lib/dateUtils';
 import { cn, getErrorMessage } from '@/lib/utils';
@@ -157,6 +158,16 @@ export function OpportunityFormDialog({
           description: `Created opportunity: "${v.title}" (${status})`,
         });
 
+        if (status === 'published') {
+          void dispatchCampusPushNotification({
+            category: 'opportunities',
+            title: `New Opportunity: ${v.title}`,
+            body: `${v.issuer} · ${v.reward}`,
+            url: '/opportunities',
+            tag: `opportunity-${Date.now()}`,
+          });
+        }
+
         toast.success(
           status === 'published'
             ? `Opportunity "${v.title}" published live!`
@@ -192,6 +203,16 @@ export function OpportunityFormDialog({
           description: `Updated opportunity: "${v.title}"`,
         });
 
+        if (status === 'published') {
+          void dispatchCampusPushNotification({
+            category: 'opportunities',
+            title: `New Opportunity: ${v.title}`,
+            body: `${v.issuer} · ${v.reward}`,
+            url: '/opportunities',
+            tag: `opportunity-${Date.now()}`,
+          });
+        }
+
         toast.success(`Opportunity "${v.title}" updated successfully.`);
       }
 
@@ -208,7 +229,7 @@ export function OpportunityFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl w-[95vw] rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold font-sans text-on-surface flex items-center gap-2">
             {mode === 'create' ? (

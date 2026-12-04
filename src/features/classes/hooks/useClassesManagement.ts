@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { classRepSchema, classSchema, promoteClassSchema } from '@/lib/validations';
 import { getErrorMessage } from '@/lib/utils';
+import { extractDistinctOptions } from '@/lib/filterUtils';
 import { toast } from 'sonner';
 import {
   parseClassReps,
@@ -42,6 +43,9 @@ export function useClassesManagement() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'graduated'>('active');
   const [selectedBatchFilter, setSelectedBatchFilter] = useState<string>('all');
+  const [selectedYearFilter, setSelectedYearFilter] = useState<string>('all');
+  const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState<string>('all');
+  const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>('all');
   const [sortOption, setSortOption] = useState<ClassSortOption>('batch-desc');
 
   // Modals state
@@ -54,13 +58,13 @@ export function useClassesManagement() {
   const [actionLoading, setActionLoading] = useState(false);
 
   // Add / Edit form fields
-  const [formDepartment, setFormDepartment] = useState('NIAT AI & ML');
-  const [formBatchLabel, setFormBatchLabel] = useState('2026–2030');
-  const [formSection, setFormSection] = useState('A');
-  const [formYear, setFormYear] = useState<number>(1);
-  const [formSemester, setFormSemester] = useState<number>(1);
+  const [formDepartment, setFormDepartment] = useState('');
+  const [formBatchLabel, setFormBatchLabel] = useState('');
+  const [formSection, setFormSection] = useState('');
+  const [formYear, setFormYear] = useState<number>(0);
+  const [formSemester, setFormSemester] = useState<number>(0);
   const [formStatus, setFormStatus] = useState<'active' | 'graduated'>('active');
-  const [formAdvisorId, setFormAdvisorId] = useState<string>('none');
+  const [formAdvisorId, setFormAdvisorId] = useState<string>('');
 
   // Promote form fields
   const [promoteYear, setPromoteYear] = useState<number>(1);
@@ -134,10 +138,26 @@ export function useClassesManagement() {
     fetchFaculty();
   }, [fetchClasses, fetchFaculty]);
 
-  const uniqueBatches = useMemo(() => {
-    const batches = Array.from(new Set(classesList.map((c) => c.batch_label)));
-    return batches.sort().reverse();
-  }, [classesList]);
+  const uniqueBatches = useMemo(
+    () => extractDistinctOptions(classesList.map((c) => c.batch_label)).reverse(),
+    [classesList]
+  );
+  const uniqueYears = useMemo(
+    () => extractDistinctOptions(classesList.map((c) => c.current_year), { numericSort: true }),
+    [classesList]
+  );
+  const uniqueDepartments = useMemo(
+    () => extractDistinctOptions(classesList.map((c) => c.department)),
+    [classesList]
+  );
+  const uniqueSections = useMemo(
+    () => extractDistinctOptions(classesList.map((c) => c.section), { uppercase: true }),
+    [classesList]
+  );
+  const uniqueStatuses = useMemo(
+    () => extractDistinctOptions(classesList.map((c) => c.status)),
+    [classesList]
+  );
 
   const filteredClasses = useMemo(() => {
     return classesList
@@ -145,6 +165,21 @@ export function useClassesManagement() {
         if (isScopedClassRep && !repClassIds.includes(item.id)) return false;
         if (statusFilter !== 'all' && item.status !== statusFilter) return false;
         if (selectedBatchFilter !== 'all' && item.batch_label !== selectedBatchFilter) {
+          return false;
+        }
+        if (selectedYearFilter !== 'all' && String(item.current_year) !== selectedYearFilter) {
+          return false;
+        }
+        if (
+          selectedDepartmentFilter !== 'all' &&
+          item.department !== selectedDepartmentFilter
+        ) {
+          return false;
+        }
+        if (
+          selectedSectionFilter !== 'all' &&
+          item.section.toUpperCase() !== selectedSectionFilter.toUpperCase()
+        ) {
           return false;
         }
         if (searchTerm.trim()) {
@@ -182,18 +217,21 @@ export function useClassesManagement() {
     repClassIds,
     statusFilter,
     selectedBatchFilter,
+    selectedYearFilter,
+    selectedDepartmentFilter,
+    selectedSectionFilter,
     searchTerm,
     sortOption,
   ]);
 
   const handleOpenAdd = () => {
-    setFormDepartment('NIAT AI & ML');
-    setFormBatchLabel('2026–2030');
+    setFormDepartment('');
+    setFormBatchLabel('');
     setFormSection('');
-    setFormYear(1);
-    setFormSemester(1);
+    setFormYear(0);
+    setFormSemester(0);
     setFormStatus('active');
-    setFormAdvisorId('none');
+    setFormAdvisorId('');
     setIsAddOpen(true);
   };
 
@@ -717,9 +755,19 @@ export function useClassesManagement() {
     setStatusFilter,
     selectedBatchFilter,
     setSelectedBatchFilter,
+    selectedYearFilter,
+    setSelectedYearFilter,
+    selectedDepartmentFilter,
+    setSelectedDepartmentFilter,
+    selectedSectionFilter,
+    setSelectedSectionFilter,
     sortOption,
     setSortOption,
     uniqueBatches,
+    uniqueYears,
+    uniqueDepartments,
+    uniqueSections,
+    uniqueStatuses,
     filteredClasses,
     fetchClasses,
     isAddOpen,

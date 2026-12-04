@@ -139,7 +139,7 @@ export function ReportIssueDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg w-full bg-surface-container-lowest border border-outline-variant/60 shadow-2xl rounded-2xl p-6 sm:p-7">
+      <DialogContent className="max-w-2xl w-[95vw] bg-surface-container-lowest border border-outline-variant/60 shadow-2xl rounded-2xl p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
         <DialogHeader className="space-y-1.5 text-left">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
