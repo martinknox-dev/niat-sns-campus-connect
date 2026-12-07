@@ -162,6 +162,7 @@ const fallbackDefaultProfile: Profile = {
   system_role: 'student',
   avatar_url: null,
   class_id: null,
+  custom_autofill_values: {},
   created_at: new Date().toISOString(),
 }
 

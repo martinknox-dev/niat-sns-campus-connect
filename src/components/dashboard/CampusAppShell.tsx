@@ -262,6 +262,12 @@ export function CampusAppShell({ children }: CampusAppShellProps) {
         user?.avatar_url ||
         (authUser?.user_metadata?.avatar_url as string) ||
         undefined,
+      customAutofillValues:
+        user?.custom_autofill_values &&
+        typeof user.custom_autofill_values === 'object' &&
+        !Array.isArray(user.custom_autofill_values)
+          ? (user.custom_autofill_values as Record<string, string>)
+          : {},
       activeDevicesCount: 1,
     }),
     [user, authUser]

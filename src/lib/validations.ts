@@ -635,7 +635,54 @@ export const studentProfileSchema = z.object({
   grade12_state: z.string().trim().max(80).optional().nullable(),
   grade12_district: z.string().trim().max(80).optional().nullable(),
   grade12_block: z.string().trim().max(80).optional().nullable(),
+  custom_autofill_values: z
+    .record(z.string().max(80), z.string().max(2000))
+    .optional()
+    .nullable(),
 })
+
+export const autofillFieldOptionSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(1, 'Option label cannot be empty.').max(150),
+})
+
+export const autofillFieldSchema = z
+  .object({
+    id: z.string().trim().min(1).max(80),
+    key: z
+      .string()
+      .trim()
+      .min(1, 'Field key is required.')
+      .max(80)
+      .regex(/^[a-z0-9_]+$/i, 'Field key may only contain letters, numbers, and underscores.'),
+    label: z.string().trim().min(1, 'Field label is required.').max(150),
+    placeholder: z.string().max(200).default(''),
+    valueType: z.enum(['text', 'textarea', 'number', 'email', 'tel', 'date', 'url', 'select', 'radio']),
+    options: z.array(autofillFieldOptionSchema).default([]),
+    readOnly: z.boolean().optional(),
+    colSpan: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  })
+  .refine(
+    (data) =>
+      (data.valueType !== 'select' && data.valueType !== 'radio') || data.options.length > 0,
+    {
+      message: 'Dropdown and MCQ fields require at least one option.',
+      path: ['options'],
+    }
+  )
+
+export const autofillCategorySchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1, 'Category name is required.').max(150),
+  icon: z
+    .enum(['user', 'users', 'map-pin', 'shield', 'landmark', 'graduation-cap', 'image', 'sparkles'])
+    .default('sparkles'),
+  fields: z.array(autofillFieldSchema),
+})
+
+export const autofillSchemaConfigSchema = z
+  .array(autofillCategorySchema)
+  .min(1, 'Keep at least one category on the Autofill Details page.')
 
 // ---------------------------------------------------------------------------
 // 10. Help & Support / Suggestion Box Submission Schema

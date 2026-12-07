@@ -31,6 +31,7 @@ import {
   type ParsedGoogleFormField,
   type ProfileFieldKey,
 } from '@/lib/formPrefill';
+import { useAutofillSchema } from '@/features/profile-autofill/hooks/useAutofillSchema';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type { StudentProfile } from '@/types';
@@ -60,10 +61,30 @@ export function GoogleFormPrefillBuilder({
   const [fields, setFields] = useState<ParsedGoogleFormField[]>([]);
   const [customModeIndexes, setCustomModeIndexes] = useState<Set<number>>(() => new Set());
   const [isExtracting, setIsExtracting] = useState(false);
+  const { allFields: dynamicSchemaFields } = useAutofillSchema();
+
+  const availableProfileFields = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: Array<{ key: string; label: string }> = [];
+
+    for (const df of dynamicSchemaFields) {
+      if (!seen.has(df.key)) {
+        seen.add(df.key);
+        combined.push({ key: df.key, label: df.label });
+      }
+    }
+    for (const pf of PROFILE_PREFILL_FIELDS) {
+      if (!seen.has(pf.key)) {
+        seen.add(pf.key);
+        combined.push({ key: pf.key, label: pf.label });
+      }
+    }
+    return combined;
+  }, [dynamicSchemaFields]);
 
   const profileOptionLabels = useMemo(() => {
-    const map = new Map<ProfileFieldKey, string>();
-    PROFILE_PREFILL_FIELDS.forEach((pf) => {
+    const map = new Map<string, string>();
+    availableProfileFields.forEach((pf) => {
       const rawVal = student ? getProfileFieldValue(student, pf.key) : '';
       if (rawVal) {
         const preview = rawVal.length > 26 ? `${rawVal.slice(0, 24)}…` : rawVal;
@@ -73,7 +94,7 @@ export function GoogleFormPrefillBuilder({
       }
     });
     return map;
-  }, [student]);
+  }, [availableProfileFields, student]);
 
   const applyUpdatedFields = (updated: ParsedGoogleFormField[], overrideBase?: string) => {
     setFields(updated);
@@ -300,7 +321,7 @@ export function GoogleFormPrefillBuilder({
                           </SelectTrigger>
                           <SelectContent className="rounded-xl max-w-[90vw]">
                             <SelectItem value="__none__">Skip (Unmapped)</SelectItem>
-                            {PROFILE_PREFILL_FIELDS.map((pf) => (
+                            {availableProfileFields.map((pf) => (
                               <SelectItem key={pf.key} value={pf.key}>
                                 {profileOptionLabels.get(pf.key) || pf.label}
                               </SelectItem>

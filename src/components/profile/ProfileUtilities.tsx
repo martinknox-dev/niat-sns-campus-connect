@@ -10,8 +10,8 @@ import {
   PROFILE_PREFILL_FIELDS,
   generateTsvFromHeaderRow,
   getProfileFieldValue,
-  type ProfileFieldKey,
 } from '@/lib/formPrefill';
+import { useAutofillSchema } from '@/features/profile-autofill/hooks/useAutofillSchema';
 import type { StudentProfile } from '@/types';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -44,10 +44,11 @@ export function SpreadsheetTsvUtility({ student, compact = false }: SpreadsheetT
     "Full Name | Branch | Student's Mobile Number | E-Mail | D-O-B | Gender"
   );
   const [copied, setCopied] = useState(false);
+  const { allFields: dynamicSchemaFields } = useAutofillSchema();
 
   const { columns, tsvLine } = useMemo(
-    () => generateTsvFromHeaderRow(headerInput, student),
-    [headerInput, student]
+    () => generateTsvFromHeaderRow(headerInput, student, dynamicSchemaFields),
+    [headerInput, student, dynamicSchemaFields]
   );
 
   const handleCopyTsv = async () => {
@@ -159,18 +160,33 @@ interface QuickCopyPocketGridProps {
  * 1-Tap Quick-Copy Pocket buttons for External Portals on Forms & Compliance page.
  */
 export function QuickCopyPocketGrid({ student }: QuickCopyPocketGridProps) {
-  const [copiedKey, setCopiedKey] = useState<ProfileFieldKey | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const { allFields: dynamicSchemaFields } = useAutofillSchema();
 
-  const populatedFields = useMemo(
-    () =>
-      PROFILE_PREFILL_FIELDS.map((meta) => ({
+  const populatedFields = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: Array<{ key: string; shortLabel: string }> = [];
+    for (const df of dynamicSchemaFields) {
+      if (!seen.has(df.key)) {
+        seen.add(df.key);
+        combined.push({ key: df.key, shortLabel: df.label });
+      }
+    }
+    for (const pf of PROFILE_PREFILL_FIELDS) {
+      if (!seen.has(pf.key)) {
+        seen.add(pf.key);
+        combined.push({ key: pf.key, shortLabel: pf.shortLabel });
+      }
+    }
+    return combined
+      .map((meta) => ({
         meta,
         value: getProfileFieldValue(student, meta.key),
-      })).filter((entry) => entry.value.length > 0),
-    [student]
-  );
+      }))
+      .filter((entry) => entry.value.length > 0);
+  }, [dynamicSchemaFields, student]);
 
-  const handleCopy = async (key: ProfileFieldKey, label: string, value: string) => {
+  const handleCopy = async (key: string, label: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);

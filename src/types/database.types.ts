@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      autofill_schema_config: {
+        Row: {
+          categories: NonNullable<Json>
+          id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          categories?: NonNullable<Json>
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          categories?: NonNullable<Json>
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "autofill_schema_config_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "autofill_schema_config_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campus_advisories: {
         Row: {
           action_href: string | null
@@ -1336,6 +1373,7 @@ export type Database = {
           community_certificate_no: string | null
           community_name: string | null
           created_at: string
+          custom_autofill_values: NonNullable<Json>
           department: string | null
           district: string | null
           dob: string | null
@@ -1433,6 +1471,7 @@ export type Database = {
           community_certificate_no?: string | null
           community_name?: string | null
           created_at?: string
+          custom_autofill_values?: NonNullable<Json>
           department?: string | null
           district?: string | null
           dob?: string | null
@@ -1529,6 +1568,7 @@ export type Database = {
           community_certificate_no?: string | null
           community_name?: string | null
           created_at?: string
+          custom_autofill_values?: NonNullable<Json>
           department?: string | null
           district?: string | null
           dob?: string | null
@@ -3140,3 +3180,6 @@ export type ClubRole = Enums<"club_role">
 export type TargetAudience = string
 export type PostStatus = Enums<"post_status">
 export type FormStatus = Enums<"form_status">
+export type AutofillSchemaConfigRow = Tables<"autofill_schema_config">
+export type AutofillSchemaConfigInsert = TablesInsert<"autofill_schema_config">
+export type AutofillSchemaConfigUpdate = TablesUpdate<"autofill_schema_config">

@@ -136,6 +136,7 @@ export interface StudentProfile {
   grade12Block?: NonNullable<ProfileRow['grade12_block']>;
   githubHandle?: NonNullable<ProfileRow['github_url']>;
   avatarUrl?: NonNullable<ProfileRow['avatar_url']>;
+  customAutofillValues?: Record<string, string>;
   activeDevicesCount?: number;
 }
 

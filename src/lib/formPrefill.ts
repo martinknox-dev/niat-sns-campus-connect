@@ -792,15 +792,21 @@ const SNAKE_TO_STUDENT_PROP: Record<Exclude<ProfileFieldKey, 'section'>, keyof S
 
 export function getProfileFieldValue(
   student: Partial<StudentProfile> | null | undefined,
-  key: ProfileFieldKey
+  key: ProfileFieldKey | (string & {})
 ): string {
   if (!student) return '';
   if (key === 'section') return formatSectionLabel(student.section);
 
-  const prop = SNAKE_TO_STUDENT_PROP[key];
+  const prop = SNAKE_TO_STUDENT_PROP[key as Exclude<ProfileFieldKey, 'section'>];
   const raw = prop ? student[prop] : undefined;
   const direct = typeof raw === 'string' ? raw.trim() : '';
   if (direct) return direct;
+
+  // Custom dynamic autofill fields stored on profiles.custom_autofill_values
+  const customVal = student.customAutofillValues?.[key];
+  if (typeof customVal === 'string' && customVal.trim()) {
+    return customVal.trim();
+  }
 
   // Smart fallbacks across synonymous identity fields so forms don't miss values
   if (key === 'personal_email') {
@@ -838,7 +844,7 @@ export interface ParsedGoogleFormField {
   label: string;
   fieldType: string;
   options: string[];
-  mappedKey: ProfileFieldKey | null;
+  mappedKey: ProfileFieldKey | (string & {}) | null;
   useDefaultValue?: boolean;
   defaultValue?: string;
   defaultValues?: string[];
@@ -1387,8 +1393,12 @@ export function resolvePrefillTemplateUrl(
 ): string {
   if (!urlTemplate) return '';
   const resolved = urlTemplate.replace(/\{\{([a-z0-9_]+)\}\}/gi, (_, rawKey: string) => {
-    const key = rawKey.toLowerCase() as ProfileFieldKey;
-    if (key in PROFILE_FIELD_MAP) {
+    const key = rawKey.toLowerCase();
+    if (
+      key in PROFILE_FIELD_MAP ||
+      key.startsWith('custom_') ||
+      Boolean(student.customAutofillValues && key in student.customAutofillValues)
+    ) {
       return encodeURIComponent(getProfileFieldValue(student, key));
     }
     return '';
@@ -1415,13 +1425,14 @@ export function resolvePrefillTemplateUrl(
 
 interface TsvColumnMatch {
   header: string;
-  mappedKey: ProfileFieldKey | null;
+  mappedKey: ProfileFieldKey | (string & {}) | null;
   value: string;
 }
 
 export function generateTsvFromHeaderRow(
   headerInput: string,
-  student: StudentProfile
+  student: StudentProfile,
+  customFields: Array<{ key: string; label: string }> = []
 ): { columns: TsvColumnMatch[]; tsvLine: string } {
   const raw = headerInput.trim();
   if (!raw) return { columns: [], tsvLine: '' };
@@ -1435,8 +1446,16 @@ export function generateTsvFromHeaderRow(
     .map((h) => h.trim())
     .filter(Boolean);
 
+  const normalizedCustomMap = new Map<string, string>();
+  for (const cf of customFields) {
+    const normalized = cf.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (normalized) normalizedCustomMap.set(normalized, cf.key);
+  }
+
   const columns: TsvColumnMatch[] = headers.map((header) => {
-    const mappedKey = matchLabelToProfileKey(header);
+    const normalizedHeader = header.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const customKey = normalizedCustomMap.get(normalizedHeader);
+    const mappedKey = matchLabelToProfileKey(header) || customKey || null;
     const value = mappedKey ? getProfileFieldValue(student, mappedKey) : '';
     return { header, mappedKey, value };
   });
