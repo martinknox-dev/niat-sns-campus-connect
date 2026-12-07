@@ -6,9 +6,9 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Globe,
   HardDrive,
   Play,
-  Sparkles,
   ThumbsUp,
   Trash2,
   Youtube,
@@ -96,7 +96,7 @@ export function ResourceCard({
                 </div>
               ) : (
                 <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                  <Sparkles className="w-4 h-4" />
+                  <Globe className="w-4 h-4" />
                 </div>
               )}
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">

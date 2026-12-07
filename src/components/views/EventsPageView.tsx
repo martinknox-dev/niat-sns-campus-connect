@@ -4,6 +4,7 @@ import React from 'react';
 import dynamic from 'next/dynamic';
 import { CalendarDays, Plus, Search, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -128,30 +129,32 @@ export function EventsPageView({
         variant="inline"
         icon={<CalendarDays className="w-7 h-7 text-primary" />}
         title="Campus Events & Passes"
-        description="Discover upcoming hackathons, autonomous flight trials, workshops, and guest lectures."
+        description="Browse upcoming events, register, and get your entry QR pass."
         actions={
           <>
             {isDeveloper && events.length > 0 && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon"
                 onClick={() => setIsDeleteAllOpen(true)}
-                className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0"
-                title="Delete all campus events (Developer Only)"
+                className="h-9 w-9 rounded-xl text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 shrink-0"
+                title="Delete all campus events"
+                aria-label="Delete all campus events"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>Delete All</span>
-              </button>
+              </Button>
             )}
 
             {canCreateEvent && (
-              <button
+              <Button
                 type="button"
                 onClick={handleOpenCreate}
-                className="px-4 py-2.5 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0"
+                className="rounded-xl font-sans text-xs font-semibold gap-1.5 shadow-xs shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create Event</span>
-              </button>
+              </Button>
             )}
           </>
         }
@@ -409,10 +412,10 @@ export function EventsPageView({
         isOpen={isDeleteAllOpen}
         onClose={() => setIsDeleteAllOpen(false)}
         onConfirm={handleConfirmDeleteAll}
-        title="Purge All Campus Events"
+        title="Delete All Events?"
         confirmLabel="Delete All Events"
         isLoading={deleteAllLoading}
-        description="Are you sure you want to permanently delete ALL campus events? All upcoming events and passes will be cleared from the database immediately. This developer action cannot be undone."
+        description="Permanently delete all campus events and passes? This cannot be undone."
       />
 
       {reportingEvent && (

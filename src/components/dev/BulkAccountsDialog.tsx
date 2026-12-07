@@ -9,9 +9,8 @@ import {
   ClipboardPaste,
   Loader2,
   AlertCircle,
+  Check,
   CheckCircle2,
-  Sparkles,
-  Wand2,
 } from 'lucide-react'
 import {
   Dialog,
@@ -801,7 +800,7 @@ export function BulkAccountsDialog({
                     onClick={handleApplyCreateDefaults}
                     className="h-8 rounded-xl text-xs border-outline-variant gap-1.5"
                   >
-                    <Wand2 className="w-3.5 h-3.5 text-primary" />
+                    <Check className="w-3.5 h-3.5 text-primary" />
                     Apply Defaults
                   </Button>
 
@@ -893,7 +892,7 @@ export function BulkAccountsDialog({
                         onClick={handleParsePaste}
                         className="h-7 text-xs rounded-lg bg-primary text-on-primary"
                       >
-                        <Sparkles className="w-3 h-3 mr-1" />
+                        <Check className="w-3 h-3 mr-1" />
                         Parse into Rows
                       </Button>
                     </div>
@@ -981,7 +980,7 @@ export function BulkAccountsDialog({
                   onClick={handleApplyEditToAll}
                   className="h-8 rounded-xl text-xs border-outline-variant gap-1.5"
                 >
-                  <Wand2 className="w-3.5 h-3.5 text-primary" />
+                  <Check className="w-3.5 h-3.5 text-primary" />
                   Apply to All ({editRows.length})
                 </Button>
               </div>

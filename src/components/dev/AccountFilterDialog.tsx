@@ -114,7 +114,7 @@ export function AccountFilterDialog({
                   Filter Accounts
                 </DialogTitle>
                 <DialogDescription className="text-xs text-on-surface-variant font-sans">
-                  Granular multi-attribute filter for campus users
+                  Filter users by role, section, or club.
                 </DialogDescription>
               </div>
             </div>

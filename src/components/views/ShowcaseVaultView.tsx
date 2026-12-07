@@ -78,19 +78,20 @@ export function ShowcaseVaultView() {
       <PageHeaderCard
         icon={<Archive className="w-5 h-5" />}
         title="Showcase & Resource Vault"
-        description="Archived repositories, award-winning capstones, and open-source student contributions"
+        description="Student projects, GitHub repos, and live demos."
         actions={
           <>
             {isDeveloper && projects.length > 0 && (
               <Button
                 type="button"
                 variant="outline"
+                size="icon"
                 onClick={() => setIsDeleteAllOpen(true)}
-                className="rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 gap-1.5"
-                title="Delete all projects (Developer Only)"
+                className="h-9 w-9 rounded-xl text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 shrink-0"
+                title="Delete all showcase projects"
+                aria-label="Delete all showcase projects"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete All</span>
+                <Trash2 className="w-4 h-4" />
               </Button>
             )}
             <Button
@@ -276,10 +277,10 @@ export function ShowcaseVaultView() {
         isOpen={isDeleteAllOpen}
         onClose={() => setIsDeleteAllOpen(false)}
         onConfirm={handleConfirmDeleteAll}
-        title="Purge All Showcase Projects"
+        title="Delete All Projects?"
         confirmLabel="Delete All Projects"
         isLoading={modalLoading}
-        description={`Are you sure you want to permanently delete ALL ${projects.length} showcase projects? This developer action cannot be undone.`}
+        description={`Permanently delete all ${projects.length} showcase projects? This cannot be undone.`}
       />
 
       {reportingItem && (

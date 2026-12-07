@@ -25,7 +25,7 @@ import {
   Volume2,
   VolumeX,
   Layers,
-  Sparkles,
+  Briefcase,
   AlertCircle,
   Database,
   Calendar,
@@ -351,7 +351,7 @@ export function SettingsDialog({
                   Settings &amp; Preferences
                 </DialogTitle>
                 <DialogDescription className="text-xs text-on-surface-variant font-sans">
-                  Manage your account, password, Google linking, theme, notifications, and linked devices
+                  Manage your account, notifications, theme, and devices.
                 </DialogDescription>
               </div>
             </div>
@@ -529,7 +529,7 @@ export function SettingsDialog({
                         <div className="min-w-0">
                           <span className="text-xs font-semibold text-on-surface block">In-App Audio Cues</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Harmonic chimes on circulars, event passes, and form deadlines
+                            Play sounds for new alerts
                           </span>
                         </div>
                       </div>
@@ -540,7 +540,7 @@ export function SettingsDialog({
                           size="sm"
                           onClick={() => {
                             playCampusSound('notice', true);
-                            toast.success('Auditory chime test successful!');
+                            toast.success('Notification sound check played.');
                           }}
                           className="h-7 px-2.5 rounded-lg text-[11px] bg-surface-container-low hover:bg-surface-container text-on-surface gap-1"
                         >
@@ -564,7 +564,7 @@ export function SettingsDialog({
                         <div>
                           <span className="text-xs font-semibold text-on-surface block">Campus Circular Alerts</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Alerts when official council directives and advisories are posted
+                            New circulars and advisories
                           </span>
                         </div>
                       </div>
@@ -584,7 +584,7 @@ export function SettingsDialog({
                         <div>
                           <span className="text-xs font-semibold text-on-surface block">Compliance &amp; Form Deadlines</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Urgent deadline countdown reminders for pending forms
+                            Deadlines for pending forms
                           </span>
                         </div>
                       </div>
@@ -604,7 +604,7 @@ export function SettingsDialog({
                         <div>
                           <span className="text-xs font-semibold text-on-surface block">Campus Events &amp; Passes</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Realtime alerts when new club events and digital passes open
+                            New campus events and passes
                           </span>
                         </div>
                       </div>
@@ -619,12 +619,12 @@ export function SettingsDialog({
                     <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-600">
-                          <Sparkles className="w-4 h-4" />
+                          <Briefcase className="w-4 h-4" />
                         </div>
                         <div>
                           <span className="text-xs font-semibold text-on-surface block">Hackathons &amp; Opportunities</span>
                           <span className="text-[11px] text-on-surface-variant block">
-                            Notifications for campus opportunities and squad recruitments
+                            New internships, hackathons, and team posts
                           </span>
                         </div>
                       </div>
@@ -665,7 +665,7 @@ export function SettingsDialog({
                             Instant Push Alerts
                           </span>
                           <span className="text-[11px] text-on-surface-variant block mt-0.5 leading-relaxed">
-                            Receive real-time circulars, digital passes, and urgent deadline alerts on your device even when Campus Connect is closed.
+                            Get alerts on this device even when the app is closed.
                           </span>
                         </div>
 
@@ -705,7 +705,7 @@ export function SettingsDialog({
                               size="sm"
                               onClick={() => {
                                 toast.info(
-                                  'To unblock notifications, click the site settings or lock icon next to your browser address bar and enable Notifications.'
+                                  'Enable Notifications in your browser address bar site settings.'
                                 );
                               }}
                               className="h-8 px-3 rounded-xl text-xs text-rose-600 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/20"
@@ -735,7 +735,7 @@ export function SettingsDialog({
                         <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
                           <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                           <span className="leading-relaxed">
-                            Notifications are blocked by your browser settings. To receive push alerts, please allow notifications for this site in your browser permissions.
+                            Notifications are blocked in your browser. Allow notifications in site settings to enable push alerts.
                           </span>
                         </div>
                       )}
@@ -888,7 +888,7 @@ export function SettingsDialog({
         onClose={() => setIsRevokeAllOpen(false)}
         onConfirm={handleConfirmRevokeAll}
         title="Sign Out All Other Devices?"
-        description="This will instantly revoke every active session except for this current device. You will need to log back in on your other devices."
+        description="This logs out all other devices immediately."
         confirmLabel="Revoke All Others"
         isLoading={isRevoking}
       />

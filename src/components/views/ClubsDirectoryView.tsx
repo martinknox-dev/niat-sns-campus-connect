@@ -175,8 +175,8 @@ export function ClubsDirectoryView() {
       {/* Top Header */}
       <PageHeaderCard
         icon={<Users className="w-5 h-5" />}
-        title="Clubs & Student Chapters Directory"
-        description="Discover official campus technical societies, sports teams, and cultural collectives"
+        title="Clubs Directory"
+        description="Browse campus clubs and their leaders."
         actions={
           <span className="font-mono text-xs px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
             {filtered.length} Registered Clubs

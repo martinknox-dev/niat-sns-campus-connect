@@ -28,7 +28,7 @@ import { mediaEventSchema } from '@/lib/validations';
 import { formatDateWithTime, toDateTimeLocalInput } from '@/lib/dateUtils';
 import type { MediaCategory, MediaUploadEvent } from '@/features/media-hub/types';
 import { toast } from 'sonner';
-import { CalendarClock, Loader2, Save, Sparkles, X } from 'lucide-react';
+import { CalendarClock, FolderPlus, Loader2, Save, X } from 'lucide-react';
 import { cn, getErrorMessage } from '@/lib/utils';
 
 interface MediaEventDialogProps {
@@ -209,11 +209,11 @@ export function MediaEventDialog({
       <DialogContent className="max-w-2xl w-[95vw] bg-surface-container-lowest border-outline-variant/80 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-on-surface">
-            <Sparkles className="w-4 h-4 text-primary" />
+            <FolderPlus className="w-4 h-4 text-primary" />
             <span>{isEditing ? 'Edit Upload Event' : 'Add Upload Event'}</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
-            Configure an event dropbox for students to submit photos and videos. Closing time is optional.
+            Create an upload folder for students to submit event photos and videos.
           </DialogDescription>
         </DialogHeader>
 

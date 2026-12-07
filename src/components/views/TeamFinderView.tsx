@@ -218,7 +218,7 @@ export function TeamFinderView() {
                     Team Finder & Squads
                   </h1>
                   <p className="text-xs sm:text-sm text-on-surface-variant">
-                    Discover hackathon teammates, study squads, and build campus projects together.
+                    Find teammates for hackathons, events, and projects.
                   </p>
                 </div>
               </div>
@@ -229,11 +229,13 @@ export function TeamFinderView() {
                 <Button
                   type="button"
                   variant="outline"
+                  size="icon"
                   onClick={() => setIsDeleteAllOpen(true)}
-                  className="rounded-xl text-error hover:text-error gap-1.5"
+                  className="h-9 w-9 rounded-xl text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 shrink-0"
+                  title="Delete all squad listings"
+                  aria-label="Delete all squad listings"
                 >
                   <Trash2 className="h-4 w-4" />
-                  Delete All
                 </Button>
               )}
               <Button

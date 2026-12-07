@@ -18,7 +18,7 @@ import {
   Check,
   Move,
   Loader2,
-  Sparkles,
+  Camera,
 } from 'lucide-react';
 
 interface AvatarCropDialogProps {
@@ -199,11 +199,11 @@ export function AvatarCropDialog({
       <DialogContent className="max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-2xl">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold font-sans text-on-surface flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-primary" />
+            <Camera className="w-4 h-4 text-primary" />
             <span>Frame Profile Picture</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
-            Drag to reposition and adjust zoom so your portrait fits neatly inside the circular badge.
+            Drag to position and zoom to crop your photo.
           </DialogDescription>
         </DialogHeader>
 

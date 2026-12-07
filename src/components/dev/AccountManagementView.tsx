@@ -52,7 +52,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -573,7 +572,7 @@ export function AccountManagementView() {
       <PageHeaderCard
         icon={<Users className="w-5 h-5" />}
         title="Account Management"
-        description="Manage authorized campus identities, club leadership, and access roles"
+        description="Create and edit student, club, and staff accounts."
         actions={
           <>
             <Button
@@ -950,9 +949,6 @@ export function AccountManagementView() {
             <DialogTitle className="text-xl font-bold font-sans text-on-surface">
               Create Campus Account
             </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Provision a verified student, club president, faculty, or developer identity
-            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
@@ -1184,9 +1180,6 @@ export function AccountManagementView() {
             <DialogTitle className="text-xl font-bold font-sans text-on-surface">
               Edit Account Details
             </DialogTitle>
-            <DialogDescription className="text-xs text-on-surface-variant">
-              Modify identity attributes, leadership assignment, email, and credentials
-            </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleEditSubmit} className="space-y-4 py-2">

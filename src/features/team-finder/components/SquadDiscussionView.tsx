@@ -4,7 +4,6 @@ import React from 'react';
 import {
   Users,
   Send,
-  Sparkles,
   CheckCircle2,
   Trash2,
   Edit3,
@@ -270,7 +269,7 @@ export function SquadDiscussionView({
         <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-amber-500/20 text-amber-600 flex items-center justify-center shrink-0">
-              <Sparkles className="h-5 w-5" />
+              <UserPlus className="h-5 w-5" />
             </div>
             <div>
               <p className="text-sm font-bold text-on-surface">

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+  Archive,
   Briefcase,
   Check,
   CheckCircle2,
@@ -11,7 +12,6 @@ import {
   Github,
   Layers,
   Loader2,
-  Sparkles,
   Trash2,
   User,
   Users,
@@ -85,7 +85,7 @@ export function ReviewCard({
         <div className="flex items-center gap-2 flex-wrap">
           {item.type === 'showcase' && (
             <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 font-semibold border border-purple-200 dark:border-purple-800 flex items-center gap-1">
-              <Sparkles className="w-3 h-3" />
+              <Archive className="w-3 h-3" />
               Showcase Project
             </span>
           )}

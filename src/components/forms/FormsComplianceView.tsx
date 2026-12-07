@@ -6,12 +6,14 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  FileText,
   Plus,
   Search,
-  Sparkles,
   Table,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { FormsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -118,41 +120,44 @@ export function FormsComplianceView({
       {/* 1. Header Banner */}
       <PageHeaderCard
         variant="inline"
-        title="Forms & Compliance Hub"
-        description="Track mandatory submissions, prefill faculty surveys, and manage club registrations."
+        title="Forms & Compliance"
+        description="Fill required forms or copy profile details to external sheets."
         actions={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => router.push('/profile')}
-              className="px-3.5 py-2.5 bg-surface-container-lowest hover:bg-surface-container text-primary border border-outline-variant/60 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0"
-              title="Edit your Student Profile details for form auto-prefill & TSV copy"
+              className="rounded-xl text-primary border-outline-variant/60 text-xs font-semibold gap-1.5 shadow-xs shrink-0"
+              title="Edit your profile details for form prefill & TSV copy"
             >
-              <Sparkles className="w-3.5 h-3.5 text-secondary" />
+              <UserCheck className="w-3.5 h-3.5 text-secondary" />
               <span>My Autofill Profile</span>
-            </button>
+            </Button>
 
             {isDeveloper && localForms.length > 0 && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon"
                 onClick={() => setIsDeleteAllOpen(true)}
-                className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl font-sans text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0"
-                title="Delete all compliance forms (Developer Only)"
+                className="h-9 w-9 rounded-xl text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 shrink-0"
+                title="Delete all compliance forms"
+                aria-label="Delete all compliance forms"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>Delete All</span>
-              </button>
+              </Button>
             )}
 
             {canManageForms && (
-              <button
+              <Button
                 type="button"
                 onClick={handleOpenCreate}
-                className="px-4 py-2.5 bg-primary text-on-primary hover:bg-primary-container rounded-xl font-sans text-xs font-semibold flex items-center gap-2 shadow-xs transition-all active:scale-95 shrink-0"
+                className="rounded-xl text-xs font-semibold gap-1.5 shadow-xs shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create Form</span>
-              </button>
+              </Button>
             )}
           </>
         }
@@ -230,7 +235,7 @@ export function FormsComplianceView({
               className="py-2.5 px-3.5 bg-surface-container-high hover:bg-surface-variant text-primary font-sans text-xs rounded-full transition-all flex items-center justify-center gap-1.5 font-semibold whitespace-nowrap active:scale-95"
               title="Open Custom Header TSV & 1-Tap Quick-Copy Pocket"
             >
-              <Sparkles className="w-3.5 h-3.5 text-secondary" />
+              <FileText className="w-3.5 h-3.5 text-secondary" />
               <span>Custom Headers &amp; Pocket</span>
             </button>
           </div>
@@ -378,8 +383,8 @@ export function FormsComplianceView({
           ) : (
             <EmptyState
               icon={<CheckCircle2 className="w-12 h-12 text-emerald-500" />}
-              title="All Caught Up!"
-              description="No active forms are pending action for your section. Check the Submission History tab to review past submissions."
+              title="No pending forms"
+              description="No forms due right now. Check Submission History for completed forms."
               className="shadow-sm border-surface-container"
             />
           )}
@@ -442,10 +447,10 @@ export function FormsComplianceView({
         isOpen={isDeleteAllOpen}
         onClose={() => setIsDeleteAllOpen(false)}
         onConfirm={handleConfirmDeleteAll}
-        title="Purge All Compliance Forms"
+        title="Delete All Forms?"
         confirmLabel="Delete All Forms"
         isLoading={deleteAllLoading}
-        description="Are you sure you want to permanently delete ALL compliance forms? All compliance records, surveys, and tracking entries will be wiped immediately. This developer action cannot be undone."
+        description="Permanently delete all compliance forms and records? This cannot be undone."
       />
 
       {reportingForm && (

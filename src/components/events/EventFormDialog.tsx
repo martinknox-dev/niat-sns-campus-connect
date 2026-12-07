@@ -368,8 +368,8 @@ export function EventFormDialog({
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
             {mode === 'create'
-              ? 'Publish an event to the campus schedule and generate digital passes.'
-              : 'Update schedule, venue, capacity, tags, or entry rules.'}
+              ? 'Publish an event with registration and QR passes.'
+              : 'Update event details, venue, or capacity.'}
           </DialogDescription>
         </DialogHeader>
 

@@ -103,25 +103,15 @@ export function EventCard({
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                 {event.category || 'General'}
               </span>
-              {isEnded && (
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 font-semibold border border-rose-300 dark:border-rose-800">
-                  Ended
-                </span>
-              )}
-              {event.slotsInfo && (
-                <span
-                  className={`font-mono text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                    event.isWaitlist || event.slotsInfo === 'Waitlist'
-                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-semibold'
-                      : 'bg-surface-container text-on-surface-variant'
-                  }`}
-                >
-                  {event.slotsInfo}
-                </span>
-              )}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
+              <PostViewBadge
+                targetType="event"
+                targetId={event.id}
+                targetTitle={event.title}
+                stat={viewStat}
+              />
               <button
                 type="button"
                 onClick={() => onToggleSave(event.id, event.title)}
@@ -146,26 +136,7 @@ export function EventCard({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44 rounded-xl">
-                  <DropdownMenuItem
-                    onClick={() => onToggleSave(event.id, event.title)}
-                    className="text-xs cursor-pointer gap-2"
-                  >
-                    <Bookmark className="w-3.5 h-3.5 text-secondary" />
-                    <span>{event.saved ? 'Remove Bookmark' : 'Save Event'}</span>
-                  </DropdownMenuItem>
-
-                  {event.participationType === 'Team' && (
-              <Link
-                href={`/teams?create=1&event=${encodeURIComponent(event.title)}&sourceType=event&sourceId=${encodeURIComponent(event.id)}`}
-                className="px-3 py-1.5 rounded-full text-xs font-medium border border-secondary/30 bg-secondary/10 text-secondary hover:bg-secondary/20 transition-colors flex items-center gap-1 whitespace-nowrap"
-                title="Create a squad post in Team Finder referencing this event"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Find Team</span>
-              </Link>
-            )}
-
-            {canManageAttendance && (
+                  {canManageAttendance && (
                     <DropdownMenuItem
                       onClick={() => onManageAttendance(event)}
                       className="text-xs cursor-pointer gap-2 text-emerald-700 dark:text-emerald-400"
@@ -313,13 +284,6 @@ export function EventCard({
           </div>
 
           <div className="flex items-center gap-1.5 ml-auto">
-            <PostViewBadge
-              targetType="event"
-              targetId={event.id}
-              targetTitle={event.title}
-              stat={viewStat}
-            />
-
             {event.participationType === 'Team' && (
               <Link
                 href={`/teams?create=1&event=${encodeURIComponent(event.title)}&sourceType=event&sourceId=${encodeURIComponent(event.id)}`}

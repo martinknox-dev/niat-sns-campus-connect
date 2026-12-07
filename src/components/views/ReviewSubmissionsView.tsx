@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+  Archive,
   Briefcase,
   CheckCircle2,
   ClipboardCheck,
@@ -9,7 +10,6 @@ import {
   Layers,
   Loader2,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
@@ -111,8 +111,8 @@ export function ReviewSubmissionsView() {
     <div className="w-full max-w-7xl mx-auto space-y-6">
       <PageHeaderCard
         icon={<ClipboardCheck className="w-6 h-6 text-amber-600 dark:text-amber-400" />}
-        title="Submissions & Content Review Hub"
-        description="Approve, reject, edit, and moderate student submissions across showcase projects, career opportunities, and circulars"
+        title="Review Submissions"
+        description="Approve, edit, or reject pending student posts."
         actions={
           <>
             <Button
@@ -258,7 +258,7 @@ export function ReviewSubmissionsView() {
               : 'text-on-surface-variant hover:bg-surface-container'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+          <Archive className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
           <span>Showcase Projects</span>
           <span className="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 font-semibold">
             {showcasePendingCount}

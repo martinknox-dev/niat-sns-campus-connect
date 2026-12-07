@@ -189,8 +189,7 @@ export function MediaHubAccessDialog({
               Media Hub Access Control
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Choose which Media Hub tabs and management controls are visible to each campus
-              group. Managed by Developer, Faculty & Media Club President.
+              Set which roles can view or upload in Media Hub.
             </DialogDescription>
           </div>
         </DialogHeader>

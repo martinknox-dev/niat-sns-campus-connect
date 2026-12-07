@@ -151,13 +151,7 @@ export function AccessControlView() {
             </span>
           </span>
         }
-        description={
-          <>
-            Configure lower-tier roles and individual Club Presidents within your permission
-            ceiling: <strong>Off</strong>, <strong>Read</strong> (view &amp; submit), or{' '}
-            <strong>R/W</strong> (publish &amp; manage).
-          </>
-        }
+        description="Set what each role can see or manage: Off, Read, or R/W."
         actions={
           <>
             {canManageRoles && (
@@ -214,16 +208,14 @@ export function AccessControlView() {
           <span>
             {activeClubRole ? (
               <>
-                <strong className="text-on-surface">Per-Club Override:</strong> Customized{' '}
-                {CLUB_ROLE_SCOPE_META[activeClubRole].pluralLabel} override the default{' '}
-                <em>{CLUB_ROLE_SCOPE_META[activeClubRole].baseRoleLabel}</em> tier for that
-                specific club. Uncustomized clubs inherit default{' '}
-                <em>{CLUB_ROLE_SCOPE_META[activeClubRole].baseRoleLabel}</em> rules.
+                <strong className="text-on-surface">Club Override:</strong> Customized{' '}
+                {CLUB_ROLE_SCOPE_META[activeClubRole].pluralLabel} override default{' '}
+                {CLUB_ROLE_SCOPE_META[activeClubRole].baseRoleLabel} access for that club.
               </>
             ) : (
               <>
-                <strong className="text-on-surface">Inheritance:</strong> Users receive the combined
-                highest access from their System Role and Club Executive Role.
+                <strong className="text-on-surface">Access Rule:</strong> Users get the highest
+                permission from their System Role and Club Role.
               </>
             )}
           </span>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Briefcase, Edit3, Loader2, Sparkles, User, Users } from 'lucide-react';
+import { Briefcase, Edit3, Loader2, User, Users } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -247,25 +247,16 @@ export function OpportunityFormDialog({
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
             {mode === 'edit'
-              ? 'Modify details, deadline, tags, or publish status.'
+              ? 'Update opportunity details or deadline.'
               : canManage
-                ? 'Create a verified internship, hackathon, fellowship or research posting.'
-                : 'Share an opportunity with the campus. Faculty or developer authority will review and publish it.'}
+                ? 'Post an internship, hackathon, fellowship, or research listing.'
+                : 'Submit an opportunity for review before it goes live.'}
           </DialogDescription>
         </DialogHeader>
 
         <FormErrorAlert message={errorMsg} onDismiss={() => setErrorMsg(null)} />
 
         <form onSubmit={handleSubmit} className="space-y-3.5 py-2">
-          {mode === 'create' && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-primary/5 border border-primary/15 text-xs text-on-surface-variant">
-              <Sparkles className="w-4 h-4 text-primary shrink-0" />
-              <span>
-                Tip: All fields are mandatory to submit or publish an opportunity, except Reward /
-                Stipend and Participation Type.
-              </span>
-            </div>
-          )}
 
           <div className="space-y-1">
             <Label className="text-xs font-semibold">Title</Label>

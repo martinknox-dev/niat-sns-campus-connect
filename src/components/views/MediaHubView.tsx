@@ -116,7 +116,7 @@ export function MediaHubView() {
             Campus Media
           </h1>
           <p className="text-sm text-on-surface-variant font-sans">
-            Event photography, highlights, and shared Drive folders organized by event name.
+            Event photos, highlights, and shared Drive folders.
           </p>
         </div>
 

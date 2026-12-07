@@ -4,7 +4,6 @@ import React from 'react';
 import Link from 'next/link';
 import {
   Users,
-  Sparkles,
   CheckCircle2,
   Trash2,
   Edit3,
@@ -249,7 +248,7 @@ export function SquadCard({
               className="flex-1 rounded-xl gap-1.5 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
               onClick={() => onAcceptInvitation(post)}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5" />
               Accept Invite
             </Button>
           ) : isMember ? (

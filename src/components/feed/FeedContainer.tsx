@@ -2,11 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Sparkles,
-  Rocket,
-  Coffee,
-  CheckCircle2,
-  PartyPopper,
+  Inbox,
   SearchX,
 } from 'lucide-react';
 import { StudentProfile, Notice, ComplianceForm, EventPass } from '@/types';
@@ -23,38 +19,12 @@ import { useAuth } from '@/context/AuthContext';
 import { usePostViews } from '@/hooks/usePostViews';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 
-const CASUAL_EMPTY_MESSAGES = [
-  {
-    title: "You're all caught up! ✨",
-    subtitle: "Everything is quiet on the campus front. Enjoy your break or grab a coffee!",
-    icon: Sparkles,
-    color: 'text-amber-500 bg-amber-500/10 border-amber-500/20',
-  },
-  {
-    title: "All clear for now! 🚀",
-    subtitle: "Zero pending notices in your section. Great time to focus on your personal projects.",
-    icon: Rocket,
-    color: 'text-blue-500 bg-blue-500/10 border-blue-500/20',
-  },
-  {
-    title: "Inbox Zero! ☕",
-    subtitle: "No new circulars right now. Club leaders and faculty will post updates when ready.",
-    icon: Coffee,
-    color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
-  },
-  {
-    title: "Smooth Sailing! ⛵",
-    subtitle: "You've viewed all recent announcements. Check out upcoming workshops in the calendar!",
-    icon: CheckCircle2,
-    color: 'text-primary bg-primary/10 border-primary/20',
-  },
-  {
-    title: "Nothing to report! 🎉",
-    subtitle: "No unread circulars on your radar today. Keep up the great work!",
-    icon: PartyPopper,
-    color: 'text-purple-500 bg-purple-500/10 border-purple-500/20',
-  },
-];
+const DEFAULT_EMPTY_STATE = {
+  title: 'No circulars yet',
+  subtitle: 'New announcements from clubs and faculty appear here.',
+  icon: Inbox,
+  color: 'text-primary bg-primary/10 border-primary/20',
+};
 
 interface FeedContainerProps {
   student: StudentProfile;
@@ -77,7 +47,6 @@ export function FeedContainer({
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isCreateNoticeOpen, setIsCreateNoticeOpen] = useState(false);
-  const [emptyIndex, setEmptyIndex] = useState(0);
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false);
   const [filterMatrix, setFilterMatrix] = useState<FeedFilterState>(INITIAL_FEED_FILTERS);
 
@@ -238,10 +207,6 @@ export function FeedContainer({
     filterMatrix,
   ]);
 
-  useEffect(() => {
-    setEmptyIndex(Math.floor(Math.random() * CASUAL_EMPTY_MESSAGES.length));
-  }, [visibleNotices.length, selectedCategories]);
-
   // Highlight referenced notice on hash change (e.g. #notice-{id}) with scroll + double blink
   useHashHighlight({
     prefix: '#notice-',
@@ -341,23 +306,19 @@ export function FeedContainer({
               className="shadow-sm border-surface-container animate-in fade-in duration-200"
             />
           ) : (
-            /* Casual "You're all caught up" friendly random state */
             (() => {
-              const emptyState =
-                CASUAL_EMPTY_MESSAGES[emptyIndex % CASUAL_EMPTY_MESSAGES.length] ||
-                CASUAL_EMPTY_MESSAGES[0];
-              const EmptyIcon = emptyState.icon;
+              const EmptyIcon = DEFAULT_EMPTY_STATE.icon;
               return (
                 <EmptyState
                   icon={
                     <div
-                      className={`w-14 h-14 rounded-2xl flex items-center justify-center border ${emptyState.color}`}
+                      className={`w-14 h-14 rounded-2xl flex items-center justify-center border ${DEFAULT_EMPTY_STATE.color}`}
                     >
                       <EmptyIcon className="w-7 h-7" />
                     </div>
                   }
-                  title={emptyState.title}
-                  description={emptyState.subtitle}
+                  title={DEFAULT_EMPTY_STATE.title}
+                  description={DEFAULT_EMPTY_STATE.subtitle}
                   className="shadow-sm border-surface-container animate-in fade-in duration-300"
                 />
               );

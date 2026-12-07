@@ -277,8 +277,8 @@ export function ComplianceFormDialog({
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
             {mode === 'create'
-              ? 'Create a campus undertaking, registration, or compliance form.'
-              : 'Modify details, target audience, or deadline for this compliance form.'}
+              ? 'Publish a form or link and optionally map Google Form prefill fields.'
+              : 'Update form details, target section, or deadline.'}
           </DialogDescription>
         </DialogHeader>
 

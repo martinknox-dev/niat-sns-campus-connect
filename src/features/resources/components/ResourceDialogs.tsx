@@ -5,9 +5,9 @@ import {
   BookOpen,
   ExternalLink,
   FileText,
+  Globe,
   HardDrive,
   Loader2,
-  Sparkles,
   Youtube,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -193,7 +193,7 @@ export function ResourceDialogs({
               <span>Share Learning Resource</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Share a high-quality YouTube video lecture, PDF summary, or study drive link with campus peers.
+              Add a YouTube video, PDF, or study link.
             </DialogDescription>
           </DialogHeader>
 
@@ -207,7 +207,7 @@ export function ResourceDialogs({
                   [
                     { id: 'youtube', label: 'YouTube', icon: Youtube },
                     { id: 'pdf', label: 'PDF Notes', icon: FileText },
-                    { id: 'article', label: 'Article', icon: Sparkles },
+                    { id: 'article', label: 'Article', icon: Globe },
                     { id: 'drive', label: 'Drive', icon: HardDrive },
                   ] as const
                 ).map((t) => {

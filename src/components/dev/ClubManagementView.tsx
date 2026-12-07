@@ -487,7 +487,7 @@ export function ClubManagementView() {
       <PageHeaderCard
         icon={<Layers className="w-5 h-5" />}
         title="Club Management"
-        description="Create, update, and manage official campus club organizations and student leadership"
+        description="Create clubs and assign presidents and VPs."
         actions={
           <>
             <Button
@@ -691,7 +691,7 @@ export function ClubManagementView() {
               Add New Campus Club
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Register an official student guild or technical chapter and assign leadership
+              Create a club and assign its president and VP.
             </DialogDescription>
           </DialogHeader>
 
@@ -734,7 +734,7 @@ export function ClubManagementView() {
                 required
               />
               <p className="text-[11px] text-on-surface-variant">
-                Clean short name used in dropdowns, event category filters, and cross-module referencing (e.g. &apos;General&apos; for NxtWave General Council).
+                Short label used in filters (e.g. General, Robotics).
               </p>
             </div>
 
@@ -845,7 +845,7 @@ export function ClubManagementView() {
               Edit Club Details
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Update branding, mission, and assigned leadership
+              Update club details and leaders.
             </DialogDescription>
           </DialogHeader>
 

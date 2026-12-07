@@ -14,15 +14,20 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { UserAvatar } from '@/components/ui/user-avatar';
-import { EditProfileDialog } from '@/components/modals/EditProfileDialog';
+import { AvatarCropDialog } from '@/components/modals/AvatarCropDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { useAuth } from '@/context/AuthContext';
 import { useCampus } from '@/components/dashboard/CampusDataContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import {
+  validateFileForBucket,
+  uploadFileToBucket,
+  removeFileByPublicUrl,
+} from '@/lib/storage';
 import { studentProfileSchema } from '@/lib/validations';
-import { formatSectionLabel } from '@/lib/formPrefill';
 import type { Json, ProfileUpdate } from '@/types/database.types';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -161,7 +166,9 @@ export function StudentProfileSettingsView() {
     resetToDefaultSchema,
   } = useAutofillSchema();
 
-  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [cropTargetFile, setCropTargetFile] = useState<File | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isSavingValues, setIsSavingValues] = useState(false);
   const [isEditMode, setIsEditMode] = useState(true);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -405,6 +412,69 @@ export function StudentProfileSettingsView() {
     }
   };
 
+  const handleAvatarFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = validateFileForBucket(file, 'avatars');
+    if (validationErr) {
+      toast.error(validationErr);
+      e.target.value = '';
+      return;
+    }
+    setCropTargetFile(file);
+  };
+
+  const handleAvatarCropComplete = async (croppedFile: File) => {
+    setCropTargetFile(null);
+    if (avatarInputRef.current) avatarInputRef.current.value = '';
+
+    const userId = user?.id || authUser?.id;
+    if (!userId) {
+      toast.error('Please sign in again to update your photo.');
+      return;
+    }
+
+    const previousAvatar = user?.avatar_url || null;
+    setIsUploadingAvatar(true);
+    try {
+      const { publicUrl } = await uploadFileToBucket({
+        supabase,
+        bucket: 'avatars',
+        file: croppedFile,
+        folder: userId,
+      });
+
+      const { data: updatedRows, error } = await supabase
+        .from('profiles')
+        .update({ avatar_url: publicUrl })
+        .eq('id', userId)
+        .select('id');
+
+      if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error('Could not update profile picture.');
+      }
+
+      await supabase.auth.updateUser({ data: { avatar_url: publicUrl } });
+      if (previousAvatar && previousAvatar !== publicUrl) {
+        removeFileByPublicUrl(supabase, 'avatars', previousAvatar);
+      }
+
+      await logClientAction(supabase, {
+        actionType: 'profile.update',
+        category: 'account',
+        description: 'Updated profile picture',
+      });
+
+      await refreshProfile();
+      toast.success('Profile picture updated.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to update profile picture.'));
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
   const handleCopyCommunicationToPermanent = () => {
     const comm = values.communication_address || '';
     if (!comm.trim()) {
@@ -501,9 +571,6 @@ export function StudentProfileSettingsView() {
     }
   };
 
-  const sectionLabel = formatSectionLabel(user?.section || student.section);
-  const niatIdVal = values.niat_id || user?.niat_id || student.niatId || '';
-
   return (
     <div className="w-full max-w-6xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
       {/* Header Card */}
@@ -515,13 +582,25 @@ export function StudentProfileSettingsView() {
               avatarUrl={user?.avatar_url || student.avatarUrl}
               size="lg"
             />
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarFileSelected}
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={() => setIsAvatarModalOpen(true)}
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={isUploadingAvatar}
               title="Change profile picture"
-              className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-primary text-on-primary shadow-md hover:scale-105 transition-transform"
+              className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-primary text-on-primary shadow-md hover:scale-105 transition-transform disabled:opacity-60"
             >
-              <Camera className="w-3.5 h-3.5" />
+              {isUploadingAvatar ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Camera className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
           <div className="space-y-1">
@@ -540,14 +619,11 @@ export function StudentProfileSettingsView() {
               )}
             </div>
             <p className="text-xs md:text-sm text-on-surface-variant max-w-2xl">
-              Single source of truth used automatically by Forms &amp; Compliance Google Forms and Faculty Spreadsheet TSV rows.
-              {niatIdVal ? ` • NIAT ID: ${niatIdVal}` : ''}
-              {student.rollNo ? ` • Roll No: ${student.rollNo}` : ''}
-              {sectionLabel ? ` • ${sectionLabel}` : ''}
+              Saved here once to auto-fill Google Forms and copy into sheets.
             </p>
             {canManageSchema && isEditMode && (
               <p className="text-[11px] text-primary/80 font-medium">
-                Customize Mode: Drag handles to reorder • Double-click any category, field, or option label to rename
+                Edit mode: drag handles to reorder, or double-click any label to rename.
               </p>
             )}
           </div>
@@ -587,7 +663,7 @@ export function StudentProfileSettingsView() {
             type="button"
             onClick={handleSaveValues}
             disabled={isSavingValues}
-            className="rounded-2xl bg-primary text-on-primary hover:bg-primary/90 font-semibold gap-2 shrink-0 px-5"
+            className="rounded-xl bg-primary text-on-primary hover:bg-primary/90 font-semibold gap-2 shrink-0 px-5"
           >
             {isSavingValues ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>{isSavingValues ? 'Saving...' : 'Save All Details'}</span>
@@ -598,9 +674,26 @@ export function StudentProfileSettingsView() {
       {/* Dynamic Category Cards */}
       <form onSubmit={handleSaveValues} className="space-y-5">
         {isLoadingSchema ? (
-          <div className="p-10 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-center gap-2 text-sm text-on-surface-variant">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Loading autofill categories...</span>
+          <div className="space-y-5">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div
+                key={`profile-cat-skel-${idx}`}
+                className="p-5 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <Skeleton className="h-5 w-52 rounded-lg bg-surface-container-high" />
+                  <Skeleton className="h-7 w-20 rounded-lg bg-surface-container" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {Array.from({ length: 6 }).map((__, fIdx) => (
+                    <div key={`field-skel-${idx}-${fIdx}`} className="space-y-1.5">
+                      <Skeleton className="h-3.5 w-28 rounded bg-surface-container-high" />
+                      <Skeleton className="h-9 w-full rounded-xl bg-surface-container" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
           categories.map((category, catIdx) => (
@@ -882,20 +975,25 @@ export function StudentProfileSettingsView() {
         }
         description={
           pendingDelete?.type === 'reset'
-            ? 'This restores the default campus categories and fields order. Existing student values remain saved in their profiles.'
+            ? 'Restore the default categories and fields? Saved student values will stay intact.'
             : pendingDelete?.type === 'category'
-              ? `Remove category "${pendingDelete.label}" and its fields from the Autofill Details form? Previously saved student values stay untouched in the database.`
+              ? `Remove "${pendingDelete.label}" from the form? Saved student values stay intact.`
               : pendingDelete?.type === 'field'
-                ? `Remove field "${pendingDelete.label}" from the Autofill Details form?`
+                ? `Remove field "${pendingDelete.label}" from the form?`
                 : undefined
         }
         confirmLabel={pendingDelete?.type === 'reset' ? 'Reset Template' : 'Delete'}
         variant={pendingDelete?.type === 'reset' ? 'primary' : 'danger'}
       />
 
-      <EditProfileDialog
-        isOpen={isAvatarModalOpen}
-        onClose={() => setIsAvatarModalOpen(false)}
+      <AvatarCropDialog
+        isOpen={Boolean(cropTargetFile)}
+        imageFile={cropTargetFile}
+        onClose={() => {
+          setCropTargetFile(null);
+          if (avatarInputRef.current) avatarInputRef.current.value = '';
+        }}
+        onCropComplete={handleAvatarCropComplete}
       />
     </div>
   );

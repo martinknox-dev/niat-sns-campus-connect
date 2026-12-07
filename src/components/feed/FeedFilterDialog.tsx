@@ -92,10 +92,10 @@ export function FeedFilterDialog({
               </div>
               <div>
                 <DialogTitle className="text-lg font-bold font-sans text-on-surface">
-                  Filter Matrix
+                  Filter Circulars
                 </DialogTitle>
                 <DialogDescription className="text-xs text-on-surface-variant font-sans">
-                  Fine-tune circulars and notices across clubs and sections
+                  Filter circulars by club, section, or category.
                 </DialogDescription>
               </div>
             </div>

@@ -180,8 +180,8 @@ export function HelpSupportDialog({
               </DialogTitle>
               <DialogDescription className="text-xs text-on-surface-variant">
                 {isSupport
-                  ? 'Reach out with questions, issues, or help requests.'
-                  : 'Share ideas, improvements, or feedback for clubs or campus.'}
+                  ? 'Send a question or issue to staff.'
+                  : 'Share feedback or ideas for clubs or campus.'}
               </DialogDescription>
             </div>
           </div>

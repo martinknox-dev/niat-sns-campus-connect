@@ -154,8 +154,7 @@ export function RoleManagementDialogs({
                   <span>Manage Roles &amp; Priority</span>
                 </DialogTitle>
                 <DialogDescription className="text-xs text-on-surface-variant mt-1">
-                  Drag lower-tier roles to reorder priority. Higher roles cap the maximum access of
-                  roles below them.
+                  Drag roles to reorder priority. Higher roles cap roles below them.
                 </DialogDescription>
               </div>
               <Button
@@ -316,8 +315,8 @@ export function RoleManagementDialogs({
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
               {editRoleTarget?.isSystem
-                ? 'Update description for this built-in role. Permissions are configured in the matrix within your tier limits.'
-                : 'Update the custom role name and description.'}
+                ? 'Edit this role description. Set permissions in the matrix.'
+                : 'Edit the role name and description.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -381,8 +380,7 @@ export function RoleManagementDialogs({
               Create Custom Role
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Placed directly below your tier. Initial &amp; maximum permissions are automatically
-              capped at your own role&apos;s access.
+              Added below your tier and capped at your permissions.
             </DialogDescription>
           </DialogHeader>
 

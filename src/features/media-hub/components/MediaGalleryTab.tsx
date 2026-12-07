@@ -372,7 +372,7 @@ export function MediaGalleryTab({
         <EmptyState
           icon={<Camera className="w-9 h-9" />}
           title="No media found"
-          description="Nothing matches your current filters yet. Upload event photos or videos to create the first album folder."
+          description="No photos or videos match these filters."
           action={
             canUploadMedia ? (
               <Button

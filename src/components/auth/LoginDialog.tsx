@@ -21,6 +21,7 @@ export function LoginDialog() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [isRedirecting, setIsRedirecting] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionTerminated, setSessionTerminated] = useState(false)
@@ -36,7 +37,7 @@ export function LoginDialog() {
       const errParam = params.get('error')
       if (errParam === 'google_not_linked') {
         setErrorMessage(
-          'This Google account is not linked to any campus profile. Please sign in with your NIAT ID / campus email and password, then link Google in Account Settings.'
+          'This Google account is not linked. Sign in with your NIAT ID or email first, then link Google in Settings.'
         )
       } else if (errParam === 'google_auth_failed') {
         setErrorMessage('Google sign-in could not be completed. Please try again.')
@@ -47,8 +48,12 @@ export function LoginDialog() {
   }, [])
 
   // Redirect to dashboard if user is already authenticated
+  const isBusy = loading || googleLoading || isRedirecting || (!authLoading && Boolean(user || authUser))
+
   useEffect(() => {
     if (!authLoading && (user || authUser)) {
+      setErrorMessage(null)
+      setIsRedirecting(true)
       router.replace('/')
     }
   }, [user, authUser, authLoading, router])
@@ -92,6 +97,7 @@ export function LoginDialog() {
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isBusy) return
     setErrorMessage(null)
 
     const trimmedIdentifier = identifier.trim()
@@ -120,6 +126,8 @@ export function LoginDialog() {
       }
 
       if (res.user) {
+        setErrorMessage(null)
+        setIsRedirecting(true)
         logClientAction(supabase, {
           actionType: 'auth.login',
           category: 'auth',
@@ -132,8 +140,10 @@ export function LoginDialog() {
         })
 
         await refreshProfile()
-        router.push('/')
-        router.refresh()
+        router.replace('/')
+      } else {
+        setErrorMessage('Could not complete sign-in. Please try again.')
+        setLoading(false)
       }
     } catch (err: unknown) {
       const msg =
@@ -142,18 +152,45 @@ export function LoginDialog() {
           : 'An unexpected authentication error occurred.'
       setErrorMessage(msg)
       setLoading(false)
+      setIsRedirecting(false)
     }
   }
 
   return (
-    <div className="w-full max-w-md bg-surface-container-lowest text-on-surface rounded-2xl border border-surface-container shadow-xl p-6 sm:p-8 transition-all">
+    <div className="relative w-full max-w-md bg-surface-container-lowest text-on-surface rounded-2xl border border-surface-container shadow-xl p-6 sm:p-8 transition-all overflow-hidden">
+      {isBusy && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-20 bg-surface-container-lowest/92 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-6 text-center animate-in fade-in duration-150"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center shadow-sm">
+            <Loader2 className="w-6 h-6 text-primary animate-spin" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-on-surface">
+              {googleLoading
+                ? 'Redirecting to Google...'
+                : isRedirecting
+                  ? 'Opening campus portal...'
+                  : 'Signing in...'}
+            </p>
+            <p className="text-xs text-on-surface-variant">
+              {isRedirecting
+                ? 'Loading your workspace and permissions'
+                : 'Verifying your credentials'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="text-left">
         <h1 className="text-2xl font-bold text-primary tracking-tight">
           Institutional Sign In
         </h1>
         <p className="text-sm text-on-surface-variant mt-1">
-          Sign in with your student mail id
+          Sign in with your NIAT ID, roll number, or email
         </p>
       </div>
 
@@ -174,7 +211,7 @@ export function LoginDialog() {
       )}
 
       {/* Error Alert Banner */}
-      {errorMessage && (
+      {errorMessage && !isBusy && (
         <div className="mb-5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-3 text-rose-700 dark:text-rose-400 text-sm animate-in fade-in duration-200">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="leading-snug">{errorMessage}</div>
@@ -198,6 +235,7 @@ export function LoginDialog() {
             value={identifier}
             onChange={(e) => {
               setIdentifier(e.target.value)
+              if (errorMessage) setErrorMessage(null)
               if (emailError) {
                 setEmailError(false)
                 setEmailErrorMessage(null)
@@ -240,7 +278,10 @@ export function LoginDialog() {
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                if (errorMessage) setErrorMessage(null)
+              }}
               placeholder="••••••••••••"
               className="h-11 pl-3.5 pr-10 text-sm rounded-lg border-outline-variant bg-surface-container-lowest text-on-surface focus-visible:ring-primary focus-visible:border-primary"
             />
@@ -345,7 +386,7 @@ export function LoginDialog() {
         </button>
 
         <p className="text-[11px] text-center text-on-surface-variant leading-relaxed">
-          Google sign-in works only if you have already linked your Google account in Account Settings.
+          Works only with a Google account linked in Settings.
         </p>
       </form>
     </div>

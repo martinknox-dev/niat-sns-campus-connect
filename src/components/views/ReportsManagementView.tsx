@@ -75,21 +75,21 @@ export function ReportsManagementView({
       <PageHeaderCard
         variant="inline"
         icon={<ShieldAlert className="w-5 h-5 text-rose-600 dark:text-rose-400" />}
-        title="Campus Reports & Resolution Hub"
-        description="Review student feedback, investigate anomalies, and resolve content or compliance issues."
+        title="Campus Reports & Resolution"
+        description="Review reported posts and mark them resolved."
         actions={
           isDeveloper &&
           reports.length > 0 && (
             <Button
               type="button"
-              size="sm"
+              size="icon"
               variant="outline"
               onClick={() => setIsDeleteAllOpen(true)}
-              className="rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 text-xs font-semibold gap-1.5 shadow-xs"
-              title="Purge all campus reports (Developer Only)"
+              className="h-9 w-9 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 shadow-xs shrink-0"
+              title="Delete all campus reports"
+              aria-label="Delete all campus reports"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete All</span>
+              <Trash2 className="w-4 h-4" />
             </Button>
           )
         }
@@ -336,10 +336,10 @@ export function ReportsManagementView({
         isOpen={isDeleteAllOpen}
         onClose={() => setIsDeleteAllOpen(false)}
         onConfirm={handleConfirmDeleteAll}
-        title="Purge All Campus Reports"
+        title="Delete All Reports?"
         confirmLabel="Delete All Reports"
         isLoading={isDeleteAllSubmitting}
-        description="Are you sure you want to permanently delete ALL report records? All pending, investigating, and resolved report tickets will be wiped immediately from the database. This developer action cannot be undone."
+        description="Permanently delete all report records? This cannot be undone."
       />
     </div>
   );

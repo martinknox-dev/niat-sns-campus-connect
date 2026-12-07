@@ -109,7 +109,7 @@ export function ClassFormDialogs({
               Create Academic Class
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Establish a new cohort section. Students will be linked to this class entity.
+              Create a class section for students.
             </DialogDescription>
           </DialogHeader>
 

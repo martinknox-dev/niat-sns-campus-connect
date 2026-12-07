@@ -9,7 +9,6 @@ import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { ClassCard } from '@/features/classes/components/ClassCard';
 import { ClassFormDialogs } from '@/features/classes/components/ClassFormDialogs';
 import { ClassRosterDialogs } from '@/features/classes/components/ClassRosterDialogs';
@@ -129,19 +128,13 @@ export function ClassesManagementView() {
         icon={<GraduationCap className="w-6 h-6" />}
         title={
           <span className="flex items-center gap-2 flex-wrap">
-            <span>{isScopedClassRep ? 'My Class Workspace' : 'Class Management'}</span>
-            <Badge
-              variant="outline"
-              className="font-mono text-xs border-primary/30 text-primary font-semibold"
-            >
-              {isScopedClassRep ? 'Class Rep Scope' : 'Cohort Engine'}
-            </Badge>
+            <span>{isScopedClassRep ? 'My Class' : 'Class Management'}</span>
           </span>
         }
         description={
           isScopedClassRep
-            ? 'View classmates, cohort status, and academic details strictly for your assigned class'
-            : 'Govern multi-year student cohorts, academic year progression, faculty advisors, and class representatives'
+            ? 'View your classmates and class reps.'
+            : 'Manage classes, sections, faculty advisors, and CRs.'
         }
         actions={
           <>

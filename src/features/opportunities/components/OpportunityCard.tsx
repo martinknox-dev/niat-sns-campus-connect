@@ -12,12 +12,20 @@ import {
   ExternalLink,
   Flag,
   Heart,
+  MoreVertical,
   ShieldCheck,
   Trash2,
   User,
   Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { PostViewBadge, PostVisibilityTracker } from '@/components/modals/PostViewersDialog';
 import type { PostViewStat } from '@/hooks/usePostViews';
@@ -100,9 +108,56 @@ export function OpportunityCard({
               )}
             </div>
 
-            <div className="flex items-center gap-1 font-mono text-xs text-on-surface-variant">
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Closes {formatDeadlineDisplay(item.deadline)}</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 font-mono text-xs text-on-surface-variant">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Closes {formatDeadlineDisplay(item.deadline)}</span>
+              </div>
+              {(canManage || canReport) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="p-1 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
+                      title="More Actions"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-40 rounded-xl">
+                    {canManage && (
+                      <>
+                        <DropdownMenuItem
+                          onClick={() => onEdit(item)}
+                          className="text-xs cursor-pointer gap-2"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-blue-600" />
+                          <span>Edit</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => onDelete(item)}
+                          className="text-xs text-rose-600 hover:text-rose-700 cursor-pointer gap-2"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                    {canReport && (
+                      <>
+                        {canManage && <DropdownMenuSeparator />}
+                        <DropdownMenuItem
+                          onClick={() => onReport(item)}
+                          className="text-xs text-amber-700 cursor-pointer gap-2"
+                        >
+                          <Flag className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Report</span>
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           </div>
 
@@ -129,6 +184,12 @@ export function OpportunityCard({
                   Accepted by: {item.approver.full_name}
                 </span>
               )}
+              <PostViewBadge
+                targetType="opportunity"
+                targetId={item.id}
+                targetTitle={item.title}
+                stat={viewStat}
+              />
             </div>
           </div>
 
@@ -174,17 +235,6 @@ export function OpportunityCard({
                 {item.likes_count || 0}
               </span>
             </button>
-
-            {canReport && (
-              <button
-                type="button"
-                onClick={() => onReport(item)}
-                className="p-1.5 text-on-surface-variant hover:text-amber-600 rounded-lg transition-colors"
-                title="Report this opportunity"
-              >
-                <Flag className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -199,34 +249,6 @@ export function OpportunityCard({
                 <span>Approve</span>
               </Button>
             )}
-
-            {canManage && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onEdit(item)}
-                  className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
-                  title="Edit Opportunity"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDelete(item)}
-                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                  title="Delete Opportunity"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
-
-            <PostViewBadge
-              targetType="opportunity"
-              targetId={item.id}
-              targetTitle={item.title}
-              stat={viewStat}
-            />
 
             {item.participation_type === 'Team' && (
               <Button

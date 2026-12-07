@@ -181,8 +181,6 @@ export function SidebarNav({
   // Track seen counts/status in localStorage
   const [unseenEventsCount, setUnseenEventsCount] = useState<number>(0);
   const [unseenReportsCount, setUnseenReportsCount] = useState<number>(0);
-  const [hasSeenResources, setHasSeenResources] = useState<boolean>(true);
-  const [hasSeenMedia, setHasSeenMedia] = useState<boolean>(true);
 
   // Initialize and sync seen states
   useEffect(() => {
@@ -196,24 +194,6 @@ export function SidebarNav({
     } else {
       const unseen = Math.max(0, eventsCount - storedSeenEvents);
       setUnseenEventsCount(unseen);
-    }
-
-    // Resources
-    const resourcesSeen = localStorage.getItem('campus_seen_resources') === 'true';
-    if (currentView === 'resources') {
-      localStorage.setItem('campus_seen_resources', 'true');
-      setHasSeenResources(true);
-    } else {
-      setHasSeenResources(resourcesSeen);
-    }
-
-    // Media Hub
-    const mediaSeen = localStorage.getItem('campus_seen_media') === 'true';
-    if (currentView === 'media') {
-      localStorage.setItem('campus_seen_media', 'true');
-      setHasSeenMedia(true);
-    } else {
-      setHasSeenMedia(mediaSeen);
     }
 
     // Reports (Authorities only)
@@ -273,8 +253,6 @@ export function SidebarNav({
               active={currentView === 'resources'}
               onMouseEnter={() => handleWarmup('resources')}
               onClick={() => onSelectView('resources')}
-              badge={!hasSeenResources ? 'New' : undefined}
-              badgeClassName="text-[10px] px-2 bg-primary/10 text-primary border border-primary/20"
             />
           )}
 
@@ -285,8 +263,6 @@ export function SidebarNav({
               active={currentView === 'media'}
               onMouseEnter={() => handleWarmup('media')}
               onClick={() => onSelectView('media')}
-              badge={!hasSeenMedia ? 'Fest Drop' : undefined}
-              badgeClassName="text-[10px] px-2 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300"
             />
           )}
 
@@ -345,11 +321,11 @@ export function SidebarNav({
           )}
         </nav>
 
-        {/* Beta / Campus Tools Section */}
+        {/* Campus Tools Section */}
         {hasAnyBetaAccess && (
           <div className="mt-4 pt-3 border-t border-surface-container">
             <span className="px-3.5 pb-2 block font-mono text-[10px] font-bold text-primary tracking-wider uppercase">
-              Beta
+              Campus
             </span>
             <div className="space-y-1.5">
               {canSeeForms && (
@@ -359,12 +335,8 @@ export function SidebarNav({
                   active={currentView === 'forms'}
                   onMouseEnter={() => handleWarmup('forms')}
                   onClick={() => onSelectView('forms')}
-                  badge={pendingFormsCount > 0 ? `${pendingFormsCount} Due` : 'All Done'}
-                  badgeClassName={
-                    pendingFormsCount > 0
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-emerald-100 text-emerald-800'
-                  }
+                  badge={pendingFormsCount > 0 ? `${pendingFormsCount} Due` : undefined}
+                  badgeClassName="bg-amber-100 text-amber-800"
                 />
               )}
 

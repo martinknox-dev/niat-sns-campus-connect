@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, Smartphone, Sliders, LogOut, Sparkles, UserCog } from 'lucide-react';
+import { ChevronDown, LogOut, FileText, UserCog } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -180,38 +180,23 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
             onClick={() => router.push('/profile')}
             className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
           >
-            <Sparkles className="w-4 h-4 text-primary shrink-0" />
+            <FileText className="w-4 h-4 text-primary shrink-0" />
             <span className="font-medium">Student Profile &amp; Autofill</span>
           </DropdownMenuItem>
 
           <DropdownMenuItem
             onClick={() => handleOpenSettings('account')}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
-          >
-            <UserCog className="w-4 h-4 text-secondary shrink-0" />
-            <span className="font-medium">Account Settings</span>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem
-            onClick={() => handleOpenSettings('devices')}
             className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
           >
             <div className="flex items-center gap-2.5 shrink-0">
-              <Smartphone className="w-4 h-4 text-secondary shrink-0" />
-              <span className="font-medium">Linked Devices</span>
+              <UserCog className="w-4 h-4 text-secondary shrink-0" />
+              <span className="font-medium">Account Settings</span>
             </div>
-            <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-surface-container text-secondary font-semibold shrink-0">
-              {activeDevicesCount} active
-            </span>
-          </DropdownMenuItem>
-
-          {/* Preferences */}
-          <DropdownMenuItem
-            onClick={() => handleOpenSettings('general')}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
-          >
-            <Sliders className="w-4 h-4 text-secondary shrink-0" />
-            <span className="font-medium">Preferences</span>
+            {activeDevicesCount > 1 && (
+              <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-surface-container text-secondary font-semibold shrink-0">
+                {activeDevicesCount} devices
+              </span>
+            )}
           </DropdownMenuItem>
 
           <DropdownMenuSeparator className="h-px bg-surface-container my-1" />

@@ -4,8 +4,8 @@ import React, { useState, useMemo } from 'react';
 import {
   ChevronDown,
   ChevronUp,
-  Sparkles,
-  Wand2,
+  FileCode2,
+  ArrowRight,
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
@@ -193,7 +193,7 @@ export function GoogleFormPrefillBuilder({
         className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-primary/[0.05] transition-colors"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 text-primary shrink-0" />
+          <FileCode2 className="w-4 h-4 text-primary shrink-0" />
           <span className="text-xs font-semibold text-primary truncate">
             Auto-Prefill Extractor
           </span>
@@ -243,7 +243,7 @@ export function GoogleFormPrefillBuilder({
               {isExtracting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Wand2 className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3.5 h-3.5" />
               )}
               <span>{isExtracting ? 'Extracting...' : 'Extract'}</span>
             </Button>

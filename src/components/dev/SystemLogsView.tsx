@@ -158,7 +158,7 @@ export function SystemLogsView() {
       <PageHeaderCard
         icon={<ScrollText className="w-5 h-5" />}
         title="System Audit Logs"
-        description="Real-time forensic telemetry of authentication, modifications, and administrative actions"
+        description="Activity log of logins, edits, and admin actions."
         actions={
           <Button
             variant="outline"

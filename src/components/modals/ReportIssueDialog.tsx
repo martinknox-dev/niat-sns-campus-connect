@@ -150,7 +150,7 @@ export function ReportIssueDialog({
                 Report Campus Content
               </DialogTitle>
               <DialogDescription className="font-sans text-xs text-on-surface-variant">
-                Notify campus council, faculty, and administrators of issues or inaccuracies.
+                Flag inaccurate or inappropriate content for review.
               </DialogDescription>
             </div>
           </div>

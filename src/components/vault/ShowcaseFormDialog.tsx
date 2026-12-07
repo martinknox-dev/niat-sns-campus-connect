@@ -228,10 +228,10 @@ export function ShowcaseFormDialog({
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
             {mode === 'edit'
-              ? 'Update repository links, stack, or publish state.'
+              ? 'Update project details or links.'
               : canManage
-                ? 'Register verified student projects, hackathon winners, or club repos.'
-                : 'Submit your capstone or side project for authority review and campus showcase.'}
+                ? 'Add a project directly to Showcase Vault.'
+                : 'Submit a project for review before it goes live.'}
           </DialogDescription>
         </DialogHeader>
 

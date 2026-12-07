@@ -40,7 +40,7 @@ export function QuickCopyPocketModal({
             <span>1-Tap Quick-Copy Pocket</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
-            Opened <strong>{formTitle}</strong> in a new tab. Because external portals (NxtWave, Unstop, Microsoft Forms, Spreadsheets) ignore URL parameters, tap any detail below to paste quickly.
+            Opened <strong>{formTitle}</strong> in a new tab. Tap any field below to copy and paste it.
           </DialogDescription>
         </DialogHeader>
 

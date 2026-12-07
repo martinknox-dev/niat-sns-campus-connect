@@ -8,7 +8,7 @@ import {
   Loader2,
   Plus,
   Search,
-  Sparkles,
+  ShieldCheck,
   Trash2,
   UserCog,
   Users,
@@ -119,8 +119,7 @@ export function ClassRosterDialogs({
               Class Representatives — {selectedClass?.batch_label} Sec {selectedClass?.section}
             </DialogTitle>
             <DialogDescription className="text-xs text-on-surface-variant">
-              Designate multiple Class Reps (e.g. Boy CR &amp; Girl CR). CRs gain access to their
-              scoped &quot;My Class&quot; workspace.
+              Assign Class Reps (gives access to My Class).
             </DialogDescription>
           </DialogHeader>
 
@@ -365,7 +364,7 @@ export function ClassRosterDialogs({
                             variant="outline"
                             className="text-[10px] font-semibold border-primary/40 bg-primary/10 text-primary gap-1 py-0.5"
                           >
-                            <Sparkles className="w-3 h-3" />
+                            <ShieldCheck className="w-3 h-3" />
                             President
                           </Badge>
                         )}
@@ -374,7 +373,7 @@ export function ClassRosterDialogs({
                             variant="outline"
                             className="text-[10px] font-semibold border-primary/40 bg-primary/10 text-primary gap-1 py-0.5"
                           >
-                            <Sparkles className="w-3 h-3" />
+                            <ShieldCheck className="w-3 h-3" />
                             Vice President
                           </Badge>
                         )}

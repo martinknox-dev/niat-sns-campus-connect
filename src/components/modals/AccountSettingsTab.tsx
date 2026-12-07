@@ -13,7 +13,7 @@ import {
   Loader2,
   Mail,
   Shield,
-  Sparkles,
+  FileText,
   Trash2,
   Unlink,
   UploadCloud,
@@ -352,11 +352,11 @@ export function AccountSettingsTab({ onCloseDialog }: AccountSettingsTabProps) {
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="font-sans font-bold text-sm text-on-surface flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-primary" />
+              <User className="w-4 h-4 text-primary" />
               <span>Quick Profile &amp; Avatar</span>
             </h3>
             <p className="text-xs text-on-surface-variant mt-0.5">
-              Customize your avatar photo and campus display name.
+              Update your photo and display name.
             </p>
           </div>
           <Link
@@ -364,7 +364,7 @@ export function AccountSettingsTab({ onCloseDialog }: AccountSettingsTabProps) {
             onClick={() => onCloseDialog?.()}
             className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <FileText className="w-3.5 h-3.5" />
             <span>Full Autofill Profile</span>
           </Link>
         </div>
@@ -541,7 +541,7 @@ export function AccountSettingsTab({ onCloseDialog }: AccountSettingsTabProps) {
               <span>Connected Google Account</span>
             </h3>
             <p className="text-xs text-on-surface-variant leading-relaxed">
-              Link your Google account to unlock 1-click &quot;Continue with Google&quot; on the sign-in screen. Unlinked Google accounts cannot sign up or access this portal.
+              Link Google for 1-click sign-in. Only linked Google accounts can log in.
             </p>
           </div>
 
@@ -623,7 +623,7 @@ export function AccountSettingsTab({ onCloseDialog }: AccountSettingsTabProps) {
             <span>Change Password</span>
           </h3>
           <p className="text-xs text-on-surface-variant mt-0.5">
-            Update your campus login password anytime. Passwords must be at least 8 characters.
+            Minimum 8 characters.
           </p>
         </div>
 

@@ -294,27 +294,27 @@ export function CampusAppShell({ children }: CampusAppShellProps) {
   }
 
   if (!authUser && !user) {
-    return null;
+    return <AppShellLoadingSkeleton />;
   }
 
   if (isAccountsRoute && !canAccessAccounts) {
-    return null;
+    return <AppShellLoadingSkeleton />;
   }
 
   if (isDevRoute && !isDeveloper) {
-    return null;
+    return <AppShellLoadingSkeleton />;
   }
 
   if (isReportsRoute && !canAccessReports) {
-    return null;
+    return <AppShellLoadingSkeleton />;
   }
 
   if (isClassesRoute && !canAccessClasses) {
-    return null;
+    return <AppShellLoadingSkeleton />;
   }
 
   if (isReviewsRoute && !canAccessReviews) {
-    return null;
+    return <AppShellLoadingSkeleton />;
   }
 
   return (

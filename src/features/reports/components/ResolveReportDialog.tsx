@@ -50,7 +50,7 @@ export function ResolveReportDialog({
             </DialogTitle>
           </div>
           <DialogDescription className="font-sans text-xs text-on-surface-variant">
-            Provide resolution notes to record how this student concern was addressed.
+            Add a note explaining what action was taken.
           </DialogDescription>
         </DialogHeader>
 

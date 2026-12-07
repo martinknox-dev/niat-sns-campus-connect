@@ -80,7 +80,7 @@ export function SpreadsheetTsvUtility({ student, compact = false }: SpreadsheetT
           <span>Copy Row for Spreadsheet (TSV)</span>
         </h3>
         <p className="text-xs text-on-surface-variant">
-          Paste a faculty spreadsheet&apos;s header row (tab, pipe, or comma separated) and paste the result directly into Google Sheets with Ctrl+V.
+          Paste sheet column headers to copy a matching row for Google Sheets.
         </p>
       </div>
 

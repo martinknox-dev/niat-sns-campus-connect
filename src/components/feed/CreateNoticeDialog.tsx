@@ -287,7 +287,7 @@ export function CreateNoticeDialog({
                 Compose Circular / Notice
               </DialogTitle>
               <DialogDescription className="text-xs text-on-surface-variant font-sans">
-                Post official notices, workshop schedules, and compliance directives
+                Post a notice for all students or selected sections.
               </DialogDescription>
             </div>
           </div>

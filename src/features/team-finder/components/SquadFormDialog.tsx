@@ -7,7 +7,7 @@ import {
   Search,
   Check,
   Loader2,
-  Sparkles,
+  Users,
   Edit3,
   Link2,
 } from 'lucide-react';
@@ -108,7 +108,7 @@ export function SquadFormDialog({
           <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-on-surface">
             {isCreate ? (
               <>
-                <Sparkles className="h-5 w-5 text-primary" />
+                <Users className="h-5 w-5 text-primary" />
                 Create New Squad Listing
               </>
             ) : (
@@ -120,8 +120,8 @@ export function SquadFormDialog({
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
             {isCreate
-              ? 'Pitch your hackathon project or study group and recruit teammates across campus.'
-              : 'Update project details, required tech stack, or squad member invitations.'}
+              ? 'Post a team request to recruit members for an event or project.'
+              : 'Update squad details, skills, or members.'}
           </DialogDescription>
         </DialogHeader>
 

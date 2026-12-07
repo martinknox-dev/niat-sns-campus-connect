@@ -8,7 +8,6 @@ import {
   HardDrive,
   Loader2,
   Plus,
-  Sparkles,
   Youtube,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -96,8 +95,8 @@ export function ResourcesView() {
     <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
       <PageHeaderCard
         icon={<BookOpen className="w-5 h-5" />}
-        title="Learning & Resource Hub"
-        description="Peer-curated PDF study notes, video tutorials, and interactive topic guides"
+        title="Learning Resources"
+        description="Shared notes, videos, and study links from students."
         actions={
           <Button
             type="button"
@@ -155,7 +154,7 @@ export function ResourcesView() {
               { id: 'all', label: 'All Resources', icon: Globe },
               { id: 'youtube', label: 'YouTube Videos', icon: Youtube },
               { id: 'pdf', label: 'PDF Documents', icon: FileText },
-              { id: 'article', label: 'Articles & Docs', icon: Sparkles },
+              { id: 'article', label: 'Articles & Docs', icon: FileText },
               { id: 'drive', label: 'Drive Folders', icon: HardDrive },
             ]
               .filter((tab) => tab.id === 'all' || availableTypes.includes(tab.id))
@@ -194,7 +193,7 @@ export function ResourcesView() {
         <EmptyState
           icon={<BookOpen className="w-10 h-10" />}
           title="No learning resources found"
-          description="Try adjusting your search query, selecting different topic filters, or be the first to share a resource!"
+          description="No resources match your search or filters."
           action={
             <Button
               type="button"
