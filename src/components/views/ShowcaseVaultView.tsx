@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Archive, Clock, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Archive, Clock, Plus, Trash2 } from 'lucide-react';
+import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
@@ -200,10 +201,7 @@ export function ShowcaseVaultView() {
       </div>
 
       {isLoading ? (
-        <div className="p-12 text-center text-xs text-on-surface-variant flex items-center justify-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          <span>Loading project vault...</span>
-        </div>
+        <EventsGridSkeleton count={6} />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Archive className="w-10 h-10" />}

@@ -6,10 +6,10 @@ import {
   FileText,
   Globe,
   HardDrive,
-  Loader2,
   Plus,
   Youtube,
 } from 'lucide-react';
+import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -183,12 +183,7 @@ export function ResourcesView() {
       </div>
 
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-24 space-y-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-xs text-on-surface-variant font-mono">
-            Loading learning resources...
-          </p>
-        </div>
+        <EventsGridSkeleton count={4} />
       ) : filteredResources.length === 0 ? (
         <EmptyState
           icon={<BookOpen className="w-10 h-10" />}

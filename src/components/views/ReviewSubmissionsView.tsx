@@ -8,9 +8,9 @@ import {
   ClipboardCheck,
   Clock,
   Layers,
-  Loader2,
   RefreshCw,
 } from 'lucide-react';
+import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
@@ -299,10 +299,7 @@ export function ReviewSubmissionsView() {
       </div>
 
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-24 space-y-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-xs text-on-surface-variant font-mono">Loading moderation queue...</p>
-        </div>
+        <EventsGridSkeleton count={4} />
       ) : filteredItems.length === 0 ? (
         <EmptyState
           icon={<ClipboardCheck className="w-6 h-6" />}

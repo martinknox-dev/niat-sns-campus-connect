@@ -1,12 +1,13 @@
 'use client';
 
-import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef, useTransition } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { StudentProfile, EventPass, DashboardView } from '@/types';
 import { TopNavbar } from '../layout/TopNavbar';
 import { InAppNotification } from '../notifications/NotificationPanel';
 import { SidebarNav } from '../layout/SidebarNav';
+import { RouteLoadingSkeleton } from '../skeletons/CampusSkeletons';
 import { useCampusData } from '@/hooks/useCampusData';
 import { initForegroundPushListener } from '@/lib/fcmClient';
 import { toast } from 'sonner';
@@ -136,13 +137,51 @@ export function DashboardShell({
   }, []);
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [pendingView, setPendingView] = useState<DashboardView | null>(null);
+  const [isRoutePending, startRouteTransition] = useTransition();
+  const navOriginRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!pendingView) return;
+    const expectedRoute = VIEW_TO_ROUTE[pendingView];
+    if (
+      !isRoutePending &&
+      (pathname === expectedRoute ||
+        (navOriginRef.current !== null && pathname !== navOriginRef.current))
+    ) {
+      setPendingView(null);
+      navOriginRef.current = null;
+    }
+  }, [pathname, pendingView, isRoutePending]);
+
+  useEffect(() => {
+    if (!pendingView) return;
+    const timer = setTimeout(() => {
+      setPendingView(null);
+      navOriginRef.current = null;
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [pendingView]);
 
   const handleSelectView = (view: DashboardView) => {
     setIsMobileNavOpen(false);
     setCurrentView(view);
     const targetRoute = VIEW_TO_ROUTE[view] || '/';
-    router.push(targetRoute);
+    if (targetRoute === pathname) {
+      setPendingView(null);
+      navOriginRef.current = null;
+      return;
+    }
+    navOriginRef.current = pathname;
+    setPendingView(view);
+    startRouteTransition(() => {
+      router.push(targetRoute);
+    });
   };
+
+  const showRouteSkeleton = Boolean(
+    pendingView && (isRoutePending || pathname === navOriginRef.current)
+  );
 
   const {
     notices,
@@ -414,7 +453,13 @@ export function DashboardShell({
 
         {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 on lg+ and header h-16) */}
         <div className="lg:pl-72 min-w-0">
-          <main className="w-full pt-16 bg-surface min-h-screen">{children}</main>
+          <main className="w-full pt-16 bg-surface min-h-screen">
+            {showRouteSkeleton && pendingView ? (
+              <RouteLoadingSkeleton view={pendingView} />
+            ) : (
+              children
+            )}
+          </main>
         </div>
 
         {/* 5. Digital Entry Pass Inspection Modal (lazy-loaded) */}

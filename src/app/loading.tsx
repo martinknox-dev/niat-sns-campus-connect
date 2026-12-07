@@ -1,5 +1,5 @@
-import { AppShellLoadingSkeleton } from '@/components/skeletons/CampusSkeletons'
+import { RouteLoadingSkeleton } from '@/components/skeletons/CampusSkeletons'
 
 export default function Loading() {
-  return <AppShellLoadingSkeleton />
+  return <RouteLoadingSkeleton view="feed" />
 }

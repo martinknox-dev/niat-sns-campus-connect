@@ -1,12 +1,13 @@
 import React from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { DashboardView } from '@/types';
 
 /**
  * Skeleton for notices feed in Home/Circulars view
  */
 export function NoticeFeedSkeleton({ count = 3 }: { count?: number }) {
   return (
-    <div className="space-y-3.5 w-full animate-in fade-in duration-300">
+    <div className="space-y-3.5 w-full">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={`notice-skel-${i}`}
@@ -58,7 +59,7 @@ export function NoticeFeedSkeleton({ count = 3 }: { count?: number }) {
  */
 export function RightRailSkeleton() {
   return (
-    <div className="w-full space-y-space-lg animate-in fade-in duration-300">
+    <div className="w-full space-y-space-lg">
       {/* Upcoming Calendar Box Skeleton */}
       <div className="bg-surface-container-lowest rounded-2xl shadow-sm p-4 space-y-4 border border-surface-container">
         <div className="flex items-center justify-between">
@@ -128,7 +129,7 @@ export function RightRailSkeleton() {
  */
 export function FormsGridSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md animate-in fade-in duration-300">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={`form-card-skel-${i}`}
@@ -182,7 +183,7 @@ export function FormsGridSkeleton({ count = 4 }: { count?: number }) {
  */
 export function EventsGridSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 animate-in fade-in duration-300">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={`event-card-skel-${i}`}
@@ -239,7 +240,7 @@ export function EventsGridSkeleton({ count = 6 }: { count?: number }) {
  */
 export function ClubsGridSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-in fade-in duration-300">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={`club-card-skel-${i}`}
@@ -294,7 +295,7 @@ export function ClubsGridSkeleton({ count = 6 }: { count?: number }) {
  */
 export function AccountTableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="w-full divide-y divide-surface-container animate-in fade-in duration-300">
+    <div className="w-full divide-y divide-surface-container">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={`acc-row-skel-${i}`} className="p-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -326,7 +327,7 @@ export function AccountTableSkeleton({ rows = 6 }: { rows?: number }) {
  */
 export function ClubManagementGridSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-in fade-in duration-300">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={`mgmt-club-skel-${i}`}
@@ -361,7 +362,7 @@ export function ClubManagementGridSkeleton({ count = 6 }: { count?: number }) {
  */
 export function SystemLogsTableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="w-full divide-y divide-surface-container animate-in fade-in duration-300">
+    <div className="w-full divide-y divide-surface-container">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={`log-row-skel-${i}`} className="p-4 flex items-start gap-3.5">
           <Skeleton className="w-8 h-8 rounded-xl bg-surface-container-high shrink-0 mt-0.5" />
@@ -449,7 +450,7 @@ export function AppShellLoadingSkeleton() {
  */
 export function ReportsManagementSkeleton() {
   return (
-    <div className="space-y-6 w-full animate-in fade-in duration-300">
+    <div className="space-y-6 w-full">
       {/* Metrics Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {Array.from({ length: 4 }).map((_, i) => (
@@ -509,4 +510,77 @@ export function ReportsManagementSkeleton() {
       </div>
     </div>
   );
+}
+
+/**
+ * Content-area skeleton displayed immediately during client/middleware route transitions
+ */
+export function RouteLoadingSkeleton({ view }: { view: DashboardView }) {
+  switch (view) {
+    case 'feed':
+      return (
+        <div className="w-full max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg space-y-6">
+          <Skeleton className="h-12 w-full rounded-2xl bg-surface-container" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-8">
+              <NoticeFeedSkeleton count={3} />
+            </div>
+            <div className="lg:col-span-4">
+              <RightRailSkeleton />
+            </div>
+          </div>
+        </div>
+      );
+    case 'forms':
+      return (
+        <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+          <FormsGridSkeleton count={4} />
+        </div>
+      );
+    case 'clubs':
+      return (
+        <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+          <ClubsGridSkeleton count={6} />
+        </div>
+      );
+    case 'classes':
+    case 'dev-clubs':
+      return (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+          <ClubManagementGridSkeleton count={6} />
+        </div>
+      );
+    case 'dev-accounts':
+      return (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+          <AccountTableSkeleton rows={6} />
+        </div>
+      );
+    case 'dev-logs':
+      return (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+          <SystemLogsTableSkeleton rows={6} />
+        </div>
+      );
+    case 'reports':
+      return (
+        <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+          <ReportsManagementSkeleton />
+        </div>
+      );
+    case 'events':
+    case 'opportunities':
+    case 'vault':
+    case 'teams':
+    case 'resources':
+    case 'media':
+    case 'reviews':
+    case 'access-control':
+    default:
+      return (
+        <div className="max-w-7xl mx-auto px-margin-md md:px-margin-lg py-space-lg">
+          <EventsGridSkeleton count={6} />
+        </div>
+      );
+  }
 }

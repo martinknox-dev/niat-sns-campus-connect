@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Briefcase, Clock, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Briefcase, Clock, Plus, Trash2 } from 'lucide-react';
+import { EventsGridSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { Button } from '@/components/ui/button';
 import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard';
@@ -223,10 +224,7 @@ export function OpportunitiesView() {
       </div>
 
       {isLoading ? (
-        <div className="p-12 text-center text-xs text-on-surface-variant flex items-center justify-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          <span>Loading campus opportunities...</span>
-        </div>
+        <EventsGridSkeleton count={4} />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Briefcase className="w-10 h-10" />}
