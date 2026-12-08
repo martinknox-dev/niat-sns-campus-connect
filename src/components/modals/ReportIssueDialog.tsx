@@ -18,6 +18,7 @@ import { ShieldAlert, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchTargetedPushNotification } from '@/app/actions/notifications';
 import { getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
 
@@ -102,6 +103,15 @@ export function ReportIssueDialog({
       if (insertError) {
         throw new Error(insertError.message || 'Failed to submit report');
       }
+
+      void dispatchTargetedPushNotification({
+        category: 'reports',
+        notifyStaff: true,
+        title: `New Issue Report (${priority.toUpperCase()})`,
+        body: `${targetTitle} • ${reason}`,
+        url: '/reports',
+        tag: `report-${data.id}`,
+      });
 
       await logClientAction(supabase, {
         actionType: 'report.create',

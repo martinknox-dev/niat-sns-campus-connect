@@ -32,6 +32,9 @@ import {
   Loader2,
   Send,
   UserCog,
+  Users,
+  Flag,
+  Archive,
 } from 'lucide-react';
 import { AccountSettingsTab } from './AccountSettingsTab';
 import { useAuth } from '@/context/AuthContext';
@@ -56,6 +59,9 @@ import {
   isFcmConfigured,
   subscribeToPushNotifications,
   unsubscribeFromPushNotifications,
+  loadPushPreferencesFromProfile,
+  syncPushPreferencesToProfile,
+  type PushPreferencesMap,
 } from '@/lib/fcmClient';
 import { sendTestPushNotification } from '@/app/actions/notifications';
 
@@ -130,6 +136,9 @@ export function SettingsDialog({
   const [prefForms, setPrefForms] = useState(true);
   const [prefEvents, setPrefEvents] = useState(true);
   const [prefOpportunities, setPrefOpportunities] = useState(true);
+  const [prefResources, setPrefResources] = useState(true);
+  const [prefTeams, setPrefTeams] = useState(true);
+  const [prefReports, setPrefReports] = useState(true);
   const [prefBrowserNotifs, setPrefBrowserNotifs] = useState(true);
   const [browserPermission, setBrowserPermission] = useState<NotificationPermissionState>('default');
 
@@ -146,6 +155,9 @@ export function SettingsDialog({
     setPrefForms(localStorage.getItem('campus_pref_forms') !== 'false');
     setPrefEvents(localStorage.getItem('campus_pref_events') !== 'false');
     setPrefOpportunities(localStorage.getItem('campus_pref_opportunities') !== 'false');
+    setPrefResources(localStorage.getItem('campus_pref_resources') !== 'false');
+    setPrefTeams(localStorage.getItem('campus_pref_teams') !== 'false');
+    setPrefReports(localStorage.getItem('campus_pref_reports') !== 'false');
     setPrefBrowserNotifs(localStorage.getItem('campus_pref_browser_notifs') !== 'false');
     setBrowserPermission(getBrowserNotificationPermission());
 
@@ -153,18 +165,34 @@ export function SettingsDialog({
     setHasFcmConfig(isConfigured);
     const hasToken = Boolean(localStorage.getItem('campus_fcm_token'));
     setIsFcmSubscribed(hasToken);
-  }, [isOpen]);
+
+    if (isOpen && userId) {
+      loadPushPreferencesFromProfile(userId).then((prefs) => {
+        setPrefNotices(prefs.notices);
+        setPrefForms(prefs.forms);
+        setPrefEvents(prefs.events);
+        setPrefOpportunities(prefs.opportunities);
+        setPrefResources(prefs.resources);
+        setPrefTeams(prefs.teams);
+        setPrefReports(prefs.reports);
+      });
+    }
+  }, [isOpen, userId]);
 
   const togglePref = (
     key: string,
     currentVal: boolean,
     setter: (v: boolean) => void,
     label: string,
-    soundSample?: CampusSoundType
+    soundSample?: CampusSoundType,
+    serverCategory?: keyof PushPreferencesMap
   ) => {
     const next = !currentVal;
     setter(next);
     localStorage.setItem(key, String(next));
+    if (serverCategory) {
+      void syncPushPreferencesToProfile(userId, { [serverCategory]: next });
+    }
     if (next && soundSample) {
       playCampusSound(soundSample, key === 'campus_pref_audio');
     }
@@ -200,8 +228,11 @@ export function SettingsDialog({
         if (res.success) {
           fcmRegistered = true;
           setIsFcmSubscribed(true);
-        } else if (res.error) {
-          toast.warning(`Desktop alerts enabled, but background push setup failed: ${res.error}`);
+        } else {
+          setIsFcmSubscribed(false);
+          if (res.error) {
+            toast.warning(`Browser permission allowed, but push registration failed: ${res.error}`);
+          }
         }
       }
 
@@ -249,21 +280,10 @@ export function SettingsDialog({
         toast.success(res.message);
         playCampusSound('notice', true);
       } else {
-        // Fallback to local desktop notification so the user still receives test confirmation
-        showBrowserNotification({
-          title: 'NIAT Campus Connect',
-          body: 'Test notification delivered to this device! 🔔',
-        });
-        playCampusSound('notice', true);
-        toast.info(res.message || 'Sent desktop notification alert.');
+        toast.error(res.message || 'Failed to deliver push notification.');
       }
     } catch {
-      showBrowserNotification({
-        title: 'NIAT Campus Connect',
-        body: 'Test notification delivered to this device! 🔔',
-      });
-      playCampusSound('notice', true);
-      toast.info('Sent desktop notification alert.');
+      toast.error('Failed to send test push notification.');
     } finally {
       setIsSendingTestPush(false);
     }
@@ -570,7 +590,7 @@ export function SettingsDialog({
                       </div>
                       <Checkbox
                         checked={prefNotices}
-                        onCheckedChange={() => togglePref('campus_pref_notices', prefNotices, setPrefNotices, 'Circular alerts', 'notice')}
+                        onCheckedChange={() => togglePref('campus_pref_notices', prefNotices, setPrefNotices, 'Circular alerts', 'notice', 'notices')}
                         aria-label="Toggle campus circular alerts"
                       />
                     </div>
@@ -590,7 +610,7 @@ export function SettingsDialog({
                       </div>
                       <Checkbox
                         checked={prefForms}
-                        onCheckedChange={() => togglePref('campus_pref_forms', prefForms, setPrefForms, 'Form reminders', 'form')}
+                        onCheckedChange={() => togglePref('campus_pref_forms', prefForms, setPrefForms, 'Form reminders', 'form', 'forms')}
                         aria-label="Toggle compliance and form deadlines"
                       />
                     </div>
@@ -610,7 +630,7 @@ export function SettingsDialog({
                       </div>
                       <Checkbox
                         checked={prefEvents}
-                        onCheckedChange={() => togglePref('campus_pref_events', prefEvents, setPrefEvents, 'Event alerts', 'event')}
+                        onCheckedChange={() => togglePref('campus_pref_events', prefEvents, setPrefEvents, 'Event alerts', 'event', 'events')}
                         aria-label="Toggle campus events and passes alerts"
                       />
                     </div>
@@ -630,116 +650,211 @@ export function SettingsDialog({
                       </div>
                       <Checkbox
                         checked={prefOpportunities}
-                        onCheckedChange={() => togglePref('campus_pref_opportunities', prefOpportunities, setPrefOpportunities, 'Opportunity alerts', 'opportunity')}
+                        onCheckedChange={() => togglePref('campus_pref_opportunities', prefOpportunities, setPrefOpportunities, 'Opportunity alerts', 'opportunity', 'opportunities')}
                         aria-label="Toggle hackathons and opportunities alerts"
+                      />
+                    </div>
+
+                    {/* Vault, Resources & Media */}
+                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-600">
+                          <Archive className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <span className="text-xs font-semibold text-on-surface block">Vault, Resources &amp; Media</span>
+                          <span className="text-[11px] text-on-surface-variant block">
+                            Showcase projects, study materials, and media drops
+                          </span>
+                        </div>
+                      </div>
+                      <Checkbox
+                        checked={prefResources}
+                        onCheckedChange={() => togglePref('campus_pref_resources', prefResources, setPrefResources, 'Vault and resource alerts', 'notice', 'resources')}
+                        aria-label="Toggle vault, resources, and media alerts"
+                      />
+                    </div>
+
+                    {/* Team Finder & Invites */}
+                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-600">
+                          <Users className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <span className="text-xs font-semibold text-on-surface block">Team Finder &amp; Invites</span>
+                          <span className="text-[11px] text-on-surface-variant block">
+                            Squad invitations, join requests, and status updates
+                          </span>
+                        </div>
+                      </div>
+                      <Checkbox
+                        checked={prefTeams}
+                        onCheckedChange={() => togglePref('campus_pref_teams', prefTeams, setPrefTeams, 'Team finder alerts', 'notice', 'teams')}
+                        aria-label="Toggle team finder and squad invite alerts"
+                      />
+                    </div>
+
+                    {/* Reports & Support */}
+                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-teal-500/10 flex items-center justify-center text-teal-600">
+                          <Flag className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <span className="text-xs font-semibold text-on-surface block">Issue Reports &amp; Support</span>
+                          <span className="text-[11px] text-on-surface-variant block">
+                            Report submissions and resolution updates
+                          </span>
+                        </div>
+                      </div>
+                      <Checkbox
+                        checked={prefReports}
+                        onCheckedChange={() => togglePref('campus_pref_reports', prefReports, setPrefReports, 'Report status alerts', 'notice', 'reports')}
+                        aria-label="Toggle issue report updates"
                       />
                     </div>
                   </div>
 
                   {/* Push & Device Notifications */}
                   <div className="space-y-3 pt-4 border-t border-surface-container">
-                    <div className="flex items-center justify-between">
-                      <span className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
-                        Push &amp; Device Notifications
-                      </span>
-                      {browserPermission === 'granted' && (isFcmSubscribed || prefBrowserNotifs) ? (
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-semibold">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Active on this device
-                        </span>
-                      ) : browserPermission === 'denied' ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-semibold">
-                          Blocked in Browser
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-semibold">
-                          Not Enabled
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const isPushActive =
+                        browserPermission === 'granted' &&
+                        prefBrowserNotifs &&
+                        (!hasFcmConfig || isFcmSubscribed);
+                      const needsTokenSync =
+                        browserPermission === 'granted' &&
+                        prefBrowserNotifs &&
+                        hasFcmConfig &&
+                        !isFcmSubscribed;
 
-                    <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 space-y-3.5">
-                      <div className="flex items-start justify-between gap-4 flex-wrap">
-                        <div className="min-w-0 max-w-sm">
-                          <span className="text-xs font-semibold text-on-surface block">
-                            Instant Push Alerts
-                          </span>
-                          <span className="text-[11px] text-on-surface-variant block mt-0.5 leading-relaxed">
-                            Get alerts on this device even when the app is closed.
-                          </span>
-                        </div>
+                      return (
+                        <>
+                          <div className="flex items-center justify-between">
+                            <span className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
+                              Push &amp; Device Notifications
+                            </span>
+                            {isPushActive ? (
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-semibold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                Active on this device
+                              </span>
+                            ) : browserPermission === 'denied' ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-semibold">
+                                Blocked in Browser
+                              </span>
+                            ) : browserPermission === 'default' ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-semibold">
+                                Permission Not Granted
+                              </span>
+                            ) : needsTokenSync ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-semibold">
+                                Sync Required
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-semibold">
+                                Turned Off
+                              </span>
+                            )}
+                          </div>
 
-                        <div className="flex items-center gap-2">
-                          {browserPermission === 'granted' && (isFcmSubscribed || prefBrowserNotifs) ? (
-                            <>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={handleSendTestPush}
-                                disabled={isSendingTestPush}
-                                className="h-8 px-2.5 rounded-xl text-xs gap-1.5"
-                              >
-                                {isSendingTestPush ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <div className="p-4 rounded-2xl bg-surface-container-lowest border border-outline-variant/60 space-y-3.5">
+                            <div className="flex items-start justify-between gap-4 flex-wrap">
+                              <div className="min-w-0 max-w-sm">
+                                <span className="text-xs font-semibold text-on-surface block">
+                                  Instant Push Alerts
+                                </span>
+                                <span className="text-[11px] text-on-surface-variant block mt-0.5 leading-relaxed">
+                                  {browserPermission === 'default'
+                                    ? 'You have not granted browser notification permission on this device yet.'
+                                    : 'Get alerts on this device even when the app is closed.'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {isPushActive ? (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={handleSendTestPush}
+                                      disabled={isSendingTestPush}
+                                      className="h-8 px-2.5 rounded-xl text-xs gap-1.5"
+                                    >
+                                      {isSendingTestPush ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Send className="w-3.5 h-3.5 text-primary" />
+                                      )}
+                                      <span>Send Test Alert</span>
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={handleDisablePush}
+                                      disabled={isSubscribingPush}
+                                      className="h-8 px-2.5 rounded-xl text-xs text-on-surface-variant hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                                    >
+                                      Turn Off
+                                    </Button>
+                                  </>
+                                ) : browserPermission === 'denied' ? (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                      toast.info(
+                                        'Enable Notifications in your browser address bar site settings.'
+                                      );
+                                    }}
+                                    className="h-8 px-3 rounded-xl text-xs text-rose-600 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+                                  >
+                                    How to Unblock
+                                  </Button>
                                 ) : (
-                                  <Send className="w-3.5 h-3.5 text-primary" />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={handleEnablePush}
+                                    disabled={isSubscribingPush}
+                                    className="bg-primary text-on-primary hover:bg-primary/90 h-8 px-3.5 rounded-xl text-xs font-medium gap-1.5 shadow-xs"
+                                  >
+                                    {isSubscribingPush ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Bell className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>{needsTokenSync ? 'Reconnect Device' : 'Enable Push Notifications'}</span>
+                                  </Button>
                                 )}
-                                <span>Send Test Alert</span>
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={handleDisablePush}
-                                disabled={isSubscribingPush}
-                                className="h-8 px-2.5 rounded-xl text-xs text-on-surface-variant hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                              >
-                                Turn Off
-                              </Button>
-                            </>
-                          ) : browserPermission === 'denied' ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                toast.info(
-                                  'Enable Notifications in your browser address bar site settings.'
-                                );
-                              }}
-                              className="h-8 px-3 rounded-xl text-xs text-rose-600 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                            >
-                              How to Unblock
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={handleEnablePush}
-                              disabled={isSubscribingPush}
-                              className="bg-primary text-on-primary hover:bg-primary/90 h-8 px-3.5 rounded-xl text-xs font-medium gap-1.5 shadow-xs"
-                            >
-                              {isSubscribingPush ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Bell className="w-3.5 h-3.5" />
-                              )}
-                              <span>Enable Push Notifications</span>
-                            </Button>
-                          )}
-                        </div>
-                      </div>
+                              </div>
+                            </div>
 
-                      {browserPermission === 'denied' && (
-                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
-                          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                          <span className="leading-relaxed">
-                            Notifications are blocked in your browser. Allow notifications in site settings to enable push alerts.
-                          </span>
-                        </div>
-                      )}
-                    </div>
+                            {browserPermission === 'default' && (
+                              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                <span className="leading-relaxed">
+                                  Browser permission is required before this device can receive background alerts.
+                                </span>
+                              </div>
+                            )}
+
+                            {browserPermission === 'denied' && (
+                              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                <span className="leading-relaxed">
+                                  Notifications are blocked in your browser. Allow notifications in site settings to enable push alerts.
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               )}

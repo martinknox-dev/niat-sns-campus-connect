@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { usePostViews } from '@/hooks/usePostViews';
 import {
   DEFAULT_MEDIA_ACCESS_CONFIG,
@@ -831,6 +832,14 @@ export function useMediaHub() {
         actionType: 'media.upload',
         category: 'post',
         description: `Uploaded ${uploadedRows.length} file(s) into event folder "${folderEventName}"`,
+      });
+
+      void dispatchCampusPushNotification({
+        category: 'resources',
+        title: `New Campus Media: ${folderEventName}`,
+        body: `${uploadedRows.length} file(s) uploaded to Media Hub.`,
+        url: '/media',
+        tag: `media-${Date.now()}`,
       });
 
       selectedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));

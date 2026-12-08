@@ -25,7 +25,10 @@ import { useAuth } from '@/context/AuthContext'
 import { useActiveSections } from '@/hooks/useActiveSections'
 import { createClient } from '@/lib/supabase/client'
 import { logClientAction } from '@/lib/auditLogger'
-import { dispatchCampusPushNotification } from '@/app/actions/notifications'
+import {
+  dispatchCampusPushNotification,
+  dispatchTargetedPushNotification,
+} from '@/app/actions/notifications'
 import { noticeSchema } from '@/lib/validations'
 import { toast } from 'sonner'
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
@@ -245,6 +248,15 @@ export function CreateNoticeDialog({
           url: `/#notice-${data.id}`,
           targetSection: data.target_section,
           tag: `notice-${data.id}`,
+        })
+      } else {
+        void dispatchTargetedPushNotification({
+          category: 'notices',
+          notifyStaff: true,
+          title: `Review Needed: ${data.title}`,
+          body: `${clubName} submitted a circular for approval.`,
+          url: '/reviews',
+          tag: `review-notice-${data.id}`,
         })
       }
 

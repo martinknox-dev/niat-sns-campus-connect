@@ -24,6 +24,7 @@ import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { mediaEventSchema } from '@/lib/validations';
 import { formatDateWithTime, toDateTimeLocalInput } from '@/lib/dateUtils';
 import type { MediaCategory, MediaUploadEvent } from '@/features/media-hub/types';
@@ -154,6 +155,16 @@ export function MediaEventDialog({
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       };
+
+      if (!isEditing && saved.isOpen) {
+        void dispatchCampusPushNotification({
+          category: 'resources',
+          title: `Media Drop Open: ${saved.title}`,
+          body: `Share or browse photos in ${saved.albumCategory}.`,
+          url: '/media',
+          tag: `media-event-${saved.id}`,
+        });
+      }
 
       if (!isEditing) {
         try {

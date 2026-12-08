@@ -9,7 +9,17 @@ import { InAppNotification } from '../notifications/NotificationPanel';
 import { SidebarNav } from '../layout/SidebarNav';
 import { RouteLoadingSkeleton } from '../skeletons/CampusSkeletons';
 import { useCampusData } from '@/hooks/useCampusData';
-import { initForegroundPushListener } from '@/lib/fcmClient';
+import {
+  initForegroundPushListener,
+  syncPushSubscriptionIfGranted,
+  subscribeToPushNotifications,
+  readLocalPushPreferences,
+  isFcmConfigured,
+} from '@/lib/fcmClient';
+import { Bell } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { CampusDataContext, type CampusContextType } from './CampusDataContext';
 
@@ -136,6 +146,59 @@ export function DashboardShell({
     return () => unsubscribe();
   }, []);
 
+  // Automatically sync browser push token & preferences when permission is already granted
+  useEffect(() => {
+    if (!student.id) return;
+    void syncPushSubscriptionIfGranted(student.id);
+  }, [student.id]);
+
+  // Top permission dialog when browser notification permission is still undecided ('default')
+  const [showPushPromptDialog, setShowPushPromptDialog] = useState(false);
+  const [neverAskPushAgain, setNeverAskPushAgain] = useState(false);
+  const [isEnablingPromptPush, setIsEnablingPromptPush] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !student.id) return;
+    if (!('Notification' in window) || !isFcmConfigured()) return;
+    const neverAsk = localStorage.getItem('campus_push_never_ask') === 'true';
+    const closedThisSession =
+      sessionStorage.getItem('campus_push_prompt_session_closed') === 'true';
+    if (Notification.permission === 'default' && !neverAsk && !closedThisSession) {
+      setShowPushPromptDialog(true);
+    } else {
+      setShowPushPromptDialog(false);
+    }
+  }, [student.id]);
+
+  const handleConfirmPushPrompt = async () => {
+    setIsEnablingPromptPush(true);
+    try {
+      const res = await subscribeToPushNotifications(student.id);
+      if (res.success) {
+        toast.success('Notifications enabled for this device.');
+        setShowPushPromptDialog(false);
+      } else if (Notification.permission === 'denied') {
+        toast.error('Notifications were blocked in browser settings.');
+        setShowPushPromptDialog(false);
+      } else {
+        toast.error(res.error || 'Could not enable notifications.');
+      }
+    } finally {
+      setIsEnablingPromptPush(false);
+    }
+  };
+
+  const handleDeclinePushPrompt = () => {
+    if (typeof window !== 'undefined') {
+      if (neverAskPushAgain) {
+        localStorage.setItem('campus_push_never_ask', 'true');
+      } else {
+        sessionStorage.setItem('campus_push_prompt_session_closed', 'true');
+      }
+    }
+    setShowPushPromptDialog(false);
+  };
+
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [pendingView, setPendingView] = useState<DashboardView | null>(null);
   const [isRoutePending, startRouteTransition] = useTransition();
@@ -224,6 +287,18 @@ export function DashboardShell({
       (f.targetSection === 'ALL' || f.targetSection === student.section)
   ).length;
 
+  // Sync in-app notification panel cleanly whenever category toggles change
+  const [notifPrefsVersion, setNotifPrefsVersion] = useState(0);
+  useEffect(() => {
+    const onPrefsChange = () => setNotifPrefsVersion((v) => v + 1);
+    window.addEventListener('campus-notification-prefs-changed', onPrefsChange);
+    window.addEventListener('storage', onPrefsChange);
+    return () => {
+      window.removeEventListener('campus-notification-prefs-changed', onPrefsChange);
+      window.removeEventListener('storage', onPrefsChange);
+    };
+  }, []);
+
   // Read and cleared in-app notifications persisted in localStorage
   const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() => {
     if (typeof window === 'undefined') return new Set();
@@ -246,61 +321,69 @@ export function DashboardShell({
   });
 
   const inAppNotifications: InAppNotification[] = useMemo(() => {
+    void notifPrefsVersion;
+    const prefs = readLocalPushPreferences();
     const list: InAppNotification[] = [];
 
     // 1. Pending Forms Due
-    activeForms
-      .filter((f) => f.status === 'pending')
-      .slice(0, 4)
-      .forEach((f) => {
-        const id = `notif-form-${f.id}`;
+    if (prefs.forms) {
+      activeForms
+        .filter((f) => f.status === 'pending')
+        .slice(0, 4)
+        .forEach((f) => {
+          const id = `notif-form-${f.id}`;
+          if (!clearedNotifIds.has(id)) {
+            list.push({
+              id,
+              title: `Form Due: ${f.title}`,
+              message: `Mandatory submission required before ${f.deadline}.`,
+              type: 'form',
+              timestamp: f.urgencyText || 'Due soon',
+              isRead: readNotifIds.has(id),
+              link: `/forms#form-${f.id}`,
+            });
+          }
+        });
+    }
+
+    // 2. Recent Notices for Student's Section
+    if (prefs.notices) {
+      activeNotices.slice(0, 5).forEach((n) => {
+        const id = `notif-notice-${n.id}`;
         if (!clearedNotifIds.has(id)) {
           list.push({
             id,
-            title: `Form Due: ${f.title}`,
-            message: `Mandatory submission required before ${f.deadline}.`,
-            type: 'form',
-            timestamp: f.urgencyText || 'Due soon',
+            title: n.title,
+            message: `Issued by ${n.issuerClub} for Section ${n.targetSection}.`,
+            type: 'notice',
+            timestamp: n.createdAt,
             isRead: readNotifIds.has(id),
-            link: `/forms#form-${f.id}`,
+            link: `/#notice-${n.id}`,
           });
         }
       });
-
-    // 2. Recent Notices for Student's Section
-    activeNotices.slice(0, 5).forEach((n) => {
-      const id = `notif-notice-${n.id}`;
-      if (!clearedNotifIds.has(id)) {
-        list.push({
-          id,
-          title: n.title,
-          message: `Issued by ${n.issuerClub} for Section ${n.targetSection}.`,
-          type: 'notice',
-          timestamp: n.createdAt,
-          isRead: readNotifIds.has(id),
-          link: `/#notice-${n.id}`,
-        });
-      }
-    });
+    }
 
     // 3. Upcoming Events Passes
-    decoratedEvents.slice(0, 3).forEach((e) => {
-      const id = `notif-event-${e.id}`;
-      if (!clearedNotifIds.has(id)) {
-        list.push({
-          id,
-          title: `Event Pass: ${e.title}`,
-          message: `${e.club} • ${e.venue} • ${e.time}`,
-          type: 'event',
-          timestamp: e.time,
-          isRead: readNotifIds.has(id),
-          link: `/events#event-${e.id}`,
-        });
-      }
-    });
+    if (prefs.events) {
+      decoratedEvents.slice(0, 3).forEach((e) => {
+        const id = `notif-event-${e.id}`;
+        if (!clearedNotifIds.has(id)) {
+          list.push({
+            id,
+            title: `Event Pass: ${e.title}`,
+            message: `${e.club} • ${e.venue} • ${e.time}`,
+            type: 'event',
+            timestamp: e.time,
+            isRead: readNotifIds.has(id),
+            link: `/events#event-${e.id}`,
+          });
+        }
+      });
+    }
 
     // 4. Reports (Authorities only)
-    if (reports && reports.length > 0) {
+    if (prefs.reports && reports && reports.length > 0) {
       reports
         .filter((r) => r.status === 'pending')
         .slice(0, 10)
@@ -321,7 +404,7 @@ export function DashboardShell({
     }
 
     return list;
-  }, [activeForms, activeNotices, decoratedEvents, reports, readNotifIds, clearedNotifIds]);
+  }, [activeForms, activeNotices, decoratedEvents, reports, readNotifIds, clearedNotifIds, notifPrefsVersion]);
 
   const handleMarkNotifRead = (id: string) => {
     setReadNotifIds((prev) => {
@@ -450,6 +533,71 @@ export function DashboardShell({
           isMobileOpen={isMobileNavOpen}
           onCloseMobile={() => setIsMobileNavOpen(false)}
         />
+
+        {showPushPromptDialog && (
+          <div
+            role="dialog"
+            aria-labelledby="push-prompt-title"
+            aria-describedby="push-prompt-description"
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-xl border border-outline-variant bg-surface-container-lowest p-4 shadow-xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface shrink-0 mt-0.5">
+                <Bell className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h2
+                  id="push-prompt-title"
+                  className="text-sm font-semibold text-on-surface"
+                >
+                  Don&apos;t miss campus updates
+                </h2>
+                <p
+                  id="push-prompt-description"
+                  className="text-xs text-on-surface-variant leading-relaxed"
+                >
+                  Allow notifications for circulars, form deadlines, events, and team messages.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3.5 pt-3 border-t border-outline-variant/50 flex items-center justify-between gap-3 flex-wrap">
+              <Label
+                htmlFor="push-prompt-never-again"
+                className="flex items-center gap-2 text-xs text-on-surface-variant font-normal cursor-pointer select-none"
+              >
+                <Checkbox
+                  id="push-prompt-never-again"
+                  checked={neverAskPushAgain}
+                  onCheckedChange={(checked) => setNeverAskPushAgain(checked === true)}
+                />
+                <span>Never show again</span>
+              </Label>
+
+              <div className="flex items-center gap-2 ml-auto">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleDeclinePushPrompt}
+                  disabled={isEnablingPromptPush}
+                  className="h-8 px-3 text-xs font-medium"
+                >
+                  No thanks
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleConfirmPushPrompt}
+                  disabled={isEnablingPromptPush}
+                  className="h-8 px-4 text-xs font-medium"
+                >
+                  {isEnablingPromptPush ? 'Enabling...' : 'OK'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 on lg+ and header h-16) */}
         <div className="lg:pl-72 min-w-0">

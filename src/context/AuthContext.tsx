@@ -163,6 +163,15 @@ const fallbackDefaultProfile: Profile = {
   avatar_url: null,
   class_id: null,
   custom_autofill_values: {},
+  notification_preferences: {
+    notices: true,
+    forms: true,
+    events: true,
+    opportunities: true,
+    teams: true,
+    reports: true,
+    push_enabled: true,
+  },
   created_at: new Date().toISOString(),
 }
 
@@ -387,6 +396,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           typeof window !== 'undefined' ? parseUserAgent().deviceId : ''
         if (currentDeviceId) {
           await revokeDevice(currentDeviceId)
+        }
+      }
+      if (typeof window !== 'undefined') {
+        const storedToken = window.localStorage.getItem('campus_fcm_token')
+        if (storedToken) {
+          try {
+            await supabase.rpc('remove_my_fcm_token', { p_token: storedToken })
+          } catch {
+            // Best-effort cleanup before local sign-out
+          }
+          window.localStorage.removeItem('campus_fcm_token')
+          window.localStorage.removeItem('campus_pref_fcm_enabled')
         }
       }
       await supabase.auth.signOut({ scope: 'local' })

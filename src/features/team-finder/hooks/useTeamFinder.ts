@@ -8,7 +8,8 @@ import { usePostViews } from '@/hooks/usePostViews';
 import { createClient } from '@/lib/supabase/client';
 import { registerCacheReset } from '@/lib/cacheRegistry';
 import { logClientAction } from '@/lib/auditLogger';
-import { getErrorMessage } from '@/lib/utils';
+import { getErrorMessage, isValidUuid } from '@/lib/utils';
+import { dispatchTargetedPushNotification } from '@/app/actions/notifications';
 import { extractDistinctOptions } from '@/lib/filterUtils';
 import type { Json } from '@/types/database.types';
 import {
@@ -506,6 +507,27 @@ export function useTeamFinder() {
           ...prev,
           [activeDiscussionPost.id]: [...(prev[activeDiscussionPost.id] || []), parsed],
         }));
+
+        const memberIds = Array.from(
+          new Set([
+            ...(activeDiscussionPost.author_id ? [activeDiscussionPost.author_id] : []),
+            ...(activeDiscussionPost.members || [])
+              .filter((m) => m.status !== 'invited' && m.status !== 'rejected')
+              .map((m) => m.id)
+              .filter((id): id is string => Boolean(id)),
+          ])
+        ).filter((id) => id !== user.id && isValidUuid(id));
+
+        if (memberIds.length > 0) {
+          void dispatchTargetedPushNotification({
+            category: 'teams',
+            recipientUserIds: memberIds,
+            title: `Squad Chat: ${activeDiscussionPost.project_name}`,
+            body: `${user.full_name || 'Teammate'}: ${text.slice(0, 120)}`,
+            url: '/teams',
+            tag: `team-chat-${activeDiscussionPost.id}`,
+          });
+        }
       }
       setDiscussionMessageInput('');
     } catch (err: unknown) {
@@ -731,6 +753,16 @@ export function useTeamFinder() {
       });
 
       showToast(`Join request sent to ${post.author_name}!`);
+      if (post.author_id && isValidUuid(post.author_id)) {
+        void dispatchTargetedPushNotification({
+          category: 'teams',
+          recipientUserIds: [post.author_id],
+          title: `Squad Join Request: ${post.project_name}`,
+          body: `${user.full_name || 'A student'} requested to join your team.`,
+          url: '/teams',
+          tag: `team-join-${post.id}-${user.id}`,
+        });
+      }
     } catch (err: unknown) {
       showToast(getErrorMessage(err, 'Failed to send join request.'));
     }
@@ -799,6 +831,16 @@ export function useTeamFinder() {
       });
 
       showToast(`${req.applicant_name} accepted into the squad!`);
+      if (req.applicant_id && isValidUuid(req.applicant_id)) {
+        void dispatchTargetedPushNotification({
+          category: 'teams',
+          recipientUserIds: [req.applicant_id],
+          title: 'Squad Request Accepted',
+          body: `You were accepted into "${post.project_name}".`,
+          url: '/teams',
+          tag: `team-accept-${post.id}`,
+        });
+      }
     } catch (err: unknown) {
       showToast(getErrorMessage(err, 'Failed to accept join request.'));
     }
@@ -826,6 +868,18 @@ export function useTeamFinder() {
       });
 
       showToast(`Declined request from ${req.applicant_name}.`);
+      if (req.applicant_id && isValidUuid(req.applicant_id)) {
+        const postTitle =
+          posts.find((p) => p.id === req.post_id)?.project_name || 'the squad';
+        void dispatchTargetedPushNotification({
+          category: 'teams',
+          recipientUserIds: [req.applicant_id],
+          title: 'Squad Request Update',
+          body: `Your request to join "${postTitle}" was declined.`,
+          url: '/teams',
+          tag: `team-reject-${req.post_id}`,
+        });
+      }
     } catch (err: unknown) {
       showToast(getErrorMessage(err, 'Failed to reject request.'));
     }
@@ -857,6 +911,16 @@ export function useTeamFinder() {
         ),
       }));
       showToast(`Joined "${post.project_name}"!`);
+      if (post.author_id && isValidUuid(post.author_id)) {
+        void dispatchTargetedPushNotification({
+          category: 'teams',
+          recipientUserIds: [post.author_id],
+          title: 'Squad Invitation Accepted',
+          body: `${user.full_name || 'A teammate'} joined "${post.project_name}".`,
+          url: '/teams',
+          tag: `team-invite-accept-${post.id}`,
+        });
+      }
     } catch (err: unknown) {
       showToast(getErrorMessage(err, 'Failed to accept invitation.'));
     }
@@ -888,6 +952,16 @@ export function useTeamFinder() {
         ),
       }));
       showToast('Invitation declined.');
+      if (post.author_id && isValidUuid(post.author_id)) {
+        void dispatchTargetedPushNotification({
+          category: 'teams',
+          recipientUserIds: [post.author_id],
+          title: 'Squad Invitation Declined',
+          body: `${user.full_name || 'A peer'} declined your invite to "${post.project_name}".`,
+          url: '/teams',
+          tag: `team-invite-decline-${post.id}`,
+        });
+      }
     } catch (err: unknown) {
       showToast(getErrorMessage(err, 'Failed to decline invitation.'));
     }
@@ -1114,6 +1188,20 @@ export function useTeamFinder() {
           teamPostsMemoryCache = next;
           return next;
         });
+
+        const inviteeIds = invitedMembers
+          .map((m) => m.id)
+          .filter((id): id is string => Boolean(id) && isValidUuid(id));
+        if (inviteeIds.length > 0) {
+          void dispatchTargetedPushNotification({
+            category: 'teams',
+            recipientUserIds: inviteeIds,
+            title: `Squad Invitation: ${formProjectName.trim()}`,
+            body: `${user?.full_name || 'A peer'} invited you to join their team.`,
+            url: '/teams',
+            tag: `team-invite-${data.id}`,
+          });
+        }
       }
 
       await logClientAction(supabase, {

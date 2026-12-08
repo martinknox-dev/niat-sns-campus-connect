@@ -27,7 +27,10 @@ import {
 } from '@/lib/dateUtils'
 import { formatEventSlotsInfo, getErrorMessage, getInitials, isValidUuid } from '@/lib/utils'
 import { logClientAction } from '@/lib/auditLogger'
-import { dispatchCampusPushNotification } from '@/app/actions/notifications'
+import {
+  dispatchCampusPushNotification,
+  dispatchTargetedPushNotification,
+} from '@/app/actions/notifications'
 import { playCampusSound } from '@/lib/soundEffects'
 import { showBrowserNotification } from '@/lib/notificationService'
 import { useAuth } from '@/context/AuthContext'
@@ -529,6 +532,8 @@ export function useCampusData(student: StudentProfile) {
 
   const fetchAllDataRef = useRef(fetchAllData)
   fetchAllDataRef.current = fetchAllData
+  const studentSectionRef = useRef(student.section)
+  studentSectionRef.current = student.section
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const scheduleRealtimeRefresh = useCallback(() => {
@@ -548,6 +553,11 @@ export function useCampusData(student: StudentProfile) {
 
   // Debounced Realtime subscription with stable dependencies (prevents teardown on profile hydration)
   useEffect(() => {
+    const shouldShowRealtimeOsFallback = () =>
+      typeof document !== 'undefined' &&
+      (document.hidden || !document.hasFocus()) &&
+      !localStorage.getItem('campus_fcm_token')
+
     const channel = supabase
       .channel('campus-live-updates')
       .on(
@@ -556,10 +566,15 @@ export function useCampusData(student: StudentProfile) {
         (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
             const next = payload.new as Record<string, string | undefined>
+            const isPublished = next.status === 'published'
+            const targetSec = (next.target_section || 'ALL').toUpperCase()
+            const userSec = (studentSectionRef.current || '').toUpperCase()
+            const matchesSection = targetSec === 'ALL' || !userSec || targetSec === userSec
             const prefNotices = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_notices') !== 'false' : true
-            if (prefNotices) {
+            if (isPublished && matchesSection && prefNotices) {
               playCampusSound('notice')
               toast.info(`New Circular: ${next.title || 'Notice Published'}`, {
+                id: `notice-${next.id}`,
                 description: next.category ? `Category: ${next.category}` : 'Issued by Campus Council',
                 action: {
                   label: 'View',
@@ -570,11 +585,13 @@ export function useCampusData(student: StudentProfile) {
                   },
                 },
               })
-              showBrowserNotification({
-                title: 'New Campus Circular',
-                body: `${next.title || 'Notice Published'} • Campus Council`,
-                url: `/#notice-${next.id}`,
-              })
+              if (shouldShowRealtimeOsFallback()) {
+                showBrowserNotification({
+                  title: 'New Campus Circular',
+                  body: `${next.title || 'Notice Published'} • Campus Council`,
+                  url: `/#notice-${next.id}`,
+                })
+              }
             }
           }
           scheduleRealtimeRefresh()
@@ -586,10 +603,14 @@ export function useCampusData(student: StudentProfile) {
         (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
             const next = payload.new as Record<string, string | undefined>
+            const targetSec = (next.target_section || 'ALL').toUpperCase()
+            const userSec = (studentSectionRef.current || '').toUpperCase()
+            const matchesSection = targetSec === 'ALL' || !userSec || targetSec === userSec
             const prefForms = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_forms') !== 'false' : true
-            if (prefForms) {
+            if (matchesSection && prefForms) {
               playCampusSound('form')
               toast.warning(`Mandatory Form: ${next.title || 'New Form'}`, {
+                id: `form-${next.id}`,
                 description: `Due by ${next.deadline || 'Upcoming'}`,
                 action: {
                   label: 'Open Form',
@@ -600,11 +621,13 @@ export function useCampusData(student: StudentProfile) {
                   },
                 },
               })
-              showBrowserNotification({
-                title: 'Compliance Form Required',
-                body: `${next.title || 'New Form'} (Due: ${next.deadline || 'Upcoming'})`,
-                url: `/forms#form-${next.id}`,
-              })
+              if (shouldShowRealtimeOsFallback()) {
+                showBrowserNotification({
+                  title: 'Compliance Form Required',
+                  body: `${next.title || 'New Form'} (Due: ${next.deadline || 'Upcoming'})`,
+                  url: `/forms#form-${next.id}`,
+                })
+              }
             }
           }
           scheduleRealtimeRefresh()
@@ -631,6 +654,7 @@ export function useCampusData(student: StudentProfile) {
             if (prefEvents) {
               playCampusSound('event')
               toast.success(`New Event: ${next.title || 'Event Announced'}`, {
+                id: `event-${next.id}`,
                 description: `${next.club_name || 'Campus'} • ${next.venue || 'Campus'}`,
                 action: {
                   label: 'Register',
@@ -641,11 +665,13 @@ export function useCampusData(student: StudentProfile) {
                   },
                 },
               })
-              showBrowserNotification({
-                title: 'New Campus Event Announced',
-                body: `${next.title || 'Event'} • ${next.venue || 'Campus'}`,
-                url: `/events#event-${next.id}`,
-              })
+              if (shouldShowRealtimeOsFallback()) {
+                showBrowserNotification({
+                  title: 'New Campus Event Announced',
+                  body: `${next.title || 'Event'} • ${next.venue || 'Campus'}`,
+                  url: `/events#event-${next.id}`,
+                })
+              }
             }
           }
           scheduleRealtimeRefresh()
@@ -668,10 +694,12 @@ export function useCampusData(student: StudentProfile) {
         (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
             const next = payload.new as Record<string, string | undefined>
+            const isPublished = !next.status || next.status === 'published'
             const prefOpp = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_opportunities') !== 'false' : true
-            if (prefOpp) {
+            if (isPublished && prefOpp) {
               playCampusSound('opportunity')
               toast.info(`New Opportunity: ${next.title || 'Opportunity'}`, {
+                id: `opportunity-${next.id}`,
                 description: `${next.issuer || 'Campus Vault'}`,
                 action: {
                   label: 'Explore',
@@ -682,11 +710,13 @@ export function useCampusData(student: StudentProfile) {
                   },
                 },
               })
-              showBrowserNotification({
-                title: 'New Campus Opportunity',
-                body: `${next.title || 'Opportunity'} • ${next.issuer || 'Vault'}`,
-                url: '/opportunities',
-              })
+              if (shouldShowRealtimeOsFallback()) {
+                showBrowserNotification({
+                  title: 'New Campus Opportunity',
+                  body: `${next.title || 'Opportunity'} • ${next.issuer || 'Vault'}`,
+                  url: '/opportunities',
+                })
+              }
             }
           }
           scheduleRealtimeRefresh()
@@ -1301,6 +1331,29 @@ export function useCampusData(student: StudentProfile) {
           console.error('Failed to update report status in Supabase:', updErr)
           fetchAllData()
           return false
+        }
+
+        if (
+          targetItem?.reporterId &&
+          isValidUuid(targetItem.reporterId) &&
+          (status === 'resolved' || status === 'investigating' || status === 'dismissed')
+        ) {
+          const statusLabel =
+            status === 'resolved'
+              ? 'Resolved'
+              : status === 'investigating'
+                ? 'Under Review'
+                : 'Closed'
+          void dispatchTargetedPushNotification({
+            category: 'reports',
+            recipientUserIds: [targetItem.reporterId],
+            title: `Report ${statusLabel}: ${targetItem.targetTitle || 'Your submission'}`,
+            body: notes?.trim()
+              ? notes.trim().slice(0, 160)
+              : `Your issue report was marked ${statusLabel.toLowerCase()}.`,
+            url: '/reports',
+            tag: `report-status-${reportId}`,
+          })
         }
       }
       return true

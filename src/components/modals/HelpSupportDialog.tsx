@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { createClient } from '@/lib/supabase/client';
+import { dispatchTargetedPushNotification } from '@/app/actions/notifications';
 import { helpSupportSchema } from '@/lib/validations';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -143,6 +144,15 @@ export function HelpSupportDialog({
         toast.error(error.message || 'Could not submit your message. Please try again.');
         return;
       }
+
+      void dispatchTargetedPushNotification({
+        category: 'reports',
+        notifyStaff: true,
+        title: isSupport ? 'New Support Request' : 'New Campus Suggestion',
+        body: (parsed.data.subject || parsed.data.message).slice(0, 140),
+        url: '/reports',
+        tag: `support-${Date.now()}`,
+      });
 
       toast.success(
         mode === 'support'

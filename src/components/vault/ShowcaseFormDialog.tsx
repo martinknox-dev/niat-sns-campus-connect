@@ -27,6 +27,10 @@ import { TagChipInput } from '@/components/shared/TagChipInput';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import {
+  dispatchCampusPushNotification,
+  dispatchTargetedPushNotification,
+} from '@/app/actions/notifications';
 import { showcaseSchema } from '@/lib/validations';
 import { getErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -161,6 +165,25 @@ export function ShowcaseFormDialog({
           description: `Created showcase project: "${v.title}" (${status})`,
         });
 
+        if (status === 'published') {
+          void dispatchCampusPushNotification({
+            category: 'resources',
+            title: `New Vault Project: ${v.title}`,
+            body: `${v.team} · ${finalCategory}`,
+            url: '/vault',
+            tag: `showcase-${Date.now()}`,
+          });
+        } else {
+          void dispatchTargetedPushNotification({
+            category: 'resources',
+            notifyStaff: true,
+            title: `Vault Review Needed: ${v.title}`,
+            body: `${v.team} submitted a project for review.`,
+            url: '/reviews',
+            tag: `review-showcase-${Date.now()}`,
+          });
+        }
+
         toast.success(
           status === 'published'
             ? `Project "${v.title}" added to Campus Vault!`
@@ -193,6 +216,16 @@ export function ShowcaseFormDialog({
           category: 'club',
           description: `Updated showcase project: "${v.title}"`,
         });
+
+        if (publishDirectly) {
+          void dispatchCampusPushNotification({
+            category: 'resources',
+            title: `New Vault Project: ${v.title}`,
+            body: `${v.team} · ${finalCategory}`,
+            url: '/vault',
+            tag: `showcase-${initialItem.id}`,
+          });
+        }
 
         toast.success(`Project "${v.title}" updated successfully.`);
       }

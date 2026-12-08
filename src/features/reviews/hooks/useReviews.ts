@@ -284,6 +284,13 @@ export function useReviews() {
           description: `Approved showcase project "${item.title}"`,
           metadata: { showcase_id: item.id },
         });
+        void dispatchCampusPushNotification({
+          category: 'resources',
+          title: `New Vault Project: ${item.title}`,
+          body: item.description.slice(0, 140),
+          url: '/vault',
+          tag: `showcase-${item.id}`,
+        });
       } else if (item.type === 'opportunity') {
         const { data: updatedRows, error } = await supabase
           .from('campus_opportunities')
@@ -481,6 +488,15 @@ export function useReviews() {
           description: `Updated showcase "${editTitle}" (Status: ${reviewStatus})`,
           metadata: { showcase_id: editItem.id },
         });
+        if (publishImmediately) {
+          void dispatchCampusPushNotification({
+            category: 'resources',
+            title: `New Vault Project: ${editTitle.trim()}`,
+            body: editDescription.trim().slice(0, 140),
+            url: '/vault',
+            tag: `showcase-${editItem.id}`,
+          });
+        }
       } else if (editItem.type === 'opportunity') {
         const updatePayload: TablesUpdate<'campus_opportunities'> = {
           title: editTitle.trim(),

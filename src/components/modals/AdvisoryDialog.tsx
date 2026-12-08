@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { campusAdvisorySchema } from '@/lib/validations';
 import { formatDateWithTime, toDateTimeLocalInput } from '@/lib/dateUtils';
 import type { Database } from '@/types/database.types';
@@ -160,6 +161,16 @@ export function AdvisoryDialog({
           expires_at: res.data.expires_at,
         },
       });
+
+      if (!isEditing && res.data.is_active) {
+        void dispatchCampusPushNotification({
+          category: 'notices',
+          title: `Advisory: ${res.data.headline}`,
+          body: res.data.message.slice(0, 140),
+          url: '/',
+          tag: `advisory-${res.data.id}`,
+        });
+      }
 
       onSaved(res.data);
       toast.success(isEditing ? 'Campus advisory updated.' : 'Campus advisory added.');

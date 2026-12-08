@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { usePostViews } from '@/hooks/usePostViews';
 import {
   deleteDriveFileByUrlOrId,
@@ -240,6 +241,14 @@ export function useResources() {
         actionType: 'resource.create',
         category: 'post',
         description: `Shared learning resource: "${formTitle.trim()}" (${formType})`,
+      });
+
+      void dispatchCampusPushNotification({
+        category: 'resources',
+        title: `New Study Resource: ${formTitle.trim()}`,
+        body: `${resolvedSubject} · ${formType}`,
+        url: '/resources',
+        tag: `resource-${Date.now()}`,
       });
 
       setIsShareOpen(false);

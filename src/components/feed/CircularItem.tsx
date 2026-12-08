@@ -58,6 +58,7 @@ import { PostViewBadge } from '@/components/modals/PostViewersDialog';
 import type { PostViewStat } from '@/hooks/usePostViews';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
+import { dispatchCampusPushNotification } from '@/app/actions/notifications';
 import { toast } from 'sonner';
 import { getErrorMessage, getInitials, isValidUuid, safeExternalUrl } from '@/lib/utils';
 
@@ -364,6 +365,17 @@ export function CircularItem({
         toast.success('Circular approved and published live!');
         setReviewMessage('Circular approved and published live to student feeds!');
         setTimeout(() => setReviewMessage(null), 4000);
+
+        void dispatchCampusPushNotification({
+          category: 'notices',
+          title: `New Circular: ${notice.title}`,
+          body: notice.category
+            ? `${notice.category} • Published to student feed`
+            : 'New campus circular published.',
+          url: `/#notice-${notice.id}`,
+          targetSection: notice.targetSection || 'ALL',
+          tag: `notice-${notice.id}`,
+        });
       }
     } catch (err: unknown) {
       setModalError(getErrorMessage(err, 'Failed to approve notice.'));

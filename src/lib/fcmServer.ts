@@ -160,23 +160,21 @@ export async function sendFcmPushToTokens(
       const batch = uniqueTokens.slice(i, i + BATCH_SIZE);
       const message: MulticastMessage = {
         tokens: batch,
-        notification: {
-          title: payload.title,
-          body: payload.body,
-        },
         webpush: {
-          notification: {
-            title: payload.title,
-            body: payload.body,
-            icon: payload.icon || '/icons/icon-192x192.png',
-            badge: '/icons/icon-192x192.png',
-            tag: payload.tag,
+          headers: {
+            Urgency: 'high',
+            TTL: '86400',
           },
           fcmOptions: {
             link: targetUrl,
           },
         },
         data: {
+          title: payload.title,
+          body: payload.body,
+          icon: payload.icon || '/icons/icon-192x192.png',
+          badge: '/icons/icon-192x192.png',
+          ...(payload.tag ? { tag: payload.tag } : {}),
           url: targetUrl,
           ...(payload.data || {}),
         },
@@ -195,7 +193,9 @@ export async function sendFcmPushToTokens(
           }
           if (
             errorCode === 'messaging/registration-token-not-registered' ||
-            errorCode === 'messaging/invalid-registration-token'
+            errorCode === 'messaging/invalid-registration-token' ||
+            errorCode === 'messaging/mismatched-sender-id' ||
+            errorCode === 'messaging/third-party-auth-error'
           ) {
             tokensToRemove.push(batch[idx]);
           }

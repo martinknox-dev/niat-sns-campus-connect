@@ -1430,6 +1430,7 @@ export type Database = {
           native_district: string | null
           nativity: string | null
           niat_id: string | null
+          notification_preferences: NonNullable<Json>
           parent_annual_income: string | null
           parent_occupation: string | null
           permanent_address: string | null
@@ -1528,6 +1529,7 @@ export type Database = {
           native_district?: string | null
           nativity?: string | null
           niat_id?: string | null
+          notification_preferences?: NonNullable<Json>
           parent_annual_income?: string | null
           parent_occupation?: string | null
           permanent_address?: string | null
@@ -1625,6 +1627,7 @@ export type Database = {
           native_district?: string | null
           nativity?: string | null
           niat_id?: string | null
+          notification_preferences?: NonNullable<Json>
           parent_annual_income?: string | null
           parent_occupation?: string | null
           permanent_address?: string | null
@@ -2751,6 +2754,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      remove_my_fcm_token: { Args: { p_token: string }; Returns: undefined }
       remove_user_custom_role: {
         Args: { p_role_key: string; p_user_id: string }
         Returns: boolean
@@ -2881,6 +2885,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      upsert_my_fcm_token: {
+        Args: { p_device_type?: string; p_token: string; p_user_agent?: string }
+        Returns: undefined
       }
       verify_event_pass_checkin: {
         Args: { p_event_id: string; p_pass_payload: string }

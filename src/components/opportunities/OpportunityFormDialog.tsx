@@ -27,7 +27,10 @@ import { TagChipInput } from '@/components/shared/TagChipInput';
 import { useAuth } from '@/context/AuthContext';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
-import { dispatchCampusPushNotification } from '@/app/actions/notifications';
+import {
+  dispatchCampusPushNotification,
+  dispatchTargetedPushNotification,
+} from '@/app/actions/notifications';
 import { opportunitySchema } from '@/lib/validations';
 import { parseToDateInput } from '@/lib/dateUtils';
 import { cn, getErrorMessage } from '@/lib/utils';
@@ -166,6 +169,15 @@ export function OpportunityFormDialog({
             url: '/opportunities',
             tag: `opportunity-${Date.now()}`,
           });
+        } else {
+          void dispatchTargetedPushNotification({
+            category: 'opportunities',
+            notifyStaff: true,
+            title: `Review Needed: ${v.title}`,
+            body: `${v.issuer} submitted an opportunity for approval.`,
+            url: '/reviews',
+            tag: `review-opportunity-${Date.now()}`,
+          });
         }
 
         toast.success(
@@ -203,13 +215,22 @@ export function OpportunityFormDialog({
           description: `Updated opportunity: "${v.title}"`,
         });
 
-        if (status === 'published') {
+        if (publishDirectly) {
           void dispatchCampusPushNotification({
             category: 'opportunities',
             title: `New Opportunity: ${v.title}`,
             body: `${v.issuer} · ${v.reward}`,
             url: '/opportunities',
-            tag: `opportunity-${Date.now()}`,
+            tag: `opportunity-${initialItem.id}`,
+          });
+        } else {
+          void dispatchTargetedPushNotification({
+            category: 'opportunities',
+            notifyStaff: true,
+            title: `Review Needed: ${v.title}`,
+            body: `${v.issuer} updated an opportunity pending approval.`,
+            url: '/reviews',
+            tag: `review-opportunity-${initialItem.id}`,
           });
         }
 
