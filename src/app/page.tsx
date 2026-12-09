@@ -3,6 +3,7 @@
 import { useCampus } from '@/components/dashboard/CampusDataContext'
 import { FeedContainer } from '@/components/feed/FeedContainer'
 import { useAuth } from '@/context/AuthContext'
+import { matchesTargetAudience } from '@/lib/utils'
 
 export default function HomePage() {
   const { isDeveloper, isFaculty } = useAuth()
@@ -17,8 +18,12 @@ export default function HomePage() {
           f.status === 'pending' &&
           (isDeveloper ||
             isFaculty ||
-            f.targetSection === 'ALL' ||
-            f.targetSection === student.section)
+            matchesTargetAudience({
+              targetSection: f.targetSection,
+              targetClassIds: f.targetClassIds,
+              userSection: student.section,
+              userClassId: student.classId,
+            }))
       )}
       eventPasses={decoratedEvents}
       isLoading={isLoading}

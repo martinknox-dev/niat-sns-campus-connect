@@ -76,6 +76,7 @@ export function useReviews() {
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editApplyUrl, setEditApplyUrl] = useState('');
   const [editTargetSection, setEditTargetSection] = useState('ALL');
+  const [editTargetClassIds, setEditTargetClassIds] = useState<string[]>([]);
   const [editSessionVenue, setEditSessionVenue] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -232,6 +233,7 @@ export function useReviews() {
             specStr('author_avatar_url') || author?.avatar_url || null,
           circularNo: n.circular_no,
           targetSection: n.target_section,
+          targetClassIds: n.target_class_ids,
           sessionVenue: specStr('venue_location') || specStr('venue') || null,
           category: specStr('category') || 'General',
           sessionSpecs: specs,
@@ -249,8 +251,37 @@ export function useReviews() {
   }, [supabase]);
 
   useEffect(() => {
-    fetchSubmissions();
-  }, [fetchSubmissions]);
+    void fetchSubmissions();
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void fetchSubmissions();
+      }, 350);
+    };
+
+    const channel = supabase
+      .channel('realtime:reviews_queue_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, scheduleSync)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_showcases' },
+        scheduleSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campus_opportunities' },
+        scheduleSync
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleSync)
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchSubmissions, supabase]);
 
   const handleManualRefresh = () => {
     setIsRefreshing(true);
@@ -351,6 +382,10 @@ export function useReviews() {
           body: item.description.slice(0, 140),
           url: `/#notice-${item.id}`,
           targetSection: item.targetSection,
+          targetClassIds:
+            item.targetClassIds && item.targetClassIds.length > 0
+              ? item.targetClassIds
+              : undefined,
           tag: `notice-${item.id}`,
         });
       }
@@ -396,6 +431,7 @@ export function useReviews() {
     setEditTags(item.tags || []);
     setEditApplyUrl(item.applyUrl || '');
     setEditTargetSection(item.targetSection || 'ALL');
+    setEditTargetClassIds(item.targetClassIds || []);
     setEditSessionVenue(item.sessionVenue || '');
   };
 
@@ -566,6 +602,8 @@ export function useReviews() {
           title: editTitle.trim(),
           content: editDescription.trim(),
           target_section: editTargetSection as TargetAudience,
+          target_class_ids:
+            editTargetClassIds.length > 0 ? editTargetClassIds : null,
           session_specs: updatedSpecs,
           status: targetStatus,
         };
@@ -594,6 +632,8 @@ export function useReviews() {
             body: editDescription.trim().slice(0, 140),
             url: `/#notice-${editItem.id}`,
             targetSection: editTargetSection,
+            targetClassIds:
+              editTargetClassIds.length > 0 ? editTargetClassIds : undefined,
             tag: `notice-${editItem.id}`,
           });
         }
@@ -618,6 +658,12 @@ export function useReviews() {
               tags: editTags,
               applyUrl: editApplyUrl.trim() || null,
               targetSection: editTargetSection,
+              targetClassIds:
+                editItem.type === 'notice'
+                  ? editTargetClassIds.length > 0
+                    ? editTargetClassIds
+                    : null
+                  : it.targetClassIds,
               sessionVenue: editSessionVenue.trim() || it.sessionVenue,
               sessionSpecs: nextNoticeSpecs ?? it.sessionSpecs,
               status:
@@ -893,6 +939,8 @@ export function useReviews() {
     setEditApplyUrl,
     editTargetSection,
     setEditTargetSection,
+    editTargetClassIds,
+    setEditTargetClassIds,
     editSessionVenue,
     setEditSessionVenue,
     isSaving,

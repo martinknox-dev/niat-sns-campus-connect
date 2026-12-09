@@ -22,7 +22,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { Notice } from '@/types';
-import { useActiveSections } from '@/hooks/useActiveSections';
+import { TargetAudienceField } from '@/components/shared/TargetAudienceField';
+import { useCampusFilterFacets } from '@/hooks/useCampusFilterFacets';
 import { ProtocolsSection } from '../cards/ProtocolsSection';
 import { TechnicalPoster } from '../cards/TechnicalPoster';
 import {
@@ -44,13 +45,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
@@ -108,12 +102,15 @@ export function CircularItem({
   const [modalError, setModalError] = useState<string | null>(null);
 
   // Edit form state
-  const activeSections = useActiveSections();
+  const { classById } = useCampusFilterFacets();
   const [editTitle, setEditTitle] = useState(notice.title);
   const [editContent, setEditContent] = useState(notice.summary);
   const [editCircularNo, setEditCircularNo] = useState(notice.circularNo || '');
   const [editTargetSection, setEditTargetSection] = useState<Notice['targetSection']>(
     notice.targetSection || 'ALL'
+  );
+  const [editTargetClassIds, setEditTargetClassIds] = useState<string[]>(
+    notice.targetClassIds || []
   );
   const [isPinnedState, setIsPinnedState] = useState(notice.isPinned);
 
@@ -199,6 +196,7 @@ export function CircularItem({
     setEditContent(notice.summary);
     setEditCircularNo(notice.circularNo || '');
     setEditTargetSection(notice.targetSection || 'ALL');
+    setEditTargetClassIds(notice.targetClassIds || []);
     setModalError(null);
     setIsEditOpen(true);
   };
@@ -220,6 +218,7 @@ export function CircularItem({
         summary: editContent.trim(),
         circularNo: editCircularNo.trim() || undefined,
         targetSection: editTargetSection,
+        targetClassIds: editTargetClassIds.length > 0 ? editTargetClassIds : null,
       });
       setIsEditOpen(false);
       setActionLoading(false);
@@ -234,6 +233,7 @@ export function CircularItem({
           content: editContent.trim(),
           circular_no: editCircularNo.trim() || null,
           target_section: editTargetSection,
+          target_class_ids: editTargetClassIds.length > 0 ? editTargetClassIds : null,
         })
         .eq('id', notice.id)
         .select('id');
@@ -249,6 +249,7 @@ export function CircularItem({
             notice_id: notice.id,
             title: editTitle.trim(),
             target_section: editTargetSection,
+            target_class_ids: editTargetClassIds,
           },
         });
 
@@ -258,6 +259,7 @@ export function CircularItem({
           summary: editContent.trim(),
           circularNo: editCircularNo.trim() || undefined,
           targetSection: editTargetSection,
+          targetClassIds: editTargetClassIds.length > 0 ? editTargetClassIds : null,
         };
 
         onNoticeUpdated?.(updatedNotice);
@@ -374,6 +376,10 @@ export function CircularItem({
             : 'New campus circular published.',
           url: `/#notice-${notice.id}`,
           targetSection: notice.targetSection || 'ALL',
+          targetClassIds:
+            notice.targetClassIds && notice.targetClassIds.length > 0
+              ? notice.targetClassIds
+              : undefined,
           tag: `notice-${notice.id}`,
         });
       }
@@ -506,10 +512,22 @@ export function CircularItem({
                 </span>
               )}
 
-              {notice.targetSection && notice.targetSection !== 'ALL' && (
+              {notice.targetClassIds && notice.targetClassIds.length > 0 ? (
                 <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-secondary-fixed/70 text-on-secondary-fixed font-medium">
-                  Sec {notice.targetSection}
+                  {notice.targetClassIds.length === 1
+                    ? (() => {
+                        const cls = classById.get(notice.targetClassIds[0]);
+                        return cls ? `Sec ${cls.section} • Y${cls.current_year}` : `Sec ${notice.targetSection}`;
+                      })()
+                    : `${notice.targetClassIds.length} Classes`}
                 </span>
+              ) : (
+                notice.targetSection &&
+                notice.targetSection !== 'ALL' && (
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-secondary-fixed/70 text-on-secondary-fixed font-medium">
+                    Sec {notice.targetSection}
+                  </span>
+                )
               )}
             </div>
 
@@ -837,25 +855,16 @@ export function CircularItem({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
-                <Select
-                  value={editTargetSection || 'ALL'}
-                  onValueChange={(value) => setEditTargetSection(value as Notice['targetSection'])}
-                >
-                  <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ALL">All Sections (Campus Wide)</SelectItem>
-                    {activeSections.map((sec) => (
-                      <SelectItem key={sec} value={sec}>
-                        Section {sec} Only
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <TargetAudienceField
+                label="Target Audience"
+                targetSection={editTargetSection || 'ALL'}
+                targetClassIds={editTargetClassIds}
+                onChange={({ targetSection: nextSec, targetClassIds: nextClassIds }) => {
+                  setEditTargetSection(nextSec as Notice['targetSection']);
+                  setEditTargetClassIds(nextClassIds);
+                }}
+                triggerClassName="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
+              />
             </div>
 
             <div className="space-y-1.5">

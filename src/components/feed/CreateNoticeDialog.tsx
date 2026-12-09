@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useAuth } from '@/context/AuthContext'
-import { useActiveSections } from '@/hooks/useActiveSections'
+import { TargetAudienceField } from '@/components/shared/TargetAudienceField'
 import { createClient } from '@/lib/supabase/client'
 import { logClientAction } from '@/lib/auditLogger'
 import {
@@ -56,13 +56,23 @@ export function CreateNoticeDialog({
   onClose,
   onNoticeCreated,
 }: CreateNoticeDialogProps) {
-  const { user, isDeveloper, isFaculty, isClassRep, repSections, canManageClub, hasPermission, hasNonRepPermission } = useAuth()
-  const activeSections = useActiveSections()
+  const {
+    user,
+    isDeveloper,
+    isFaculty,
+    isClassRep,
+    repSections,
+    repClassIds,
+    canManageClub,
+    hasPermission,
+    hasNonRepPermission,
+  } = useAuth()
   const isScopedClassRep = isClassRep && !isDeveloper && !isFaculty && !hasNonRepPermission('action.notices.publish')
   const defaultSection: TargetAudience =
     isScopedClassRep && repSections[0]
       ? (repSections[0].toUpperCase() as TargetAudience)
       : ''
+  const defaultClassIds: string[] = isScopedClassRep && repClassIds.length === 1 ? [repClassIds[0]] : []
   const canPublishDirectly = isDeveloper || hasPermission('action.notices.publish')
   const [supabase] = useState(() => createClient())
 
@@ -76,12 +86,16 @@ export function CreateNoticeDialog({
   const [circularNo, setCircularNo] = useState('')
   const [content, setContent] = useState('')
   const [targetSection, setTargetSection] = useState<TargetAudience>(defaultSection)
+  const [targetClassIds, setTargetClassIds] = useState<string[]>(defaultClassIds)
 
   useEffect(() => {
     if (isScopedClassRep && repSections[0]) {
       setTargetSection(repSections[0].toUpperCase() as TargetAudience)
     }
-  }, [isScopedClassRep, repSections])
+    if (isScopedClassRep && repClassIds.length === 1) {
+      setTargetClassIds([repClassIds[0]])
+    }
+  }, [isScopedClassRep, repSections, repClassIds])
   const [category, setCategory] = useState<
     '' | 'announcements' | 'priority' | 'workshops' | 'hackathons' | 'inductions'
   >('')
@@ -134,6 +148,7 @@ export function CreateNoticeDialog({
       club_id: selectedClubId,
       category,
       target_section: targetSection,
+      target_class_ids: targetClassIds,
       circular_no: circularNo,
       is_pinned: isPinned,
       venue_checkin: venueCheckIn,
@@ -180,6 +195,8 @@ export function CreateNoticeDialog({
           club_id: validData.club_id,
           author_id: user?.id || student.id || null,
           target_section: validData.target_section as TargetAudience,
+          target_class_ids:
+            validData.target_class_ids.length > 0 ? validData.target_class_ids : null,
           is_pinned: validData.is_pinned,
           status: initialStatus,
           session_specs: sessionSpecs,
@@ -190,6 +207,7 @@ export function CreateNoticeDialog({
           circular_no,
           content,
           target_section,
+          target_class_ids,
           is_pinned,
           status,
           session_specs,
@@ -225,6 +243,7 @@ export function CreateNoticeDialog({
         circularNo: data.circular_no || undefined,
         summary: data.content,
         targetSection: data.target_section,
+        targetClassIds: data.target_class_ids,
         isPinned: data.is_pinned,
         createdAt: formatRelativeTime(data.created_at),
         createdAtIso: data.created_at,
@@ -247,6 +266,10 @@ export function CreateNoticeDialog({
           body: data.content.slice(0, 140),
           url: `/#notice-${data.id}`,
           targetSection: data.target_section,
+          targetClassIds:
+            data.target_class_ids && data.target_class_ids.length > 0
+              ? data.target_class_ids
+              : undefined,
           tag: `notice-${data.id}`,
         })
       } else {
@@ -271,6 +294,7 @@ export function CreateNoticeDialog({
       setSelectedClubId('')
       setCategory('')
       setTargetSection(defaultSection)
+      setTargetClassIds(defaultClassIds)
       setCircularNo('')
       setContent('')
       setVenueCheckIn('')
@@ -398,30 +422,19 @@ export function CreateNoticeDialog({
 
           {/* Target Section & Controls */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-on-surface">
-                Target Section Scope <span className="text-rose-500">*</span>
-              </Label>
-              <Select
-                value={targetSection || undefined}
-                onValueChange={(val: TargetAudience) => setTargetSection(val)}
-                disabled={isScopedClassRep}
-              >
-                <SelectTrigger className="rounded-xl border-outline-variant/60">
-                  <SelectValue placeholder="Select target audience..." />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl">
-                  {!isScopedClassRep && <SelectItem value="ALL">All Sections (Campus-Wide)</SelectItem>}
-                  {activeSections
-                    .filter((sec) => !isScopedClassRep || repSections.includes(sec))
-                    .map((sec) => (
-                      <SelectItem key={sec} value={sec}>
-                        Section {sec} Only
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <TargetAudienceField
+              label="Target Audience"
+              required
+              targetSection={targetSection}
+              targetClassIds={targetClassIds}
+              onChange={({ targetSection: nextSec, targetClassIds: nextClassIds }) => {
+                setTargetSection(nextSec as TargetAudience)
+                setTargetClassIds(nextClassIds)
+              }}
+              isScopedClassRep={isScopedClassRep}
+              repSections={repSections}
+              repClassIds={repClassIds}
+            />
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-on-surface">Venue / Room Check-In</Label>

@@ -220,22 +220,66 @@ export function useAccessControl() {
   }, [supabase]);
 
   useEffect(() => {
-    refreshClubsRoster();
+    void refreshClubsRoster();
+
+    let rosterTimer: ReturnType<typeof setTimeout> | null = null;
+    let permsTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleRosterRefresh = () => {
+      if (rosterTimer) clearTimeout(rosterTimer);
+      rosterTimer = setTimeout(() => {
+        void refreshClubsRoster();
+      }, 350);
+    };
+
+    const schedulePermsRefresh = () => {
+      if (permsTimer) clearTimeout(permsTimer);
+      permsTimer = setTimeout(() => {
+        void refreshRolePermissions();
+      }, 350);
+    };
 
     const channel = supabase
-      .channel('realtime:access_control_clubs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, () =>
-        refreshClubsRoster()
+      .channel('realtime:access_control_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, scheduleRosterRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_memberships' },
+        scheduleRosterRefresh
       )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'club_memberships' }, () =>
-        refreshClubsRoster()
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        scheduleRosterRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'custom_roles' },
+        schedulePermsRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'role_permissions' },
+        schedulePermsRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_role_permissions' },
+        schedulePermsRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_custom_roles' },
+        schedulePermsRefresh
       )
       .subscribe();
 
     return () => {
+      if (rosterTimer) clearTimeout(rosterTimer);
+      if (permsTimer) clearTimeout(permsTimer);
       supabase.removeChannel(channel);
     };
-  }, [refreshClubsRoster, supabase]);
+  }, [refreshClubsRoster, refreshRolePermissions, supabase]);
 
   const roleCatalogMap = useMemo(() => {
     const map = new Map<string, RoleCatalogEntry>();
@@ -899,7 +943,7 @@ export function useAccessControl() {
     }
   };
 
-  const loadAssignedUsers = async (roleEntry: RoleCatalogEntry) => {
+  const loadAssignedUsers = useCallback(async (roleEntry: RoleCatalogEntry) => {
     setIsLoadingAssigned(true);
     try {
       const { data: roleRows, error } = await supabase
@@ -961,7 +1005,38 @@ export function useAccessControl() {
     } finally {
       setIsLoadingAssigned(false);
     }
-  };
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!assignRoleTarget) return;
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void loadAssignedUsers(assignRoleTarget);
+      }, 350);
+    };
+
+    const channel = supabase
+      .channel(`realtime:assigned_role_users:${assignRoleTarget.key}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_custom_roles' },
+        scheduleReload
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        scheduleReload
+      )
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [assignRoleTarget, loadAssignedUsers, supabase]);
 
   const handleOpenAssignUsers = (roleEntry: RoleCatalogEntry) => {
     setAssignRoleTarget(roleEntry);

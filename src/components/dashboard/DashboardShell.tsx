@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { useAuth } from '@/context/AuthContext';
+import { matchesTargetAudience } from '@/lib/utils';
 import { CampusDataContext, type CampusContextType } from './CampusDataContext';
 
 const DigitalPassModal = dynamic(
@@ -102,6 +104,7 @@ export function DashboardShell({
   children,
   student,
 }: DashboardShellProps) {
+  const { isDeveloper, isFaculty } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const routeView = ROUTE_TO_VIEW[pathname] || (pathname.startsWith('/dev') ? (ROUTE_TO_VIEW[pathname] || 'dev-accounts') : undefined);
@@ -280,11 +283,18 @@ export function DashboardShell({
   const activeForms = forms;
   const activeHistory = history;
 
-  // Dynamic count of pending forms relevant to student's section
+  // Dynamic count of pending forms relevant to student's class/section
   const pendingFormsCount = activeForms.filter(
     (f) =>
       f.status === 'pending' &&
-      (f.targetSection === 'ALL' || f.targetSection === student.section)
+      (isDeveloper ||
+        isFaculty ||
+        matchesTargetAudience({
+          targetSection: f.targetSection,
+          targetClassIds: f.targetClassIds,
+          userSection: student.section,
+          userClassId: student.classId,
+        }))
   ).length;
 
   // Sync in-app notification panel cleanly whenever category toggles change
@@ -328,7 +338,18 @@ export function DashboardShell({
     // 1. Pending Forms Due
     if (prefs.forms) {
       activeForms
-        .filter((f) => f.status === 'pending')
+        .filter(
+          (f) =>
+            f.status === 'pending' &&
+            (isDeveloper ||
+              isFaculty ||
+              matchesTargetAudience({
+                targetSection: f.targetSection,
+                targetClassIds: f.targetClassIds,
+                userSection: student.section,
+                userClassId: student.classId,
+              }))
+        )
         .slice(0, 4)
         .forEach((f) => {
           const id = `notif-form-${f.id}`;
@@ -346,22 +367,41 @@ export function DashboardShell({
         });
     }
 
-    // 2. Recent Notices for Student's Section
+    // 2. Recent Notices for Student's Class/Section
     if (prefs.notices) {
-      activeNotices.slice(0, 5).forEach((n) => {
-        const id = `notif-notice-${n.id}`;
-        if (!clearedNotifIds.has(id)) {
-          list.push({
-            id,
-            title: n.title,
-            message: `Issued by ${n.issuerClub} for Section ${n.targetSection}.`,
-            type: 'notice',
-            timestamp: n.createdAt,
-            isRead: readNotifIds.has(id),
-            link: `/#notice-${n.id}`,
-          });
-        }
-      });
+      activeNotices
+        .filter(
+          (n) =>
+            isDeveloper ||
+            isFaculty ||
+            matchesTargetAudience({
+              targetSection: n.targetSection,
+              targetClassIds: n.targetClassIds,
+              userSection: student.section,
+              userClassId: student.classId,
+            })
+        )
+        .slice(0, 5)
+        .forEach((n) => {
+          const id = `notif-notice-${n.id}`;
+          if (!clearedNotifIds.has(id)) {
+            const audienceLabel =
+              n.targetClassIds && n.targetClassIds.length > 0
+                ? `${n.targetClassIds.length} targeted ${n.targetClassIds.length === 1 ? 'class' : 'classes'}`
+                : n.targetSection === 'ALL'
+                  ? 'All Sections'
+                  : `Section ${n.targetSection}`;
+            list.push({
+              id,
+              title: n.title,
+              message: `Issued by ${n.issuerClub} for ${audienceLabel}.`,
+              type: 'notice',
+              timestamp: n.createdAt,
+              isRead: readNotifIds.has(id),
+              link: `/#notice-${n.id}`,
+            });
+          }
+        });
     }
 
     // 3. Upcoming Events Passes
@@ -404,7 +444,19 @@ export function DashboardShell({
     }
 
     return list;
-  }, [activeForms, activeNotices, decoratedEvents, reports, readNotifIds, clearedNotifIds, notifPrefsVersion]);
+  }, [
+    activeForms,
+    activeNotices,
+    decoratedEvents,
+    reports,
+    readNotifIds,
+    clearedNotifIds,
+    notifPrefsVersion,
+    isDeveloper,
+    isFaculty,
+    student.section,
+    student.classId,
+  ]);
 
   const handleMarkNotifRead = (id: string) => {
     setReadNotifIds((prev) => {

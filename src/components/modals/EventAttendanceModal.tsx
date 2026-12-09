@@ -224,9 +224,17 @@ export function EventAttendanceModal({
     }
   }, [isOpen, event, fetchAttendees]);
 
-  // Realtime sync for event_registrations updates while modal is open
+  // Realtime sync for event_registrations & attendee profiles while modal is open
   useEffect(() => {
     if (!isOpen || !event?.id) return;
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void fetchAttendees();
+      }, 300);
+    };
 
     const channel = supabase
       .channel(`event-attendance:${event.id}`)
@@ -238,13 +246,21 @@ export function EventAttendanceModal({
           table: 'event_registrations',
           filter: `event_id=eq.${event.id}`,
         },
-        () => {
-          void fetchAttendees();
-        }
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'profiles',
+        },
+        scheduleRefresh
       )
       .subscribe();
 
     return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
       supabase.removeChannel(channel);
     };
   }, [isOpen, event?.id, supabase, fetchAttendees]);

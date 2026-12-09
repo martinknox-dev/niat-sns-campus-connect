@@ -117,17 +117,24 @@ export function useOpportunities() {
     fetchOpportunities();
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void fetchOpportunities();
+      }, 300);
+    };
+
     const channel = supabase
       .channel('realtime:campus_opportunities')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_opportunities' },
-        () => {
-          if (debounceTimer) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            void fetchOpportunities();
-          }, 300);
-        }
+        scheduleSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        scheduleSync
       )
       .subscribe();
 

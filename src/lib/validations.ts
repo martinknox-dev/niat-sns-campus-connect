@@ -77,8 +77,9 @@ export const noticeSchema = z.object({
     .trim()
     .transform((val) => val.toUpperCase())
     .refine((val) => val === 'ALL' || /^[A-Z0-9_-]{1,12}$/.test(val), {
-      message: 'Target section must be ALL or a valid section code.',
+      message: 'Please select a valid target audience.',
     }),
+  target_class_ids: z.array(z.string().uuid()).optional().default([]),
   circular_no: z.string().trim().optional().nullable(),
   is_pinned: z.boolean().default(false),
   venue_checkin: z.string().trim().optional(),
@@ -206,13 +207,13 @@ export const accountCreateSchema = z
   })
   .refine(
     (data) => {
-      if (data.systemRole === 'president') {
+      if (data.systemRole === 'president' || data.systemRole === 'vice_president') {
         return Boolean(data.clubId && data.clubId.trim().length > 0)
       }
       return true
     },
     {
-      message: 'Club assignment is mandatory for a President account.',
+      message: 'Club assignment is mandatory for President and Vice President accounts.',
       path: ['clubId'],
     }
   )
@@ -273,13 +274,13 @@ export const accountUpdateSchema = z
   })
   .refine(
     (data) => {
-      if (data.systemRole === 'president') {
+      if (data.systemRole === 'president' || data.systemRole === 'vice_president') {
         return Boolean(data.clubId && data.clubId.trim().length > 0)
       }
       return true
     },
     {
-      message: 'Club assignment is mandatory for a President account.',
+      message: 'Club assignment is mandatory for President and Vice President accounts.',
       path: ['clubId'],
     }
   )
@@ -715,9 +716,10 @@ export const complianceFormSchema = z
       .trim()
       .transform((val) => val.toUpperCase())
       .refine((val) => val === 'ALL' || /^[A-Z0-9_-]{1,12}$/.test(val), {
-        message: 'Target section must be ALL or a valid section code.',
+        message: 'Please select a valid target audience.',
       })
       .default('ALL'),
+    targetClassIds: z.array(z.string().uuid()).optional().default([]),
     deadlinePicker: z.string().min(1, 'Please select a deadline date and time.'),
     prefillUrl: optionalFlexibleHttpUrlSchema,
     isEdit: z.boolean().optional().default(false),

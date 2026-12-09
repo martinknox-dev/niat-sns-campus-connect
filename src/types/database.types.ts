@@ -2485,6 +2485,7 @@ export type Database = {
       admin_create_account: {
         Args: {
           p_avatar_url?: string
+          p_class_id?: string
           p_club_id?: string
           p_email: string
           p_full_name: string
@@ -2519,6 +2520,7 @@ export type Database = {
       admin_update_account: {
         Args: {
           p_avatar_url?: string
+          p_class_id?: string
           p_club_id?: string
           p_full_name: string
           p_new_email?: string

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Users,
   Crown,
@@ -41,6 +41,9 @@ let clubsMemoryCache: ClubWithLeadership[] | null = null;
 
 export function clearClubsMemoryCache() {
   clubsMemoryCache = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('campus-clubs-changed'));
+  }
 }
 
 registerCacheReset(clearClubsMemoryCache);
@@ -54,7 +57,11 @@ export function ClubsDirectoryView() {
   const [sortOption, setSortOption] = useState<ClubDirectorySortOption>('name-asc');
   const [tagFilter, setTagFilter] = useState('all');
   const [leadershipFilter, setLeadershipFilter] = useState('all');
-  const [activeClubForMembers, setActiveClubForMembers] = useState<ClubWithLeadership | null>(null);
+  const [activeClubIdForMembers, setActiveClubIdForMembers] = useState<string | null>(null);
+  const activeClubForMembers = useMemo(
+    () => (activeClubIdForMembers ? clubs.find((c) => c.id === activeClubIdForMembers) || null : null),
+    [clubs, activeClubIdForMembers]
+  );
 
   const fetchClubs = useCallback(async () => {
     if (!clubsMemoryCache) {
@@ -113,8 +120,43 @@ export function ClubsDirectoryView() {
   }, [supabase]);
 
   useEffect(() => {
-    fetchClubs();
-  }, [fetchClubs]);
+    void fetchClubs();
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        clubsMemoryCache = null;
+        void fetchClubs();
+      }, 350);
+    };
+
+    const channel = supabase
+      .channel('realtime:clubs_directory_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, scheduleRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_memberships' },
+        scheduleRefresh
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRefresh)
+      .subscribe();
+
+    const handleClubsChanged = () => {
+      void fetchClubs();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('campus-clubs-changed', handleClubsChanged);
+    }
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      supabase.removeChannel(channel);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('campus-clubs-changed', handleClubsChanged);
+      }
+    };
+  }, [fetchClubs, supabase]);
 
   const tagOptions = extractDistinctOptions(clubs.map((c) => c.tag)).map((tag) => ({
     value: tag,
@@ -288,7 +330,7 @@ export function ClubsDirectoryView() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setActiveClubForMembers(club)}
+                    onClick={() => setActiveClubIdForMembers(club.id)}
                     className="h-7 px-2.5 rounded-lg text-xs font-medium border-outline-variant/60 gap-1.5"
                   >
                     <UserPlus className="w-3.5 h-3.5 text-primary" />
@@ -299,7 +341,7 @@ export function ClubsDirectoryView() {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setActiveClubForMembers(club)}
+                    onClick={() => setActiveClubIdForMembers(club.id)}
                     className="h-7 px-2.5 rounded-lg text-xs font-medium text-primary gap-1.5"
                   >
                     <Users className="w-3.5 h-3.5" />
@@ -315,7 +357,7 @@ export function ClubsDirectoryView() {
       <ClubMembersDialog
         club={activeClubForMembers}
         isOpen={Boolean(activeClubForMembers)}
-        onClose={() => setActiveClubForMembers(null)}
+        onClose={() => setActiveClubIdForMembers(null)}
         canManage={
           Boolean(activeClubForMembers) &&
           (isDeveloper ||

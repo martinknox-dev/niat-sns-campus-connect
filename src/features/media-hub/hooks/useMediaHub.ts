@@ -398,6 +398,7 @@ export function useMediaHub() {
     const mediaChannel = supabase
       .channel('realtime:campus_media')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'campus_media' }, scheduleMediaRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleMediaRefresh)
       .subscribe();
 
     const seasonChannel = supabase
@@ -407,6 +408,7 @@ export function useMediaHub() {
         { event: '*', schema: 'public', table: 'media_season_config' },
         scheduleSeasonRefresh
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, scheduleSeasonRefresh)
       .subscribe();
 
     const eventsChannel = supabase

@@ -110,17 +110,24 @@ export function useShowcaseVault() {
     fetchProjects();
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void fetchProjects();
+      }, 300);
+    };
+
     const channel = supabase
       .channel('realtime:campus_showcases')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_showcases' },
-        () => {
-          if (debounceTimer) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            void fetchProjects();
-          }, 300);
-        }
+        scheduleSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        scheduleSync
       )
       .subscribe();
 

@@ -23,8 +23,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { GoogleFormPrefillBuilder } from '@/components/forms/GoogleFormPrefillBuilder';
 import { FormErrorAlert } from '@/components/shared/FormErrorAlert';
+import { TargetAudienceField } from '@/components/shared/TargetAudienceField';
 import { useAuth } from '@/context/AuthContext';
-import { useActiveSections } from '@/hooks/useActiveSections';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import { dispatchCampusPushNotification } from '@/app/actions/notifications';
@@ -63,14 +63,12 @@ export function ComplianceFormDialog({
   onSaved,
 }: ComplianceFormDialogProps) {
   const [supabase] = useState(() => createClient());
-  const { user } = useAuth();
-  const activeSections = useActiveSections();
+  const { user, repClassIds } = useAuth();
 
   const defaultScopedSection: ComplianceForm['targetSection'] =
     isScopedClassRep && repSections[0]
       ? (repSections[0].toUpperCase() as ComplianceForm['targetSection'])
       : '';
-
   const [title, setTitle] = useState('');
   const [issuer, setIssuer] = useState('');
   const [deadline, setDeadline] = useState('');
@@ -78,11 +76,16 @@ export function ComplianceFormDialog({
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [targetSection, setTargetSection] = useState<ComplianceForm['targetSection']>(defaultScopedSection);
+  const [targetClassIds, setTargetClassIds] = useState<string[]>(() =>
+    isScopedClassRep && repClassIds.length === 1 ? [repClassIds[0]] : []
+  );
   const [prefillUrl, setPrefillUrl] = useState('');
   const [formType, setFormType] = useState('');
   const [customFormType, setCustomFormType] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const singleRepClassId = isScopedClassRep && repClassIds.length === 1 ? repClassIds[0] : null;
 
   useEffect(() => {
     if (!open) return;
@@ -95,7 +98,8 @@ export function ComplianceFormDialog({
       setDeadlinePicker(parseDateToPicker(initialForm.deadlineIso || initialForm.deadline || ''));
       setDescription(initialForm.description || '');
       setCategory(initialForm.category || '');
-      setTargetSection((initialForm.targetSection as 'ALL' | 'A' | 'B') || 'ALL');
+      setTargetSection((initialForm.targetSection as ComplianceForm['targetSection']) || 'ALL');
+      setTargetClassIds(initialForm.targetClassIds || []);
       setPrefillUrl(initialForm.prefillBaseUrl || '');
       if (KNOWN_FORM_TYPES.includes(initialForm.formType as (typeof KNOWN_FORM_TYPES)[number])) {
         setFormType(initialForm.formType);
@@ -112,11 +116,12 @@ export function ComplianceFormDialog({
       setDescription('');
       setCategory('');
       setTargetSection(defaultScopedSection);
+      setTargetClassIds(singleRepClassId ? [singleRepClassId] : []);
       setPrefillUrl('');
       setFormType('');
       setCustomFormType('');
     }
-  }, [open, mode, initialForm, defaultScopedSection]);
+  }, [open, mode, initialForm, defaultScopedSection, singleRepClassId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,6 +135,7 @@ export function ComplianceFormDialog({
       formType,
       customFormType,
       targetSection,
+      targetClassIds,
       deadlinePicker,
       prefillUrl,
       isEdit: mode === 'edit',
@@ -155,6 +161,7 @@ export function ComplianceFormDialog({
             description: v.description,
             category: v.category,
             target_section: v.targetSection as ComplianceForm['targetSection'],
+            target_class_ids: v.targetClassIds.length > 0 ? v.targetClassIds : null,
             prefill_url: v.prefillUrl,
             form_type: finalFormType,
             deadline: isoDeadline,
@@ -176,6 +183,7 @@ export function ComplianceFormDialog({
           description: data.description || '',
           category: data.category as ComplianceForm['category'],
           targetSection: data.target_section,
+          targetClassIds: data.target_class_ids,
           deadline: formatDeadlineText(data.deadline),
           deadlineIso: data.deadline,
           urgencyText: computeUrgencyText(data.deadline),
@@ -200,6 +208,7 @@ export function ComplianceFormDialog({
           body: `Due ${formatDeadlineText(data.deadline)} · ${v.issuer}`,
           url: `/forms#form-${data.id}`,
           targetSection: v.targetSection,
+          targetClassIds: v.targetClassIds.length > 0 ? v.targetClassIds : undefined,
           tag: `form-${data.id}`,
         });
         onOpenChange(false);
@@ -214,6 +223,7 @@ export function ComplianceFormDialog({
               description: v.description,
               category: v.category,
               target_section: v.targetSection as ComplianceForm['targetSection'],
+              target_class_ids: v.targetClassIds.length > 0 ? v.targetClassIds : null,
               prefill_url: v.prefillUrl,
               form_type: finalFormType,
               deadline: isoDeadline,
@@ -245,6 +255,7 @@ export function ComplianceFormDialog({
           description: v.description,
           category: v.category as ComplianceForm['category'],
           targetSection: v.targetSection as ComplianceForm['targetSection'],
+          targetClassIds: v.targetClassIds.length > 0 ? v.targetClassIds : null,
           prefillBaseUrl: v.prefillUrl,
           formType: finalFormType as ComplianceForm['formType'],
           deadline: formatDeadlineText(isoDeadline),
@@ -315,28 +326,19 @@ export function ComplianceFormDialog({
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-on-surface">Target Section</Label>
-                    <Select
-                      value={targetSection || undefined}
-                      onValueChange={(val) => setTargetSection(val as ComplianceForm['targetSection'])}
-                      disabled={isScopedClassRep}
-                    >
-                      <SelectTrigger className="rounded-xl border-outline-variant text-xs">
-                        <SelectValue placeholder="Select One..." />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl">
-                        {!isScopedClassRep && <SelectItem value="ALL">All Section</SelectItem>}
-                        {activeSections
-                          .filter((sec) => !isScopedClassRep || repSections.includes(sec))
-                          .map((sec) => (
-                            <SelectItem key={sec} value={sec}>
-                              Section {sec} Only
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <TargetAudienceField
+                    label="Target Audience"
+                    targetSection={targetSection}
+                    targetClassIds={targetClassIds}
+                    onChange={({ targetSection: nextSec, targetClassIds: nextClassIds }) => {
+                      setTargetSection(nextSec as ComplianceForm['targetSection']);
+                      setTargetClassIds(nextClassIds);
+                    }}
+                    isScopedClassRep={isScopedClassRep}
+                    repSections={repSections}
+                    repClassIds={repClassIds}
+                    triggerClassName="rounded-xl border-outline-variant text-xs"
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

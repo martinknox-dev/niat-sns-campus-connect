@@ -177,15 +177,54 @@ export function useTeamFinder() {
   // -----------------------------------------------------------------------
   // FETCH PROFILES & CLUBS
   // -----------------------------------------------------------------------
-  useEffect(() => {
-    async function loadAuxiliaryData() {
-      try {
-        const [clubsRes, profilesRes] = await Promise.all([
-          supabase.from('clubs').select('id, name, tag, slug, president_id'),
-          supabase
-            .from('public_profile_directory')
-            .select('id, full_name, roll_no, section, system_role'),
-        ]);
+  const loadAuxiliaryData = useCallback(async () => {
+    try {
+      const [clubsRes, profilesRes] = await Promise.all([
+        supabase.from('clubs').select('id, name, tag, slug, president_id'),
+        supabase
+          .from('public_profile_directory')
+          .select('id, full_name, roll_no, section, system_role'),
+      ]);
+
+      if (clubsRes.data) {
+        const presMap: Record<string, string> = {};
+        clubsRes.data.forEach((c) => {
+          if (c.president_id) {
+            presMap[c.president_id] = c.tag || c.name;
+          }
+        });
+        setClubPresidentMap(presMap);
+
+        if (user) {
+          const isGenPres = clubsRes.data.some(
+            (c) =>
+              c.president_id === user.id &&
+              (c.tag?.toLowerCase() === 'general' || c.slug === 'general-council')
+          );
+          setIsGeneralPresident(isGenPres);
+        } else {
+          setIsGeneralPresident(false);
+        }
+      }
+
+      if (profilesRes.data) {
+        const list: ProfileSummary[] = [];
+        for (const row of profilesRes.data) {
+          if (!row.id || !row.full_name) continue;
+          list.push({
+            id: row.id,
+            full_name: row.full_name,
+            roll_no: row.roll_no,
+            section: row.section,
+            system_role: row.system_role || 'student',
+          });
+        }
+        setAllProfiles(list);
+        const pMap: Record<string, ProfileSummary> = {};
+        list.forEach((p) => {
+          pMap[p.id] = p;
+        });
+        setProfileMap(pMap);
 
         if (clubsRes.data) {
           const presMap: Record<string, string> = {};
@@ -194,59 +233,21 @@ export function useTeamFinder() {
               presMap[c.president_id] = c.tag || c.name;
             }
           });
-          setClubPresidentMap(presMap);
-
-          if (user) {
-            const isGenPres = clubsRes.data.some(
-              (c) =>
-                c.president_id === user.id &&
-                (c.tag?.toLowerCase() === 'general' || c.slug === 'general-council')
-            );
-            setIsGeneralPresident(isGenPres);
-          } else {
-            setIsGeneralPresident(false);
-          }
+          teamAuxiliaryMemoryCache = {
+            clubPresidentMap: presMap,
+            allProfiles: list,
+            profileMap: pMap,
+          };
         }
-
-        if (profilesRes.data) {
-          const list: ProfileSummary[] = [];
-          for (const row of profilesRes.data) {
-            if (!row.id || !row.full_name) continue;
-            list.push({
-              id: row.id,
-              full_name: row.full_name,
-              roll_no: row.roll_no,
-              section: row.section,
-              system_role: row.system_role || 'student',
-            });
-          }
-          setAllProfiles(list);
-          const pMap: Record<string, ProfileSummary> = {};
-          list.forEach((p) => {
-            pMap[p.id] = p;
-          });
-          setProfileMap(pMap);
-
-          if (clubsRes.data) {
-            const presMap: Record<string, string> = {};
-            clubsRes.data.forEach((c) => {
-              if (c.president_id) {
-                presMap[c.president_id] = c.tag || c.name;
-              }
-            });
-            teamAuxiliaryMemoryCache = {
-              clubPresidentMap: presMap,
-              allProfiles: list,
-              profileMap: pMap,
-            };
-          }
-        }
-      } catch (err) {
-        console.error('Error loading auxiliary data:', err);
       }
+    } catch (err) {
+      console.error('Error loading auxiliary data:', err);
     }
-    loadAuxiliaryData();
   }, [supabase, user]);
+
+  useEffect(() => {
+    void loadAuxiliaryData();
+  }, [loadAuxiliaryData]);
 
   // -----------------------------------------------------------------------
   // FETCH POSTS, REQUESTS, AND MESSAGES
@@ -321,6 +322,7 @@ export function useTeamFinder() {
 
     let postsTimer: ReturnType<typeof setTimeout> | null = null;
     let activityTimer: ReturnType<typeof setTimeout> | null = null;
+    let auxiliaryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const schedulePostsRefresh = () => {
       if (postsTimer) clearTimeout(postsTimer);
@@ -336,11 +338,24 @@ export function useTeamFinder() {
       }, 300);
     };
 
+    const scheduleAuxiliaryRefresh = () => {
+      if (auxiliaryTimer) clearTimeout(auxiliaryTimer);
+      auxiliaryTimer = setTimeout(() => {
+        teamAuxiliaryMemoryCache = null;
+        void loadAuxiliaryData();
+      }, 350);
+    };
+
     const channel = supabase
       .channel('realtime:team_finder_hub')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'team_finder_posts' },
+        schedulePostsRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'team_post_members' },
         schedulePostsRefresh
       )
       .on(
@@ -353,14 +368,25 @@ export function useTeamFinder() {
         { event: '*', schema: 'public', table: 'team_post_messages' },
         scheduleActivityRefresh
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        scheduleAuxiliaryRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'clubs' },
+        scheduleAuxiliaryRefresh
+      )
       .subscribe();
 
     return () => {
       if (postsTimer) clearTimeout(postsTimer);
       if (activityTimer) clearTimeout(activityTimer);
+      if (auxiliaryTimer) clearTimeout(auxiliaryTimer);
       supabase.removeChannel(channel);
     };
-  }, [supabase, fetchPosts, fetchRequestsAndMessages]);
+  }, [supabase, fetchPosts, fetchRequestsAndMessages, loadAuxiliaryData]);
 
   // Deep linking (#discussion-<postId>, #msg-<msgId>) & reset-team-finder event
   useEffect(() => {
@@ -1428,47 +1454,111 @@ export function useTeamFinder() {
     }
   };
 
+  // Enrich cached/snapshot post & request author/member metadata with live profiles
+  const livePosts = useMemo(() => {
+    if (Object.keys(profileMap).length === 0) return posts;
+    return posts.map((post) => {
+      const authorProfile = post.author_id ? profileMap[post.author_id] : undefined;
+      const enrichedMembers = (post.members || []).map((member) => {
+        const mp = member.id ? profileMap[member.id] : undefined;
+        if (!mp) return member;
+        return {
+          ...member,
+          name: mp.full_name,
+          roll_no: mp.roll_no ?? member.roll_no,
+          section: mp.section ?? member.section,
+        };
+      });
+      return {
+        ...post,
+        author_name: authorProfile?.full_name || post.author_name,
+        author_section: authorProfile ? authorProfile.section : post.author_section,
+        members: enrichedMembers,
+      };
+    });
+  }, [posts, profileMap]);
+
+  const liveJoinRequests = useMemo(() => {
+    if (Object.keys(profileMap).length === 0) return joinRequests;
+    const enriched: Record<string, JoinRequest[]> = {};
+    for (const [postId, reqs] of Object.entries(joinRequests)) {
+      enriched[postId] = reqs.map((req) => {
+        const rp = req.applicant_id ? profileMap[req.applicant_id] : undefined;
+        if (!rp) return req;
+        return {
+          ...req,
+          applicant_name: rp.full_name || req.applicant_name,
+          applicant_section: rp.section ?? req.applicant_section,
+          applicant_roll_no: rp.roll_no ?? req.applicant_roll_no,
+        };
+      });
+    }
+    return enriched;
+  }, [joinRequests, profileMap]);
+
+  const liveActiveDiscussionPost = useMemo(
+    () =>
+      activeDiscussionPost
+        ? livePosts.find((p) => p.id === activeDiscussionPost.id) || activeDiscussionPost
+        : null,
+    [livePosts, activeDiscussionPost]
+  );
+
+  const liveManagingPost = useMemo(
+    () =>
+      managingPost ? livePosts.find((p) => p.id === managingPost.id) || managingPost : null,
+    [livePosts, managingPost]
+  );
+
+  const liveViewingMembersPost = useMemo(
+    () =>
+      viewingMembersPost
+        ? livePosts.find((p) => p.id === viewingMembersPost.id) || viewingMembersPost
+        : null,
+    [livePosts, viewingMembersPost]
+  );
+
   const { statsById: postViewStats, recordView: recordPostView } = usePostViews(
     'team',
-    useMemo(() => posts.map((p) => p.id), [posts])
+    useMemo(() => livePosts.map((p) => p.id), [livePosts])
   );
 
   const eventOptions = useMemo(
     () =>
-      extractDistinctOptions(posts.map((p) => p.event)).map((ev) => ({
+      extractDistinctOptions(livePosts.map((p) => p.event)).map((ev) => ({
         value: ev,
         label: ev,
       })),
-    [posts]
+    [livePosts]
   );
 
   const skillOptions = useMemo(
     () =>
-      extractDistinctOptions(posts.flatMap((p) => p.looking_for || [])).map((skill) => ({
+      extractDistinctOptions(livePosts.flatMap((p) => p.looking_for || [])).map((skill) => ({
         value: skill,
         label: skill,
       })),
-    [posts]
+    [livePosts]
   );
 
   const authorSectionOptions = useMemo(
     () =>
       extractDistinctOptions(
-        posts.map((p) => p.author_section),
+        livePosts.map((p) => p.author_section),
         { uppercase: true }
       ).map((sec) => ({
         value: sec,
         label: `Section ${sec}`,
       })),
-    [posts]
+    [livePosts]
   );
 
   const availabilityOptions = useMemo(() => {
-    const hasOpen = posts.some((p) => {
+    const hasOpen = livePosts.some((p) => {
       const cap = p.slots_capacity ?? 999;
       return cap - getRealMemberCount(p) > 0;
     });
-    const hasFull = posts.some((p) => {
+    const hasFull = livePosts.some((p) => {
       const cap = p.slots_capacity ?? 999;
       return cap - getRealMemberCount(p) <= 0;
     });
@@ -1476,12 +1566,12 @@ export function useTeamFinder() {
     if (hasOpen) opts.push({ value: 'open', label: 'Open Spots' });
     if (hasFull) opts.push({ value: 'full', label: 'Full Squads' });
     return opts;
-  }, [posts]);
+  }, [livePosts]);
 
   // Search & Sort
   const filteredPosts = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    const matched = posts.filter((p) => {
+    const matched = livePosts.filter((p) => {
       if (q) {
         const matchesQuery =
           p.project_name.toLowerCase().includes(q) ||
@@ -1531,7 +1621,7 @@ export function useTeamFinder() {
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
   }, [
-    posts,
+    livePosts,
     searchTerm,
     eventFilter,
     skillFilter,
@@ -1545,13 +1635,13 @@ export function useTeamFinder() {
     isDeveloper,
     isFaculty,
     isAdminModerator,
-    posts,
+    posts: livePosts,
     filteredPosts,
     postViewStats,
     recordPostView,
-    joinRequests,
+    joinRequests: liveJoinRequests,
     postMessages,
-    activeDiscussionPost,
+    activeDiscussionPost: liveActiveDiscussionPost,
     highlightedMessageId,
     discussionMessageInput,
     setDiscussionMessageInput,
@@ -1593,7 +1683,7 @@ export function useTeamFinder() {
     setIsDeleteOpen,
     isDeleteAllOpen,
     setIsDeleteAllOpen,
-    managingPost,
+    managingPost: liveManagingPost,
     setManagingPost,
     isManageRequestsOpen,
     setIsManageRequestsOpen,
@@ -1601,7 +1691,7 @@ export function useTeamFinder() {
     setReportingTarget,
     modalLoading,
     modalError,
-    viewingMembersPost,
+    viewingMembersPost: liveViewingMembersPost,
     setViewingMembersPost,
     formProjectName,
     setFormProjectName,

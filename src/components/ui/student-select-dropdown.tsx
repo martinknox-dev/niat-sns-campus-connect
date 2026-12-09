@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn, getErrorMessage } from '@/lib/utils';
+import { registerCacheReset } from '@/lib/cacheRegistry';
 import type { Database } from '@/types/database.types';
 
 export type SystemRole = Database['public']['Enums']['system_role'];
@@ -87,10 +88,26 @@ export interface StudentSelectDropdownProps {
 
 const DEFAULT_ROLES: SystemRole[] = ['student', 'president', 'vice_president'];
 
-// Module-level cache to eliminate duplicate network calls and prevent infinite loading flickers
-let cachedStudents: StudentOption[] | null = null;
+const STUDENT_SELECT_INVALIDATED_EVENT = 'campus-student-select-invalidated';
+
+// Role-scoped module cache to eliminate duplicate calls without mixing Faculty/Student lists
+const cachedStudentsByRoleKey = new Map<string, StudentOption[]>();
 let cachedClasses: ClassFilterOption[] | null = null;
-let activeFetchPromise: Promise<{ students: StudentOption[]; classes: ClassFilterOption[] }> | null = null;
+const activeFetchPromises = new Map<
+  string,
+  Promise<{ students: StudentOption[]; classes: ClassFilterOption[] }>
+>();
+
+export function clearStudentSelectDropdownCache() {
+  cachedStudentsByRoleKey.clear();
+  cachedClasses = null;
+  activeFetchPromises.clear();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(STUDENT_SELECT_INVALIDATED_EVENT));
+  }
+}
+
+registerCacheReset(clearStudentSelectDropdownCache);
 
 export function StudentSelectDropdown({
   value,
@@ -113,10 +130,14 @@ export function StudentSelectDropdown({
   currentClubId,
   onSelectOtherClubMember,
 }: StudentSelectDropdownProps) {
+  // Stable string key for roleFilter to avoid re-render loops from array references
+  const roleFilterKey = useMemo(() => (roleFilter || DEFAULT_ROLES).slice().sort().join(','), [roleFilter]);
+  const initialCachedStudents = !classId ? cachedStudentsByRoleKey.get(roleFilterKey) : undefined;
+
   const [isOpen, setIsOpen] = useState(false);
-  const [internalStudents, setInternalStudents] = useState<StudentOption[]>(() => cachedStudents || []);
+  const [internalStudents, setInternalStudents] = useState<StudentOption[]>(() => initialCachedStudents || []);
   const [availableClasses, setAvailableClasses] = useState<ClassFilterOption[]>(() => cachedClasses || []);
-  const [isLoading, setIsLoading] = useState<boolean>(!externalStudents && !cachedStudents);
+  const [isLoading, setIsLoading] = useState<boolean>(!externalStudents && !initialCachedStudents);
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState('');
@@ -130,9 +151,6 @@ export function StudentSelectDropdown({
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Stable string key for roleFilter to avoid re-render loops from array references
-  const roleFilterKey = useMemo(() => (roleFilter || DEFAULT_ROLES).slice().sort().join(','), [roleFilter]);
-
   // Robust parallel fetch avoiding PostgREST ambiguous foreign key embedding errors
   const loadData = useCallback(async () => {
     if (externalStudents && externalStudents.length > 0) {
@@ -140,21 +158,24 @@ export function StudentSelectDropdown({
       return;
     }
 
-    if (cachedStudents && cachedClasses && !classId) {
-      setInternalStudents(cachedStudents);
+    const cachedForRole = !classId ? cachedStudentsByRoleKey.get(roleFilterKey) : undefined;
+    if (cachedForRole && cachedClasses && !classId) {
+      setInternalStudents(cachedForRole);
       setAvailableClasses(cachedClasses);
       setIsLoading(false);
       return;
     }
 
+    const requestKey = `${roleFilterKey}::${classId || '__all__'}`;
     setIsLoading(true);
 
     try {
       const supabase = createClient();
       const rolesToQuery = roleFilterKey ? (roleFilterKey.split(',') as SystemRole[]) : DEFAULT_ROLES;
 
-      if (!activeFetchPromise || classId) {
-        activeFetchPromise = (async () => {
+      let pendingPromise = activeFetchPromises.get(requestKey);
+      if (!pendingPromise) {
+        pendingPromise = (async () => {
           const profilesPromise = (() => {
             let q = supabase
               .from('public_profile_directory')
@@ -215,12 +236,13 @@ export function StudentSelectDropdown({
 
           return { students: formatted, classes: classesList };
         })();
+        activeFetchPromises.set(requestKey, pendingPromise);
       }
 
-      const { students: fetchedStudents, classes: fetchedClasses } = await activeFetchPromise;
+      const { students: fetchedStudents, classes: fetchedClasses } = await pendingPromise;
 
       if (!classId) {
-        cachedStudents = fetchedStudents;
+        cachedStudentsByRoleKey.set(roleFilterKey, fetchedStudents);
         cachedClasses = fetchedClasses;
       }
 
@@ -229,7 +251,7 @@ export function StudentSelectDropdown({
     } catch (err: unknown) {
       console.error('Failed to load students in StudentSelectDropdown:', getErrorMessage(err));
     } finally {
-      activeFetchPromise = null;
+      activeFetchPromises.delete(requestKey);
       setIsLoading(false);
     }
   }, [externalStudents, classId, roleFilterKey]);
@@ -237,6 +259,26 @@ export function StudentSelectDropdown({
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || (externalStudents && externalStudents.length > 0)) {
+      return;
+    }
+    const handleExternalChange = () => {
+      cachedStudentsByRoleKey.clear();
+      cachedClasses = null;
+      activeFetchPromises.clear();
+      void loadData();
+    };
+    window.addEventListener(STUDENT_SELECT_INVALIDATED_EVENT, handleExternalChange);
+    window.addEventListener('campus-classes-changed', handleExternalChange);
+    window.addEventListener('campus-clubs-changed', handleExternalChange);
+    return () => {
+      window.removeEventListener(STUDENT_SELECT_INVALIDATED_EVENT, handleExternalChange);
+      window.removeEventListener('campus-classes-changed', handleExternalChange);
+      window.removeEventListener('campus-clubs-changed', handleExternalChange);
+    };
+  }, [externalStudents, loadData]);
 
   // Combine external or internal students
   const allStudents = useMemo(() => {

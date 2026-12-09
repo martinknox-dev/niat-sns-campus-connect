@@ -71,6 +71,7 @@ export interface StudentProfile {
   rollNo: NonNullable<ProfileRow['roll_no']>;
   niatId?: NonNullable<ProfileRow['niat_id']>;
   section: NonNullable<ProfileRow['section']>;
+  classId?: ProfileRow['class_id'];
   branch?: NonNullable<ProfileRow['branch']>;
   email: NonNullable<ProfileRow['email']>;
   personalEmail?: NonNullable<ProfileRow['personal_email']>;
@@ -173,6 +174,7 @@ export interface Notice {
   summary: NoticeRow['content'];
   protocols?: NoticeProtocols;
   targetSection: NoticeRow['target_section'];
+  targetClassIds?: NoticeRow['target_class_ids'];
   isPinned?: NoticeRow['is_pinned'];
   createdAt: string;
   createdAtIso?: NoticeRow['created_at'];
@@ -200,6 +202,7 @@ export interface ComplianceForm {
   category?: FormCategory;
   formType: FormType;
   targetSection: ComplianceFormRow['target_section'];
+  targetClassIds?: ComplianceFormRow['target_class_ids'];
   prefillBaseUrl: ComplianceFormRow['prefill_url'];
   customTsvPayload?: NonNullable<ComplianceFormRow['custom_tsv_payload']>;
   status: FormStatus;

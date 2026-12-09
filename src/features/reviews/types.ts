@@ -40,6 +40,7 @@ export interface UnifiedReviewItem {
   applyUrl?: string | null;
   circularNo?: string | null;
   targetSection?: string | null;
+  targetClassIds?: string[] | null;
   sessionVenue?: string | null;
   sessionSpecs?: Record<string, Json | undefined> | null;
 }

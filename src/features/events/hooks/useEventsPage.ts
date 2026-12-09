@@ -61,8 +61,15 @@ export function useEventsPage({
   const [statusTab, setStatusTab] = useState<'upcoming' | 'ended'>('upcoming');
   const [sortOption, setSortOption] = useState<EventSortOption>('soonest');
 
-  // Attendance & Registration states
-  const [attendanceEvent, setAttendanceEvent] = useState<EventPass | null>(null);
+  // Attendance & Registration states (derived from live events list so modal snapshots stay fresh)
+  const [attendanceEventId, setAttendanceEventId] = useState<string | null>(null);
+  const attendanceEvent = useMemo(
+    () => (attendanceEventId ? events.find((e) => e.id === attendanceEventId) || null : null),
+    [events, attendanceEventId]
+  );
+  const setAttendanceEvent = useCallback((ev: EventPass | null) => {
+    setAttendanceEventId(ev?.id || null);
+  }, []);
   const [cancellingEvent, setCancellingEvent] = useState<EventPass | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [registeringEventId, setRegisteringEventId] = useState<string | null>(null);
@@ -71,7 +78,17 @@ export function useEventsPage({
   const [formDialogMode, setFormDialogMode] = useState<'create' | 'edit' | null>(null);
   const [editingEvent, setEditingEvent] = useState<EventPass | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
-  const [selectedEventForDetails, setSelectedEventForDetails] = useState<EventPass | null>(null);
+  const [selectedEventIdForDetails, setSelectedEventIdForDetails] = useState<string | null>(null);
+  const selectedEventForDetails = useMemo(
+    () =>
+      selectedEventIdForDetails
+        ? events.find((e) => e.id === selectedEventIdForDetails) || null
+        : null,
+    [events, selectedEventIdForDetails]
+  );
+  const setSelectedEventForDetails = useCallback((ev: EventPass | null) => {
+    setSelectedEventIdForDetails(ev?.id || null);
+  }, []);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deletingEvent, setDeletingEvent] = useState<EventPass | null>(null);
   const [isDeleteAllOpen, setIsDeleteAllOpen] = useState(false);
@@ -116,22 +133,49 @@ export function useEventsPage({
     ]
   );
 
-  // Load registered clubs to populate tags and dropdowns
+  // Load registered clubs to populate tags and dropdowns and keep synced on club mutations
   useEffect(() => {
+    let isMounted = true;
     async function loadClubs() {
       try {
         const { data, error } = await supabase
           .from('clubs')
           .select('id, name, tag')
           .order('name', { ascending: true });
-        if (!error && data) {
+        if (!error && data && isMounted) {
           setAvailableClubs(data);
         }
       } catch (err) {
         console.error('Failed to load clubs for events:', err);
       }
     }
-    loadClubs();
+    void loadClubs();
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void loadClubs();
+      }, 350);
+    };
+
+    const clubsChannel = supabase
+      .channel('realtime:events_clubs_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, scheduleReload)
+      .subscribe();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('campus-clubs-changed', scheduleReload);
+    }
+
+    return () => {
+      isMounted = false;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      supabase.removeChannel(clubsChannel);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('campus-clubs-changed', scheduleReload);
+      }
+    };
   }, [supabase]);
 
   // Hash highlight double blink effect on mount/hash changes

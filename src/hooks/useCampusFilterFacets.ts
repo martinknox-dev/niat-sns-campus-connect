@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
+import { registerCacheReset } from '@/lib/cacheRegistry';
 import { extractDistinctOptions, shouldShowFilter } from '@/lib/filterUtils';
 
 export interface CampusClassFacet {
@@ -14,16 +16,75 @@ export interface CampusClassFacet {
   status: string;
 }
 
+export function formatClassLabel(
+  c: Pick<CampusClassFacet, 'current_year' | 'section' | 'department' | 'batch_label'>,
+  compact = false
+): string {
+  if (compact) {
+    return `Sec ${c.section} (${c.department})`;
+  }
+  return `Year ${c.current_year} • Sec ${c.section} (${c.department} · ${c.batch_label})`;
+}
+
 let cachedClassFacets: CampusClassFacet[] | null = null;
 let inflightClassFacets: Promise<CampusClassFacet[]> | null = null;
 
 export function clearCampusFilterFacetsCache() {
   cachedClassFacets = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('campus-classes-changed'));
+  }
 }
 
-async function loadActiveClassFacets(): Promise<CampusClassFacet[]> {
-  if (cachedClassFacets) return cachedClassFacets;
-  if (inflightClassFacets) return inflightClassFacets;
+registerCacheReset(clearCampusFilterFacetsCache);
+
+let classesRealtimeSubscribers = 0;
+let classesRealtimeChannel: RealtimeChannel | null = null;
+let classesRealtimeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Maintains a shared reference-counted Realtime listener on public.classes
+ * so cross-tab/cross-user class mutations keep section & class facets fresh.
+ */
+export function subscribeClassesRealtime(): () => void {
+  if (typeof window === 'undefined') return () => {};
+  classesRealtimeSubscribers += 1;
+
+  if (classesRealtimeSubscribers === 1 && !classesRealtimeChannel) {
+    const supabase = createClient();
+    classesRealtimeChannel = supabase
+      .channel('realtime:global_classes_sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'classes' },
+        () => {
+          if (classesRealtimeTimer) clearTimeout(classesRealtimeTimer);
+          classesRealtimeTimer = setTimeout(() => {
+            classesRealtimeTimer = null;
+            clearCampusFilterFacetsCache();
+          }, 350);
+        }
+      )
+      .subscribe();
+  }
+
+  return () => {
+    classesRealtimeSubscribers = Math.max(0, classesRealtimeSubscribers - 1);
+    if (classesRealtimeSubscribers === 0 && classesRealtimeChannel) {
+      if (classesRealtimeTimer) {
+        clearTimeout(classesRealtimeTimer);
+        classesRealtimeTimer = null;
+      }
+      const supabase = createClient();
+      void supabase.removeChannel(classesRealtimeChannel);
+      classesRealtimeChannel = null;
+    }
+  };
+}
+
+async function loadActiveClassFacets(force = false): Promise<CampusClassFacet[]> {
+  if (!force && cachedClassFacets) return cachedClassFacets;
+  if (!force && inflightClassFacets) return inflightClassFacets;
 
   inflightClassFacets = (async () => {
     try {
@@ -54,6 +115,13 @@ export function useCampusFilterFacets() {
   const [classes, setClasses] = useState<CampusClassFacet[]>(() => cachedClassFacets || []);
   const [isLoading, setIsLoading] = useState(() => !cachedClassFacets);
 
+  const refreshClasses = useCallback(async () => {
+    const rows = await loadActiveClassFacets(true);
+    setClasses(rows);
+    setIsLoading(false);
+    return rows;
+  }, []);
+
   useEffect(() => {
     let active = true;
     loadActiveClassFacets().then((rows) => {
@@ -62,8 +130,22 @@ export function useCampusFilterFacets() {
         setIsLoading(false);
       }
     });
+
+    const handleChange = () => {
+      void loadActiveClassFacets(true).then((rows) => {
+        if (active) {
+          setClasses(rows);
+          setIsLoading(false);
+        }
+      });
+    };
+
+    const unsubscribeRealtime = subscribeClassesRealtime();
+    window.addEventListener('campus-classes-changed', handleChange);
     return () => {
       active = false;
+      unsubscribeRealtime();
+      window.removeEventListener('campus-classes-changed', handleChange);
     };
   }, []);
 
@@ -104,6 +186,7 @@ export function useCampusFilterFacets() {
     showBatchFilter: shouldShowFilter(batches),
     showDepartmentFilter: shouldShowFilter(departments),
     showClassFilter: shouldShowFilter(classes),
+    refreshClasses,
     isLoading,
   };
 }

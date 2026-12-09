@@ -44,6 +44,7 @@ export function EventsPageView({
   onViewPass,
   onRegisterEvent,
   onCancelRegistration,
+  onRefreshEvents,
   isLoading = false,
 }: EventsPageViewProps) {
   const {
@@ -439,6 +440,7 @@ export function EventsPageView({
           isOpen={Boolean(attendanceEvent)}
           event={attendanceEvent}
           onClose={() => setAttendanceEvent(null)}
+          onAttendanceChanged={() => void onRefreshEvents?.()}
         />
       )}
 

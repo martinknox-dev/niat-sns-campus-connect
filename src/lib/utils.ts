@@ -90,6 +90,26 @@ export function formatFallbackInstitutionalEmail(rollNo?: string | null): string
   return cleanRoll ? `${cleanRoll.toLowerCase()}@snsct.edu.in` : 'student@snsct.edu.in';
 }
 
+/**
+ * Evaluates whether a notice or compliance form targets the given student profile,
+ * checking specific target_class_ids first and falling back to target_section.
+ */
+export function matchesTargetAudience(params: {
+  targetSection?: string | null;
+  targetClassIds?: string[] | null;
+  userSection?: string | null;
+  userClassId?: string | null;
+}): boolean {
+  const { targetSection, targetClassIds, userSection, userClassId } = params;
+  if (Array.isArray(targetClassIds) && targetClassIds.length > 0) {
+    return Boolean(userClassId && targetClassIds.includes(userClassId));
+  }
+  const normalizedTarget = (targetSection || 'ALL').trim().toUpperCase();
+  if (normalizedTarget === 'ALL') return true;
+  if (!userSection) return false;
+  return normalizedTarget === userSection.trim().toUpperCase();
+}
+
 export function slugify(text: string, separator: '-' | '_' = '-'): string {
   const escaped = separator === '_' ? '_' : '-';
   return text

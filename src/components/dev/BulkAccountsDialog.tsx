@@ -32,10 +32,10 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
-import { useActiveSections } from '@/hooks/useActiveSections'
+import { formatClassLabel, useCampusFilterFacets } from '@/hooks/useCampusFilterFacets'
 import { accountCreateSchema, accountUpdateSchema } from '@/lib/validations'
 import { toast } from 'sonner'
-import { getErrorMessage } from '@/lib/utils'
+import { getErrorMessage, isValidUuid } from '@/lib/utils'
 import { storeAccountSecretAction } from '@/app/actions/auth'
 import type { SystemRole } from '@/types/database.types'
 import type { ManagedAccount } from './AccountManagementView'
@@ -54,6 +54,7 @@ interface BulkCreateRow {
   rollNo: string
   password: string
   systemRole: SystemRole
+  classId: string
   section: string
   clubId: string
   serverError?: string | null
@@ -68,6 +69,7 @@ interface BulkEditRow {
   rollNo: string
   newPassword: string
   systemRole: SystemRole
+  classId: string
   section: string
   clubId: string
   serverError?: string | null
@@ -104,6 +106,7 @@ export interface BulkAccountsDialogProps {
 
 function makeEmptyCreateRow(
   role: SystemRole = 'student',
+  classId: string = '',
   section: string = 'A',
   password = ''
 ): BulkCreateRow {
@@ -115,6 +118,7 @@ function makeEmptyCreateRow(
     rollNo: '',
     password,
     systemRole: role,
+    classId,
     section,
     clubId: '',
     serverError: null,
@@ -163,7 +167,8 @@ export function BulkAccountsDialog({
   onCompleted,
 }: BulkAccountsDialogProps) {
   const [supabase] = useState(() => createClient())
-  const activeSections = useActiveSections()
+  const { classes: activeClasses, classById, sections: activeSections, refreshClasses } =
+    useCampusFilterFacets()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Shared Create defaults
@@ -174,8 +179,11 @@ export function BulkAccountsDialog({
         : assignableRoles[0]?.value || 'student',
     [assignableRoles]
   )
+  const firstClass = activeClasses[0]
   const [batchDefaultRole, setBatchDefaultRole] = useState<SystemRole>(defaultRole)
-  const [batchDefaultSection, setBatchDefaultSection] = useState<string>('A')
+  const [batchDefaultClassValue, setBatchDefaultClassValue] = useState<string>(
+    firstClass ? firstClass.id : `sec:${activeSections[0] || 'A'}`
+  )
   const [batchDefaultPassword, setBatchDefaultPassword] = useState('')
   const [showPasteBox, setShowPasteBox] = useState(false)
   const [pasteText, setPasteText] = useState('')
@@ -185,46 +193,100 @@ export function BulkAccountsDialog({
 
   // Bulk Edit quick-apply bar
   const [bulkApplyRole, setBulkApplyRole] = useState<string>('keep')
-  const [bulkApplySection, setBulkApplySection] = useState<string>('keep')
+  const [bulkApplyClassValue, setBulkApplyClassValue] = useState<string>('keep')
   const [bulkApplyClubId, setBulkApplyClubId] = useState<string>('keep')
   const [bulkApplyPassword, setBulkApplyPassword] = useState<string>('')
 
+  const resolveClassSelection = (
+    selectedValue: string
+  ): { classId: string; section: string } => {
+    if (!selectedValue || selectedValue === 'none') {
+      return { classId: '', section: 'none' }
+    }
+    if (selectedValue.startsWith('sec:')) {
+      const sec = selectedValue.slice(4)
+      const matched = activeClasses.find(
+        (c) => c.section.toUpperCase() === sec.toUpperCase()
+      )
+      return { classId: matched?.id || '', section: sec }
+    }
+    const matched = classById.get(selectedValue)
+    if (matched) {
+      return { classId: matched.id, section: matched.section }
+    }
+    return { classId: '', section: selectedValue }
+  }
+
+  const getRowClassSelectValue = (row: { classId: string; section: string }): string => {
+    if (row.classId && classById.has(row.classId)) return row.classId
+    if (row.section === 'none' || !row.section) return 'none'
+    const bySection = activeClasses.find(
+      (c) => c.section.toUpperCase() === row.section.toUpperCase()
+    )
+    return bySection ? bySection.id : `sec:${row.section}`
+  }
+
   useEffect(() => {
     if (!open) return
+    void refreshClasses()
     setIsSubmitting(false)
     setShowPasteBox(false)
     setPasteText('')
 
     if (mode === 'create') {
+      const defaultCls = activeClasses[0]
+      const initialVal = defaultCls
+        ? defaultCls.id
+        : `sec:${activeSections[0] || 'A'}`
       setBatchDefaultRole(defaultRole)
-      setBatchDefaultSection('A')
+      setBatchDefaultClassValue(initialVal)
       setBatchDefaultPassword('')
       setCreateRows([
-        makeEmptyCreateRow(defaultRole, 'A', ''),
-        makeEmptyCreateRow(defaultRole, 'A', ''),
+        makeEmptyCreateRow(
+          defaultRole,
+          defaultCls?.id || '',
+          defaultCls?.section || activeSections[0] || 'A',
+          ''
+        ),
+        makeEmptyCreateRow(
+          defaultRole,
+          defaultCls?.id || '',
+          defaultCls?.section || activeSections[0] || 'A',
+          ''
+        ),
       ])
     } else {
       setBulkApplyRole('keep')
-      setBulkApplySection('keep')
+      setBulkApplyClassValue('keep')
       setBulkApplyClubId('keep')
       setBulkApplyPassword('')
       setEditRows(
-        initialEditAccounts.map((acc) => ({
-          rowKey: acc.id,
-          userId: acc.id,
-          fullName: acc.full_name || '',
-          email: acc.email || '',
-          niatId: acc.niat_id || '',
-          rollNo: acc.roll_no || '',
-          newPassword: '',
-          systemRole: acc.system_role,
-          section: acc.section || 'none',
-          clubId: acc.club_id || '',
-          serverError: null,
-        }))
+        initialEditAccounts.map((acc) => {
+          const matchedClass =
+            (acc.class_id && classById.get(acc.class_id)) ||
+            (acc.section
+              ? activeClasses.find(
+                  (c) => c.section.toUpperCase() === acc.section!.toUpperCase()
+                )
+              : undefined)
+          return {
+            rowKey: acc.id,
+            userId: acc.id,
+            fullName: acc.full_name || '',
+            email: acc.email || '',
+            niatId: acc.niat_id || '',
+            rollNo: acc.roll_no || '',
+            newPassword: '',
+            systemRole: acc.system_role,
+            classId: matchedClass?.id || '',
+            section: matchedClass?.section || acc.section || 'none',
+            clubId: acc.club_id || '',
+            serverError: null,
+          }
+        })
       )
     }
-  }, [open, mode, defaultRole, initialEditAccounts])
+  }, [open, mode, defaultRole, initialEditAccounts, activeClasses, activeSections, classById, refreshClasses])
 
   const existingEmailSet = useMemo(() => {
     const map = new Map<string, string>()
@@ -442,6 +504,23 @@ export function BulkAccountsDialog({
           )
         : undefined
 
+      const defaultResolved = resolveClassSelection(batchDefaultClassValue)
+      const directClassMatch = rawSection
+        ? activeClasses.find(
+            (c) =>
+              c.id === rawSection.trim() ||
+              c.department.toLowerCase() === rawSection.trim().toLowerCase()
+          )
+        : undefined
+      const parsedSec = directClassMatch
+        ? directClassMatch.section
+        : rawSection
+          ? normalizeSectionToken(rawSection, activeSections)
+          : defaultResolved.section
+      const resolvedClassForSec =
+        directClassMatch ||
+        activeClasses.find((c) => c.section.toUpperCase() === parsedSec.toUpperCase())
+
       parsed.push({
         rowKey: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
         fullName: rawName,
@@ -452,7 +531,8 @@ export function BulkAccountsDialog({
         systemRole: rawRole
           ? normalizeRoleToken(rawRole, allowedRoleValues, batchDefaultRole)
           : batchDefaultRole,
-        section: rawSection ? normalizeSectionToken(rawSection) : batchDefaultSection,
+        classId: resolvedClassForSec?.id || '',
+        section: parsedSec,
         clubId: matchedClub?.id || '',
         serverError: null,
       })
@@ -473,18 +553,27 @@ export function BulkAccountsDialog({
   }
 
   const handleApplyCreateDefaults = () => {
+    const resolvedDefault = resolveClassSelection(batchDefaultClassValue)
+    const fallbackClass = activeClasses[0]
+    const requiresClass =
+      batchDefaultRole === 'student' ||
+      batchDefaultRole === 'president' ||
+      batchDefaultRole === 'vice_president'
+    const finalClassId =
+      requiresClass && resolvedDefault.section === 'none'
+        ? fallbackClass?.id || ''
+        : resolvedDefault.classId
+    const finalSection =
+      requiresClass && resolvedDefault.section === 'none'
+        ? fallbackClass?.section || activeSections[0] || 'A'
+        : resolvedDefault.section
+
     setCreateRows((prev) =>
       prev.map((row) => ({
         ...row,
         systemRole: batchDefaultRole,
-        section:
-          batchDefaultRole === 'student' ||
-          batchDefaultRole === 'president' ||
-          batchDefaultRole === 'vice_president'
-            ? batchDefaultSection === 'none'
-              ? 'A'
-              : batchDefaultSection
-            : batchDefaultSection,
+        classId: finalClassId,
+        section: finalSection,
         password: batchDefaultPassword ? row.password || batchDefaultPassword : row.password,
       }))
     )
@@ -492,13 +581,15 @@ export function BulkAccountsDialog({
   }
 
   const handleApplyEditToAll = () => {
+    const resolvedBulk =
+      bulkApplyClassValue !== 'keep' ? resolveClassSelection(bulkApplyClassValue) : null
     setEditRows((prev) =>
       prev.map((row) => ({
         ...row,
         systemRole:
           bulkApplyRole !== 'keep' ? (bulkApplyRole as SystemRole) : row.systemRole,
-        section:
-          bulkApplySection !== 'keep' ? (bulkApplySection as 'A' | 'B' | 'none') : row.section,
+        classId: resolvedBulk ? resolvedBulk.classId : row.classId,
+        section: resolvedBulk ? resolvedBulk.section : row.section,
         clubId:
           bulkApplyClubId === 'clear'
             ? ''
@@ -547,6 +638,7 @@ export function BulkAccountsDialog({
         roll_no: row.rollNo.trim() || null,
         password: row.password,
         system_role: row.systemRole,
+        class_id: isValidUuid(row.classId) ? row.classId : null,
         section: row.section === 'none' ? null : row.section,
         club_id: row.clubId || null,
         avatar_url: null,
@@ -632,6 +724,7 @@ export function BulkAccountsDialog({
         full_name: row.fullName.trim(),
         niat_id: row.niatId.trim(),
         roll_no: row.rollNo.trim() || null,
+        class_id: isValidUuid(row.classId) ? row.classId : null,
         section: row.section === 'none' ? null : row.section,
         system_role: row.systemRole,
         new_email: row.email.trim() || null,
@@ -758,23 +851,29 @@ export function BulkAccountsDialog({
                     </Select>
                   </div>
 
-                  <div className="space-y-1 min-w-[115px]">
+                  <div className="space-y-1 min-w-[140px]">
                     <Label className="text-[11px] font-semibold text-on-surface-variant">
-                      Default Section
+                      Default Class
                     </Label>
                     <Select
-                      value={batchDefaultSection}
-                      onValueChange={(v) => setBatchDefaultSection(v)}
+                      value={batchDefaultClassValue}
+                      onValueChange={setBatchDefaultClassValue}
                     >
                       <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl">
-                        {activeSections.map((sec) => (
-                          <SelectItem key={sec} value={sec}>
-                            Section {sec}
-                          </SelectItem>
-                        ))}
+                        {activeClasses.length > 0
+                          ? activeClasses.map((cls) => (
+                              <SelectItem key={cls.id} value={cls.id}>
+                                {formatClassLabel(cls, true)}
+                              </SelectItem>
+                            ))
+                          : activeSections.map((sec) => (
+                              <SelectItem key={sec} value={`sec:${sec}`}>
+                                Section {sec}
+                              </SelectItem>
+                            ))}
                         <SelectItem value="none">None</SelectItem>
                       </SelectContent>
                     </Select>
@@ -819,16 +918,18 @@ export function BulkAccountsDialog({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() =>
+                      onClick={() => {
+                        const resolved = resolveClassSelection(batchDefaultClassValue)
                         setCreateRows((prev) => [
                           ...prev,
                           makeEmptyCreateRow(
                             batchDefaultRole,
-                            batchDefaultSection,
+                            resolved.classId,
+                            resolved.section,
                             batchDefaultPassword
                           ),
                         ])
-                      }
+                      }}
                       className="h-8 rounded-xl text-xs border-outline-variant gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -838,18 +939,20 @@ export function BulkAccountsDialog({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() =>
+                      onClick={() => {
+                        const resolved = resolveClassSelection(batchDefaultClassValue)
                         setCreateRows((prev) => [
                           ...prev,
                           ...Array.from({ length: 5 }, () =>
                             makeEmptyCreateRow(
                               batchDefaultRole,
-                              batchDefaultSection,
+                              resolved.classId,
+                              resolved.section,
                               batchDefaultPassword
                             )
                           ),
                         ])
-                      }
+                      }}
                       className="h-8 rounded-xl text-xs border-outline-variant gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />5 Rows
@@ -920,22 +1023,28 @@ export function BulkAccountsDialog({
                   </Select>
                 </div>
 
-                <div className="space-y-1 min-w-[125px]">
+                <div className="space-y-1 min-w-[145px]">
                   <Label className="text-[11px] font-semibold text-on-surface-variant">
-                    Set Section (All)
+                    Set Class (All)
                   </Label>
-                  <Select value={bulkApplySection} onValueChange={setBulkApplySection}>
+                  <Select value={bulkApplyClassValue} onValueChange={setBulkApplyClassValue}>
                     <SelectTrigger className="h-8 rounded-xl border-outline-variant text-xs bg-surface-container-lowest">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
                       <SelectItem value="keep">Keep per row</SelectItem>
-                      {activeSections.map((sec) => (
-                        <SelectItem key={sec} value={sec}>
-                          Section {sec}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value="none">No Specific Section</SelectItem>
+                      {activeClasses.length > 0
+                        ? activeClasses.map((cls) => (
+                            <SelectItem key={cls.id} value={cls.id}>
+                              {formatClassLabel(cls, true)}
+                            </SelectItem>
+                          ))
+                        : activeSections.map((sec) => (
+                            <SelectItem key={sec} value={`sec:${sec}`}>
+                              Section {sec}
+                            </SelectItem>
+                          ))}
+                      <SelectItem value="none">No Specific Class</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1001,7 +1110,7 @@ export function BulkAccountsDialog({
                       <th className="py-2.5 px-2">Roll / Reg No</th>
                       <th className="py-2.5 px-2">Password *</th>
                       <th className="py-2.5 px-2 w-[140px]">Role</th>
-                      <th className="py-2.5 px-2 w-[100px]">Section</th>
+                      <th className="py-2.5 px-2 w-[135px]">Class</th>
                       <th className="py-2.5 px-2 w-[160px]">Club</th>
                       <th className="py-2.5 px-2 w-10 text-center">Del</th>
                     </tr>
@@ -1137,30 +1246,38 @@ export function BulkAccountsDialog({
                             </td>
                             <td className="py-2 px-1.5">
                               <Select
-                                value={row.section}
-                                onValueChange={(value) =>
+                                value={getRowClassSelectValue(row)}
+                                onValueChange={(value) => {
+                                  const resolved = resolveClassSelection(value)
                                   setCreateRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
                                         ? {
                                             ...r,
-                                            section: value as 'A' | 'B' | 'none',
+                                            classId: resolved.classId,
+                                            section: resolved.section,
                                             serverError: null,
                                           }
                                         : r
                                     )
                                   )
-                                }
+                                }}
                               >
                                 <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {activeSections.map((sec) => (
-                                    <SelectItem key={sec} value={sec}>
-                                      Sec {sec}
-                                    </SelectItem>
-                                  ))}
+                                  {activeClasses.length > 0
+                                    ? activeClasses.map((cls) => (
+                                        <SelectItem key={cls.id} value={cls.id}>
+                                          {formatClassLabel(cls, true)}
+                                        </SelectItem>
+                                      ))
+                                    : activeSections.map((sec) => (
+                                        <SelectItem key={sec} value={`sec:${sec}`}>
+                                          Sec {sec}
+                                        </SelectItem>
+                                      ))}
                                   {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
                                     <SelectItem value="none">None</SelectItem>
                                   )}
@@ -1189,7 +1306,8 @@ export function BulkAccountsDialog({
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectItem value="__none__">
-                                    {row.systemRole === 'president'
+                                    {row.systemRole === 'president' ||
+                                    row.systemRole === 'vice_president'
                                       ? 'Required...'
                                       : 'Optional club...'}
                                   </SelectItem>
@@ -1251,7 +1369,7 @@ export function BulkAccountsDialog({
                       <th className="py-2.5 px-2">Roll / Reg No</th>
                       <th className="py-2.5 px-2">Institutional Email</th>
                       <th className="py-2.5 px-2 w-[140px]">Role</th>
-                      <th className="py-2.5 px-2 w-[105px]">Section</th>
+                      <th className="py-2.5 px-2 w-[135px]">Class</th>
                       <th className="py-2.5 px-2 w-[165px]">Club</th>
                       <th className="py-2.5 px-2">New Password</th>
                       <th className="py-2.5 px-2 w-10 text-center">Drop</th>
@@ -1360,30 +1478,38 @@ export function BulkAccountsDialog({
                             </td>
                             <td className="py-2 px-1.5">
                               <Select
-                                value={row.section}
-                                onValueChange={(value) =>
+                                value={getRowClassSelectValue(row)}
+                                onValueChange={(value) => {
+                                  const resolved = resolveClassSelection(value)
                                   setEditRows((prev) =>
                                     prev.map((r) =>
                                       r.rowKey === row.rowKey
                                         ? {
                                             ...r,
-                                            section: value as 'A' | 'B' | 'none',
+                                            classId: resolved.classId,
+                                            section: resolved.section,
                                             serverError: null,
                                           }
                                         : r
                                     )
                                   )
-                                }
+                                }}
                               >
                                 <SelectTrigger className="w-full h-8 px-2 rounded-lg border-outline-variant/70 bg-surface-container-lowest text-xs text-on-surface">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {activeSections.map((sec) => (
-                                    <SelectItem key={sec} value={sec}>
-                                      Sec {sec}
-                                    </SelectItem>
-                                  ))}
+                                  {activeClasses.length > 0
+                                    ? activeClasses.map((cls) => (
+                                        <SelectItem key={cls.id} value={cls.id}>
+                                          {formatClassLabel(cls, true)}
+                                        </SelectItem>
+                                      ))
+                                    : activeSections.map((sec) => (
+                                        <SelectItem key={sec} value={`sec:${sec}`}>
+                                          Sec {sec}
+                                        </SelectItem>
+                                      ))}
                                   {(row.systemRole === 'developer' || row.systemRole === 'faculty') && (
                                     <SelectItem value="none">None</SelectItem>
                                   )}
@@ -1412,7 +1538,10 @@ export function BulkAccountsDialog({
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectItem value="__none__">
-                                    {row.systemRole === 'president' ? 'Required...' : 'None'}
+                                    {row.systemRole === 'president' ||
+                                    row.systemRole === 'vice_president'
+                                      ? 'Required...'
+                                      : 'None'}
                                   </SelectItem>
                                   {clubsList.map((c) => (
                                     <SelectItem key={c.id} value={c.id}>

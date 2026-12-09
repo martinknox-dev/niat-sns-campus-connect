@@ -97,6 +97,8 @@ export function ReviewSubmissionsView() {
     setEditApplyUrl,
     editTargetSection,
     setEditTargetSection,
+    editTargetClassIds,
+    setEditTargetClassIds,
     editSessionVenue,
     setEditSessionVenue,
     isSaving,
@@ -367,6 +369,8 @@ export function ReviewSubmissionsView() {
         onEditApplyUrlChange={setEditApplyUrl}
         editTargetSection={editTargetSection}
         onEditTargetSectionChange={setEditTargetSection}
+        editTargetClassIds={editTargetClassIds}
+        onEditTargetClassIdsChange={setEditTargetClassIds}
         editSessionVenue={editSessionVenue}
         onEditSessionVenueChange={setEditSessionVenue}
       />

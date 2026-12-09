@@ -51,5 +51,6 @@ export interface EventsPageViewProps {
   onViewPass?: (pass: EventPass) => void;
   onRegisterEvent?: (eventId: string) => Promise<EventRegistrationResult>;
   onCancelRegistration?: (eventId: string) => Promise<boolean>;
+  onRefreshEvents?: () => Promise<void> | void;
   isLoading?: boolean;
 }

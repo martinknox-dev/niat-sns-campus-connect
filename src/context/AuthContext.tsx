@@ -496,6 +496,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabase, fetchUserData, refreshRolePermissions])
 
+  // 4. Silently sync signed-in user's roles, memberships, class, and CR status in real time
+  useEffect(() => {
+    const uid = authUser?.id
+    if (!uid) return
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleSilentSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(async () => {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession()
+        if (session?.user && session.user.id === uid) {
+          await fetchUserData(session.user)
+        }
+      }, 350)
+    }
+
+    const userSyncChannel = supabase
+      .channel(`realtime:auth_user_sync:${uid}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${uid}` },
+        scheduleSilentSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_memberships', filter: `user_id=eq.${uid}` },
+        scheduleSilentSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_custom_roles', filter: `user_id=eq.${uid}` },
+        scheduleSilentSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'class_representatives', filter: `student_id=eq.${uid}` },
+        scheduleSilentSync
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, scheduleSilentSync)
+      .subscribe()
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      supabase.removeChannel(userSyncChannel)
+    }
+  }, [authUser?.id, fetchUserData, supabase])
+
   const isFaculty = user?.system_role === 'faculty'
   const isDeveloper = user?.system_role === 'developer'
   const isPresident =

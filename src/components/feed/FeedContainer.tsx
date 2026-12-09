@@ -18,6 +18,8 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { useAuth } from '@/context/AuthContext';
 import { usePostViews } from '@/hooks/usePostViews';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
+import { useCampusFilterFacets } from '@/hooks/useCampusFilterFacets';
+import { matchesTargetAudience } from '@/lib/utils';
 
 const DEFAULT_EMPTY_STATE = {
   title: 'No circulars yet',
@@ -43,6 +45,7 @@ export function FeedContainer({
 }: FeedContainerProps) {
   const { isDeveloper, isFaculty, isGeneralPresident, canManageClub, memberships, hasPermission } = useAuth();
   const { handleViewPass } = useCampus();
+  const { classById } = useCampusFilterFacets();
   const [notices, setNotices] = useState<Notice[]>(initialNotices);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -130,8 +133,12 @@ export function FeedContainer({
       const audienceMatch =
         isDeveloper ||
         isFaculty ||
-        notice.targetSection.toUpperCase() === 'ALL' ||
-        notice.targetSection.toUpperCase() === (student.section || '').toUpperCase();
+        matchesTargetAudience({
+          targetSection: notice.targetSection,
+          targetClassIds: notice.targetClassIds,
+          userSection: student.section,
+          userClassId: student.classId,
+        });
 
       if (!audienceMatch) return false;
 
@@ -141,7 +148,24 @@ export function FeedContainer({
       }
 
       if (filterMatrix.sections.length > 0) {
-        if (notice.targetSection !== 'ALL' && !filterMatrix.sections.includes(notice.targetSection)) {
+        if (notice.targetClassIds && notice.targetClassIds.length > 0) {
+          const targetClassSections = notice.targetClassIds
+            .map((id) => classById.get(id)?.section?.toUpperCase())
+            .filter((sec): sec is string => Boolean(sec));
+          if (
+            targetClassSections.length > 0 &&
+            !filterMatrix.sections.some((sec) =>
+              targetClassSections.includes(sec.toUpperCase())
+            )
+          ) {
+            return false;
+          }
+        } else if (
+          notice.targetSection !== 'ALL' &&
+          !filterMatrix.sections.some(
+            (sec) => sec.toUpperCase() === notice.targetSection.toUpperCase()
+          )
+        ) {
           return false;
         }
       }
@@ -200,11 +224,13 @@ export function FeedContainer({
     selectedCategories,
     searchQuery,
     student.section,
+    student.classId,
     isDeveloper,
     isFaculty,
     isGeneralPresident,
     canManageClub,
     filterMatrix,
+    classById,
   ]);
 
   // Highlight referenced notice on hash change (e.g. #notice-{id}) with scroll + double blink

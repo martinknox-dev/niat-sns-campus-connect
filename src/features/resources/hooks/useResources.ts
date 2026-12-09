@@ -120,17 +120,24 @@ export function useResources() {
     fetchResources();
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void fetchResources();
+      }, 300);
+    };
+
     const channel = supabase
       .channel('realtime:learning_resources')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'learning_resources' },
-        () => {
-          if (debounceTimer) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => {
-            void fetchResources();
-          }, 300);
-        }
+        scheduleSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        scheduleSync
       )
       .subscribe();
 

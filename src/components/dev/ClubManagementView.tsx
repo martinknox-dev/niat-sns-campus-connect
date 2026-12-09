@@ -39,6 +39,8 @@ import { extractDistinctOptions } from '@/lib/filterUtils'
 import { clubSchema } from '@/lib/validations'
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog'
 import { ClubMembersDialog } from '@/components/modals/ClubMembersDialog'
+import { clearClubsMemoryCache } from '@/components/views/ClubsDirectoryView'
+import { clearStudentSelectDropdownCache } from '@/components/ui/student-select-dropdown'
 import { PageHeaderCard } from '@/components/shared/PageHeaderCard'
 import { FilterToolbar } from '@/components/shared/FilterToolbar'
 import { FacetSelect } from '@/components/shared/FacetSelect'
@@ -185,8 +187,32 @@ export function ClubManagementView() {
   }, [supabase])
 
   useEffect(() => {
-    fetchClubs()
-  }, [fetchClubs])
+    void fetchClubs()
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(() => {
+        void fetchClubs()
+      }, 350)
+    }
+
+    const channel = supabase
+      .channel('realtime:club_management_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clubs' }, scheduleSync)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'club_memberships' },
+        scheduleSync
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleSync)
+      .subscribe()
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer)
+      supabase.removeChannel(channel)
+    }
+  }, [fetchClubs, supabase])
 
   const tagOptions = useMemo(
     () =>
@@ -340,6 +366,8 @@ export function ClubManagementView() {
           }
         }
 
+        clearClubsMemoryCache()
+        clearStudentSelectDropdownCache()
         await refreshProfile()
 
         await logClientAction(supabase, {
@@ -416,6 +444,8 @@ export function ClubManagementView() {
         setErrorMessage(error?.message || 'Club could not be updated or permission was denied.')
       } else {
         // DB triggers handle club_memberships demotion/promotion + profiles.system_role sync automatically
+        clearClubsMemoryCache()
+        clearStudentSelectDropdownCache()
         await refreshProfile()
 
         await logClientAction(supabase, {
@@ -471,6 +501,9 @@ export function ClubManagementView() {
         })
 
         toast.success(`Club "${selectedClub.name}" deleted.`)
+        clearClubsMemoryCache()
+        clearStudentSelectDropdownCache()
+        void refreshProfile()
         setIsDeleteOpen(false)
         await fetchClubs()
       }

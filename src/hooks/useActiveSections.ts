@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { registerCacheReset } from '@/lib/cacheRegistry';
+import { subscribeClassesRealtime } from '@/hooks/useCampusFilterFacets';
 import { extractDistinctOptions } from '@/lib/filterUtils';
 
 const DEFAULT_SECTIONS = ['A', 'B'] as const;
@@ -9,11 +11,20 @@ const DEFAULT_SECTIONS = ['A', 'B'] as const;
 let cachedSections: string[] | null = null;
 let inflightPromise: Promise<string[]> | null = null;
 
-async function fetchActiveClassSections(): Promise<string[]> {
-  if (cachedSections && cachedSections.length > 0) {
+export function clearActiveSectionsCache() {
+  cachedSections = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('campus-sections-changed'));
+  }
+}
+
+registerCacheReset(clearActiveSectionsCache);
+
+async function fetchActiveClassSections(force = false): Promise<string[]> {
+  if (!force && cachedSections && cachedSections.length > 0) {
     return cachedSections;
   }
-  if (inflightPromise) {
+  if (!force && inflightPromise) {
     return inflightPromise;
   }
 
@@ -61,8 +72,24 @@ export function useActiveSections(): string[] {
         setSections(resolved);
       }
     });
+
+    const handleReload = () => {
+      cachedSections = null;
+      void fetchActiveClassSections(true).then((resolved) => {
+        if (active) {
+          setSections(resolved);
+        }
+      });
+    };
+
+    const unsubscribeRealtime = subscribeClassesRealtime();
+    window.addEventListener('campus-sections-changed', handleReload);
+    window.addEventListener('campus-classes-changed', handleReload);
     return () => {
       active = false;
+      unsubscribeRealtime();
+      window.removeEventListener('campus-sections-changed', handleReload);
+      window.removeEventListener('campus-classes-changed', handleReload);
     };
   }, []);
 

@@ -9,7 +9,7 @@ import { logClientAction } from '@/lib/auditLogger';
 import { usePostViews } from '@/hooks/usePostViews';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { formatSectionLabel, isGoogleFormUrl, resolvePrefillTemplateUrl } from '@/lib/formPrefill';
-import { getErrorMessage, isValidUuid } from '@/lib/utils';
+import { getErrorMessage, isValidUuid, matchesTargetAudience } from '@/lib/utils';
 import { extractDistinctOptions } from '@/lib/filterUtils';
 import { toast } from 'sonner';
 import type { ComplianceForm, StudentProfile, SubmittedFormRecord } from '@/types';
@@ -26,7 +26,7 @@ export function useFormsCompliance({
   'student' | 'forms' | 'completedHistory' | 'onCompleteForm' | 'onUndoComplete'
 >) {
   const router = useRouter();
-  const { user, canAccessReports, hasPermission, hasNonRepPermission, isClassRep, repSections } =
+  const { user, canAccessReports, hasPermission, hasNonRepPermission, isClassRep, repSections, repClassIds } =
     useAuth();
   const { upsertForm, removeForm } = useCampus();
   const [supabase] = useState(() => createClient());
@@ -43,13 +43,16 @@ export function useFormsCompliance({
     (form: ComplianceForm): boolean => {
       if (!canManageForms) return false;
       if (!isScopedClassRep) return true;
+      if (form.targetClassIds && form.targetClassIds.length > 0) {
+        return form.targetClassIds.some((id) => repClassIds.includes(id));
+      }
       return Boolean(
         form.targetSection &&
           form.targetSection !== 'ALL' &&
           repSections.includes(form.targetSection.toUpperCase())
       );
     },
-    [canManageForms, isScopedClassRep, repSections]
+    [canManageForms, isScopedClassRep, repSections, repClassIds]
   );
 
   const [localForms, setLocalForms] = useState<ComplianceForm[]>(forms);
@@ -102,10 +105,14 @@ export function useFormsCompliance({
           f.status === 'pending' &&
           (isDeveloper ||
             isFaculty ||
-            f.targetSection === 'ALL' ||
-            f.targetSection === student.section)
+            matchesTargetAudience({
+              targetSection: f.targetSection,
+              targetClassIds: f.targetClassIds,
+              userSection: student.section,
+              userClassId: student.classId,
+            }))
       ),
-    [localForms, student.section, isDeveloper, isFaculty]
+    [localForms, student.section, student.classId, isDeveloper, isFaculty]
   );
 
   const pendingCount = visibleActiveForms.filter((f) => !locallyCompletedIds.has(f.id)).length;

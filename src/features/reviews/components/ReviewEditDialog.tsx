@@ -7,13 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -22,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { TagChipInput } from '@/components/shared/TagChipInput';
-import { useActiveSections } from '@/hooks/useActiveSections';
+import { TargetAudienceField } from '@/components/shared/TargetAudienceField';
 import { cn } from '@/lib/utils';
 import type { UnifiedReviewItem } from '../types';
 
@@ -62,6 +55,8 @@ export interface ReviewEditDialogProps {
   onEditApplyUrlChange: (val: string) => void;
   editTargetSection: string;
   onEditTargetSectionChange: (val: string) => void;
+  editTargetClassIds: string[];
+  onEditTargetClassIdsChange: (val: string[]) => void;
   editSessionVenue: string;
   onEditSessionVenueChange: (val: string) => void;
 }
@@ -102,10 +97,11 @@ export function ReviewEditDialog({
   onEditApplyUrlChange,
   editTargetSection,
   onEditTargetSectionChange,
+  editTargetClassIds,
+  onEditTargetClassIdsChange,
   editSessionVenue,
   onEditSessionVenueChange,
 }: ReviewEditDialogProps) {
-  const activeSections = useActiveSections();
   return (
     <Dialog open={Boolean(editItem)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-xl rounded-2xl bg-surface-container-lowest border border-outline-variant/60 shadow-xl max-h-[88vh] overflow-y-auto">
@@ -332,27 +328,16 @@ export function ReviewEditDialog({
 
             {editItem.type === 'notice' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-on-surface">
-                    Target Section
-                  </Label>
-                  <Select
-                    value={editTargetSection || 'ALL'}
-                    onValueChange={onEditTargetSectionChange}
-                  >
-                    <SelectTrigger className="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ALL">All Sections (ALL)</SelectItem>
-                      {activeSections.map((sec) => (
-                        <SelectItem key={sec} value={sec}>
-                          Section {sec}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <TargetAudienceField
+                  label="Target Audience"
+                  targetSection={editTargetSection || 'ALL'}
+                  targetClassIds={editTargetClassIds}
+                  onChange={({ targetSection: nextSec, targetClassIds: nextIds }) => {
+                    onEditTargetSectionChange(nextSec);
+                    onEditTargetClassIdsChange(nextIds);
+                  }}
+                  triggerClassName="w-full h-10 rounded-xl border-outline-variant bg-surface-container-lowest text-xs text-on-surface"
+                />
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-on-surface">Venue / Room</Label>
                   <Input

@@ -27,6 +27,7 @@ export default function EventsPage() {
     cancelRegistration,
     handleToggleSaveEvent,
     handleViewPass,
+    refreshCampusData,
     isLoading,
   } = useCampus()
 
@@ -42,6 +43,7 @@ export default function EventsPage() {
       onViewPass={handleViewPass}
       onRegisterEvent={registerForEvent}
       onCancelRegistration={cancelRegistration}
+      onRefreshEvents={refreshCampusData}
       isLoading={isLoading}
     />
   )

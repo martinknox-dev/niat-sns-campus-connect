@@ -7,6 +7,9 @@ import { logClientAction } from '@/lib/auditLogger';
 import { classRepSchema, classSchema, promoteClassSchema } from '@/lib/validations';
 import { getErrorMessage } from '@/lib/utils';
 import { extractDistinctOptions } from '@/lib/filterUtils';
+import { clearCampusFilterFacetsCache } from '@/hooks/useCampusFilterFacets';
+import { clearActiveSectionsCache } from '@/hooks/useActiveSections';
+import { clearStudentSelectDropdownCache } from '@/components/ui/student-select-dropdown';
 import { toast } from 'sonner';
 import {
   parseClassReps,
@@ -136,7 +139,38 @@ export function useClassesManagement() {
   useEffect(() => {
     fetchClasses();
     fetchFaculty();
-  }, [fetchClasses, fetchFaculty]);
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let profileTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void fetchClasses();
+      }, 350);
+    };
+
+    const scheduleProfileSync = () => {
+      if (profileTimer) clearTimeout(profileTimer);
+      profileTimer = setTimeout(() => {
+        void fetchClasses();
+        void fetchFaculty();
+      }, 350);
+    };
+
+    const channel = supabase
+      .channel('realtime:classes_overview_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'classes' }, scheduleSync)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleProfileSync)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'class_representatives' }, scheduleSync)
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      if (profileTimer) clearTimeout(profileTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchClasses, fetchFaculty, supabase]);
 
   const uniqueBatches = useMemo(
     () => extractDistinctOptions(classesList.map((c) => c.batch_label)).reverse(),
@@ -294,6 +328,9 @@ export function useClassesManagement() {
       });
 
       toast.success(`Class ${validation.data.batchLabel} Section ${validation.data.section} created!`);
+      clearCampusFilterFacetsCache();
+      clearActiveSectionsCache();
+      clearStudentSelectDropdownCache();
       setIsAddOpen(false);
       await fetchClasses();
     } catch (err: unknown) {
@@ -360,6 +397,9 @@ export function useClassesManagement() {
       });
 
       toast.success('Class updated successfully!');
+      clearCampusFilterFacetsCache();
+      clearActiveSectionsCache();
+      clearStudentSelectDropdownCache();
       setIsEditOpen(false);
       await fetchClasses();
     } catch (err: unknown) {
@@ -424,6 +464,9 @@ export function useClassesManagement() {
       toast.success(
         `Class promoted to Year ${validation.data.newYear} • Sem ${validation.data.newSemester}!`
       );
+      clearCampusFilterFacetsCache();
+      clearActiveSectionsCache();
+      clearStudentSelectDropdownCache();
       setIsPromoteOpen(false);
       await fetchClasses();
     } catch (err: unknown) {
@@ -518,6 +561,9 @@ export function useClassesManagement() {
 
       toast.success(`${assignedStudent?.full_name} assigned as ${validation.data.roleTitle}!`);
       setSelectedStudentId('none');
+      clearCampusFilterFacetsCache();
+      clearActiveSectionsCache();
+      clearStudentSelectDropdownCache();
       await fetchClasses();
       setSelectedClass((prev) => {
         if (!prev) return null;
@@ -565,6 +611,9 @@ export function useClassesManagement() {
       toast.success(`Removed ${crToDelete.student_name} from Class Representative role.`);
       setIsDeleteCROpen(false);
       setCrToDelete(null);
+      clearCampusFilterFacetsCache();
+      clearActiveSectionsCache();
+      clearStudentSelectDropdownCache();
       await fetchClasses();
       setSelectedClass((prev) => {
         if (!prev) return null;
@@ -615,6 +664,9 @@ export function useClassesManagement() {
       });
 
       toast.success(`Class ${selectedClass.batch_label} Section ${selectedClass.section} deleted.`);
+      clearCampusFilterFacetsCache();
+      clearActiveSectionsCache();
+      clearStudentSelectDropdownCache();
       setIsDeleteOpen(false);
       setSelectedClass(null);
       await fetchClasses();
@@ -708,6 +760,9 @@ export function useClassesManagement() {
       setIsMoveOpen(false);
       setStudentToMove(null);
 
+      clearCampusFilterFacetsCache();
+      clearActiveSectionsCache();
+      clearStudentSelectDropdownCache();
       await fetchClasses();
 
       if (selectedRosterClass) {
@@ -740,6 +795,22 @@ export function useClassesManagement() {
   const handleOpenAccountManagement = (student: EnrolledStudentOption) => {
     window.open(`/dev/accounts#account-${student.id}`, '_blank');
   };
+
+  const liveSelectedClass = useMemo(
+    () =>
+      selectedClass
+        ? classesList.find((c) => c.id === selectedClass.id) || selectedClass
+        : null,
+    [classesList, selectedClass]
+  );
+
+  const liveSelectedRosterClass = useMemo(
+    () =>
+      selectedRosterClass
+        ? classesList.find((c) => c.id === selectedRosterClass.id) || selectedRosterClass
+        : null,
+    [classesList, selectedRosterClass]
+  );
 
   return {
     isDeveloper,
@@ -780,7 +851,7 @@ export function useClassesManagement() {
     setIsManageCRsOpen,
     isDeleteOpen,
     setIsDeleteOpen,
-    selectedClass,
+    selectedClass: liveSelectedClass,
     actionLoading,
     formDepartment,
     setFormDepartment,
@@ -814,7 +885,7 @@ export function useClassesManagement() {
     setIsDeleteCROpen,
     isRosterOpen,
     setIsRosterOpen,
-    selectedRosterClass,
+    selectedRosterClass: liveSelectedRosterClass,
     rosterStudents,
     rosterLoading,
     rosterSearch,

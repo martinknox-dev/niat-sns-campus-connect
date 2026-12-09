@@ -189,6 +189,10 @@ export function CampusAppShell({ children }: CampusAppShellProps) {
         user?.section ||
         (authUser?.user_metadata?.section as Section | undefined) ||
         'A',
+      classId:
+        user?.class_id ||
+        (authUser?.user_metadata?.class_id as string | undefined) ||
+        null,
       branch: user?.branch || user?.department || '',
       email:
         user?.email ||

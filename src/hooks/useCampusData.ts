@@ -25,7 +25,13 @@ import {
   formatDeadlineText,
   formatEventDateTime,
 } from '@/lib/dateUtils'
-import { formatEventSlotsInfo, getErrorMessage, getInitials, isValidUuid } from '@/lib/utils'
+import {
+  formatEventSlotsInfo,
+  getErrorMessage,
+  getInitials,
+  isValidUuid,
+  matchesTargetAudience,
+} from '@/lib/utils'
 import { logClientAction } from '@/lib/auditLogger'
 import {
   dispatchCampusPushNotification,
@@ -137,6 +143,7 @@ export function useCampusData(student: StudentProfile) {
             circular_no,
             content,
             target_section,
+            target_class_ids,
             is_pinned,
             status,
             session_specs,
@@ -160,6 +167,7 @@ export function useCampusData(student: StudentProfile) {
             category,
             form_type,
             target_section,
+            target_class_ids,
             prefill_url,
             custom_tsv_payload,
             is_pinned,
@@ -285,6 +293,7 @@ export function useCampusData(student: StudentProfile) {
             summary: row.content,
             protocols: specs.protocols,
             targetSection: row.target_section,
+            targetClassIds: row.target_class_ids,
             isPinned: row.is_pinned ?? false,
             createdAt: formatRelativeTime(row.created_at),
             createdAtIso: row.created_at,
@@ -330,6 +339,7 @@ export function useCampusData(student: StudentProfile) {
             category: (row.category as FormCategory) || 'Academic & LMS',
             formType: (row.form_type as FormType) || 'google-form',
             targetSection: row.target_section,
+            targetClassIds: row.target_class_ids,
             prefillBaseUrl: row.prefill_url,
             customTsvPayload: row.custom_tsv_payload || undefined,
             status: isSubmitted ? 'completed' : 'pending',
@@ -534,6 +544,8 @@ export function useCampusData(student: StudentProfile) {
   fetchAllDataRef.current = fetchAllData
   const studentSectionRef = useRef(student.section)
   studentSectionRef.current = student.section
+  const studentClassIdRef = useRef(student.classId ?? null)
+  studentClassIdRef.current = student.classId ?? null
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const scheduleRealtimeRefresh = useCallback(() => {
@@ -565,13 +577,18 @@ export function useCampusData(student: StudentProfile) {
         { event: '*', schema: 'public', table: 'notices' },
         (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
-            const next = payload.new as Record<string, string | undefined>
+            const next = payload.new as Record<string, unknown>
             const isPublished = next.status === 'published'
-            const targetSec = (next.target_section || 'ALL').toUpperCase()
-            const userSec = (studentSectionRef.current || '').toUpperCase()
-            const matchesSection = targetSec === 'ALL' || !userSec || targetSec === userSec
+            const matchesAudience = matchesTargetAudience({
+              targetSection: typeof next.target_section === 'string' ? next.target_section : 'ALL',
+              targetClassIds: Array.isArray(next.target_class_ids)
+                ? (next.target_class_ids as string[])
+                : null,
+              userSection: studentSectionRef.current,
+              userClassId: studentClassIdRef.current,
+            })
             const prefNotices = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_notices') !== 'false' : true
-            if (isPublished && matchesSection && prefNotices) {
+            if (isPublished && matchesAudience && prefNotices) {
               playCampusSound('notice')
               toast.info(`New Circular: ${next.title || 'Notice Published'}`, {
                 id: `notice-${next.id}`,
@@ -602,12 +619,17 @@ export function useCampusData(student: StudentProfile) {
         { event: '*', schema: 'public', table: 'compliance_forms' },
         (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
           if (payload.eventType === 'INSERT') {
-            const next = payload.new as Record<string, string | undefined>
-            const targetSec = (next.target_section || 'ALL').toUpperCase()
-            const userSec = (studentSectionRef.current || '').toUpperCase()
-            const matchesSection = targetSec === 'ALL' || !userSec || targetSec === userSec
+            const next = payload.new as Record<string, unknown>
+            const matchesAudience = matchesTargetAudience({
+              targetSection: typeof next.target_section === 'string' ? next.target_section : 'ALL',
+              targetClassIds: Array.isArray(next.target_class_ids)
+                ? (next.target_class_ids as string[])
+                : null,
+              userSection: studentSectionRef.current,
+              userClassId: studentClassIdRef.current,
+            })
             const prefForms = typeof window !== 'undefined' ? localStorage.getItem('campus_pref_forms') !== 'false' : true
-            if (matchesSection && prefForms) {
+            if (matchesAudience && prefForms) {
               playCampusSound('form')
               toast.warning(`Mandatory Form: ${next.title || 'New Form'}`, {
                 id: `form-${next.id}`,
@@ -721,6 +743,11 @@ export function useCampusData(student: StudentProfile) {
           }
           scheduleRealtimeRefresh()
         }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'clubs' },
+        () => scheduleRealtimeRefresh()
       )
 
     if (canAccessReports) {

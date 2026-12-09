@@ -27,7 +27,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { StudentSelectDropdown, type StudentOption } from '@/components/ui/student-select-dropdown';
+import { StudentSelectDropdown, clearStudentSelectDropdownCache, type StudentOption } from '@/components/ui/student-select-dropdown';
+import { clearClubsMemoryCache } from '@/components/views/ClubsDirectoryView';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { fetchClubOccupancyMap } from '@/lib/clubRoster';
@@ -195,14 +196,45 @@ export function ClubMembersDialog({
   }, [club?.id, supabase]);
 
   useEffect(() => {
-    if (isOpen && club?.id) {
-      setSearchTerm('');
-      setSelectedStudentIds([]);
-      setSelectedStudents([]);
-      setSelectedRole('member');
-      fetchMembers();
-    }
-  }, [isOpen, club?.id, fetchMembers]);
+    if (!isOpen || !club?.id) return;
+    setSearchTerm('');
+    setSelectedStudentIds([]);
+    setSelectedStudents([]);
+    setSelectedRole('member');
+    fetchMembers();
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void fetchMembers();
+      }, 300);
+    };
+
+    const channel = supabase
+      .channel(`realtime:club_members_dialog:${club.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'club_memberships',
+          filter: `club_id=eq.${club.id}`,
+        },
+        scheduleRefresh
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        scheduleRefresh
+      )
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [isOpen, club?.id, fetchMembers, supabase]);
 
   const existingMemberIds = useMemo(
     () => new Set(members.map((m) => m.user_id)),
@@ -311,6 +343,8 @@ export function ClubMembersDialog({
       setSelectedStudentIds([]);
       setSelectedStudents([]);
       setSelectedRole('member');
+      clearClubsMemoryCache();
+      clearStudentSelectDropdownCache();
       await fetchMembers();
       await refreshProfile();
       onMembershipChanged?.();
@@ -369,6 +403,8 @@ export function ClubMembersDialog({
       setSwitchTarget(null);
       setSelectedStudentIds((prev) => prev.filter((id) => id !== switchTarget.student.id));
       setSelectedStudents((prev) => prev.filter((s) => s.id !== switchTarget.student.id));
+      clearClubsMemoryCache();
+      clearStudentSelectDropdownCache();
       await fetchMembers();
       await refreshProfile();
       onMembershipChanged?.();
@@ -416,6 +452,8 @@ export function ClubMembersDialog({
       });
 
       toast.success(`${member.full_name} is now ${ROLE_LABELS[nextRole]}`);
+      clearClubsMemoryCache();
+      clearStudentSelectDropdownCache();
       await fetchMembers();
       await refreshProfile();
       onMembershipChanged?.();
@@ -479,6 +517,8 @@ export function ClubMembersDialog({
 
       toast.success(`Removed ${memberToRemove.full_name} from ${club.name}`);
       setMemberToRemove(null);
+      clearClubsMemoryCache();
+      clearStudentSelectDropdownCache();
       await fetchMembers();
       await refreshProfile();
       onMembershipChanged?.();
