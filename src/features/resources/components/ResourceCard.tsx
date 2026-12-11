@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+import { CampusImage } from '@/components/shared/CampusImage';
 import {
   Download,
   ExternalLink,
@@ -66,12 +66,13 @@ export function ResourceCard({
             }}
             className="relative aspect-video bg-black cursor-pointer overflow-hidden group/thumb"
           >
-            <Image
+            <CampusImage
               src={`https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`}
               alt={item.title}
               fill
               sizes="(max-width: 768px) 100vw, 33vw"
-              className="object-cover group-hover/thumb:scale-105 transition-transform duration-300"
+              loaderVariant="gemini"
+              className="object-cover group-hover/thumb:scale-105"
             />
             <div className="absolute inset-0 bg-black/30 group-hover/thumb:bg-black/10 transition-colors flex items-center justify-center">
               <div className="w-12 h-12 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg group-hover/thumb:scale-110 transition-transform">

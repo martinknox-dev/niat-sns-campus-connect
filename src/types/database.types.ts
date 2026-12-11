@@ -1093,6 +1093,95 @@ export type Database = {
           },
         ]
       }
+      loading_feed_config: {
+        Row: {
+          enable_world_news: boolean
+          id: boolean
+          news_topics: string[]
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          enable_world_news?: boolean
+          id?: boolean
+          news_topics?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enable_world_news?: boolean
+          id?: boolean
+          news_topics?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loading_feed_config_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loading_feed_config_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loading_highlights: {
+        Row: {
+          author_source: string | null
+          category: string
+          content: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_source?: string | null
+          category: string
+          content: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+        }
+        Update: {
+          author_source?: string | null
+          category?: string
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loading_highlights_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loading_highlights_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "public_profile_directory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       media_events: {
         Row: {
           album_category: string
@@ -2679,6 +2768,10 @@ export type Database = {
       is_faculty: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_general_president: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_loading_highlights_manager: {
+        Args: { check_user_id: string }
         Returns: boolean
       }
       is_media_club_president: {

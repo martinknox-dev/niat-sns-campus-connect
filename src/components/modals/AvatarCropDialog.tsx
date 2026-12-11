@@ -20,6 +20,7 @@ import {
   Loader2,
   Camera,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface AvatarCropDialogProps {
   isOpen: boolean;
@@ -48,9 +49,9 @@ export function AvatarCropDialog({
   const imageRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
+    setNaturalSize(null);
     if (!imageFile) {
       setImageUrl(null);
-      setNaturalSize(null);
       return;
     }
 
@@ -189,6 +190,7 @@ export function AvatarCropDialog({
       onCropComplete(croppedFile);
     } catch (err) {
       console.error('Avatar crop error:', err);
+      toast.error('Could not process this image. Please try another photo.');
     } finally {
       setIsExporting(false);
     }
@@ -228,7 +230,12 @@ export function AvatarCropDialog({
                 draggable={false}
                 onLoad={(e) => {
                   const img = e.currentTarget;
-                  setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                    setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight });
+                  }
+                }}
+                onError={() => {
+                  toast.error('Could not load image preview.');
                 }}
                 style={{
                   width: naturalSize ? `${naturalSize.w * effectiveScale}px` : 'auto',
@@ -237,8 +244,16 @@ export function AvatarCropDialog({
                   maxHeight: 'none',
                   transform: `translate(${offset.x}px, ${offset.y}px)`,
                 }}
-                className="pointer-events-none select-none shrink-0"
+                className={`pointer-events-none select-none shrink-0 transition-opacity duration-150 ${
+                  naturalSize ? 'opacity-100' : 'opacity-0'
+                }`}
               />
+            )}
+
+            {imageUrl && !naturalSize && (
+              <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/70">
+                <Loader2 className="w-6 h-6 animate-spin text-white/80" />
+              </div>
             )}
 
             {/* Circular Cutout Overlay */}

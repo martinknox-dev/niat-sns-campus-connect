@@ -7,7 +7,10 @@ import { StudentProfile, EventPass, DashboardView } from '@/types';
 import { TopNavbar } from '../layout/TopNavbar';
 import { InAppNotification } from '../notifications/NotificationPanel';
 import { SidebarNav } from '../layout/SidebarNav';
-import { RouteLoadingSkeleton } from '../skeletons/CampusSkeletons';
+import { CampusSpotlightLoader } from '../feedback/CampusSpotlightLoader';
+import { useSpotlightHold } from '@/hooks/useSpotlightHold';
+import { useIsAnyPageBusy } from '@/hooks/useTrackPageBusy';
+import { isRouteWarmed, markRouteWarmed } from '@/lib/loadingSpotlight';
 import { useCampusData } from '@/hooks/useCampusData';
 import {
   initForegroundPushListener,
@@ -22,7 +25,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
-import { matchesTargetAudience } from '@/lib/utils';
+import { cn, matchesTargetAudience } from '@/lib/utils';
 import { CampusDataContext, type CampusContextType } from './CampusDataContext';
 
 const DigitalPassModal = dynamic(
@@ -71,6 +74,7 @@ const ROUTE_TO_VIEW: Record<string, DashboardView> = {
 interface DashboardShellProps {
   children?: React.ReactNode;
   student: StudentProfile;
+  onInitialDataReady?: () => void;
 }
 
 function SearchParamsToastListener() {
@@ -103,19 +107,12 @@ function SearchParamsToastListener() {
 export function DashboardShell({
   children,
   student,
+  onInitialDataReady,
 }: DashboardShellProps) {
   const { isDeveloper, isFaculty } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const routeView = ROUTE_TO_VIEW[pathname] || (pathname.startsWith('/dev') ? (ROUTE_TO_VIEW[pathname] || 'dev-accounts') : undefined);
-  const [currentView, setCurrentView] = useState<DashboardView>(routeView || 'feed');
-
-  // Sync internal view when route changes
-  useEffect(() => {
-    if (routeView && routeView !== currentView) {
-      setCurrentView(routeView);
-    }
-  }, [routeView, currentView]);
 
   const [selectedEventPass, setSelectedEventPass] = useState<EventPass | null>(null);
   const [isDigitalPassOpen, setIsDigitalPassOpen] = useState(false);
@@ -206,17 +203,40 @@ export function DashboardShell({
   const [pendingView, setPendingView] = useState<DashboardView | null>(null);
   const [isRoutePending, startRouteTransition] = useTransition();
   const navOriginRef = useRef<string | null>(null);
+  const transitionStartedRef = useRef(false);
+  const [routeNeedsSpotlight, setRouteNeedsSpotlight] = useState(false);
+
+  // Derive active sidebar highlight directly from pending click or settled route to prevent snap-back glitches
+  const currentView: DashboardView = pendingView ?? routeView ?? 'feed';
+
+  // Mark initial/settled routes as warmed so subsequent switches stay instant
+  useEffect(() => {
+    if (pathname && !pendingView) {
+      markRouteWarmed(pathname);
+    }
+  }, [pathname, pendingView]);
+
+  useEffect(() => {
+    if (isRoutePending) {
+      transitionStartedRef.current = true;
+    }
+  }, [isRoutePending]);
 
   useEffect(() => {
     if (!pendingView) return;
     const expectedRoute = VIEW_TO_ROUTE[pendingView];
-    if (
-      !isRoutePending &&
-      (pathname === expectedRoute ||
-        (navOriginRef.current !== null && pathname !== navOriginRef.current))
-    ) {
+    const landedOnTarget = pathname === expectedRoute;
+    const transitionedElsewhere =
+      !isRoutePending && navOriginRef.current !== null && pathname !== navOriginRef.current;
+    const transitionSettled = !isRoutePending && transitionStartedRef.current;
+
+    if (landedOnTarget || transitionedElsewhere || transitionSettled) {
+      if (pathname) {
+        markRouteWarmed(pathname);
+      }
       setPendingView(null);
       navOriginRef.current = null;
+      transitionStartedRef.current = false;
     }
   }, [pathname, pendingView, isRoutePending]);
 
@@ -225,29 +245,56 @@ export function DashboardShell({
     const timer = setTimeout(() => {
       setPendingView(null);
       navOriginRef.current = null;
+      transitionStartedRef.current = false;
     }, 10000);
     return () => clearTimeout(timer);
   }, [pendingView]);
 
+  const [routeContentSettled, setRouteContentSettled] = useState(true);
+
   const handleSelectView = (view: DashboardView) => {
     setIsMobileNavOpen(false);
-    setCurrentView(view);
     const targetRoute = VIEW_TO_ROUTE[view] || '/';
     if (targetRoute === pathname) {
       setPendingView(null);
+      setRouteNeedsSpotlight(false);
+      setRouteContentSettled(true);
       navOriginRef.current = null;
+      transitionStartedRef.current = false;
       return;
     }
+    const isFirstVisit = !isRouteWarmed(targetRoute);
+    setRouteNeedsSpotlight(isFirstVisit);
+    setRouteContentSettled(!isFirstVisit);
     navOriginRef.current = pathname;
+    transitionStartedRef.current = false;
     setPendingView(view);
     startRouteTransition(() => {
       router.push(targetRoute);
     });
   };
 
-  const showRouteSkeleton = Boolean(
+  const isRouteNavigating = Boolean(
     pendingView && (isRoutePending || pathname === navOriginRef.current)
   );
+  const isPageSkeletonBusy = useIsAnyPageBusy(routeNeedsSpotlight && !routeContentSettled);
+
+  useEffect(() => {
+    if (routeNeedsSpotlight && !routeContentSettled && !isRouteNavigating && !isPageSkeletonBusy) {
+      setRouteContentSettled(true);
+    }
+  }, [routeNeedsSpotlight, routeContentSettled, isRouteNavigating, isPageSkeletonBusy]);
+
+  const routeSpotlight = useSpotlightHold({
+    active: routeNeedsSpotlight && !routeContentSettled,
+    allowHold: routeNeedsSpotlight,
+  });
+
+  useEffect(() => {
+    if (routeContentSettled && !routeSpotlight.isVisible && routeNeedsSpotlight) {
+      setRouteNeedsSpotlight(false);
+    }
+  }, [routeContentSettled, routeSpotlight.isVisible, routeNeedsSpotlight]);
 
   const {
     notices,
@@ -271,6 +318,14 @@ export function DashboardShell({
     clearAllReports,
     isLoading,
   } = useCampusData(student);
+
+  const notifiedReadyRef = useRef(false);
+  useEffect(() => {
+    if (!isLoading && !notifiedReadyRef.current) {
+      notifiedReadyRef.current = true;
+      onInitialDataReady?.();
+    }
+  }, [isLoading, onInitialDataReady]);
 
   // Decorate events with local saved status
   const decoratedEvents = events.map((e) => ({
@@ -653,11 +708,34 @@ export function DashboardShell({
 
         {/* 3. Main Dynamic Canvas Area (Offset by sidebar w-72 on lg+ and header h-16) */}
         <div className="lg:pl-72 min-w-0">
-          <main className="w-full pt-16 bg-surface min-h-screen">
-            {showRouteSkeleton && pendingView ? (
-              <RouteLoadingSkeleton view={pendingView} />
-            ) : (
-              children
+          <main className="w-full pt-16 bg-surface min-h-screen relative">
+            {children}
+            {routeSpotlight.shouldRender && (
+              <div
+                aria-hidden={!routeSpotlight.isVisible}
+                className={cn(
+                  'fixed inset-0 top-16 lg:left-72 z-20 bg-surface transition-all duration-300 ease-out',
+                  routeSpotlight.isVisible
+                    ? 'opacity-100 scale-100'
+                    : 'opacity-0 scale-[0.985] pointer-events-none'
+                )}
+              >
+                <CampusSpotlightLoader
+                  mode="content"
+                  item={routeSpotlight.item}
+                  showQuote={routeSpotlight.showQuote}
+                  isPaused={routeSpotlight.isPaused}
+                  hoverToPause={routeSpotlight.hoverToPause}
+                  durationMs={routeSpotlight.durationMs}
+                  cycleKey={routeSpotlight.cycleKey}
+                  onHoverChange={routeSpotlight.setHoverPaused}
+                  statusText={
+                    routeSpotlight.isUnderlyingBusy ? 'Opening page...' : 'Page ready'
+                  }
+                  canContinue={routeSpotlight.canContinue}
+                  onContinue={routeSpotlight.dismissNow}
+                />
+              </div>
             )}
           </main>
         </div>

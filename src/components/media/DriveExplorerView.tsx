@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import Image from 'next/image';
+import { CampusImage } from '@/components/shared/CampusImage';
 import {
   Folder,
   FolderPlus,
@@ -63,19 +63,22 @@ interface DriveBreadcrumb {
 }
 
 function DriveCardThumb({ fileId, alt }: { fileId: string; alt: string }) {
-  const [useFallback, setUseFallback] = useState(false);
   return (
-    <Image
-      src={useFallback ? getDriveMediaStreamUrl(fileId) : getDriveImageUrl(fileId, 600)}
+    <CampusImage
+      src={getDriveImageUrl(fileId, 600)}
+      fallbackSrc={getDriveMediaStreamUrl(fileId)}
       alt={alt}
       fill
       sizes="(max-width: 768px) 100vw, 25vw"
       unoptimized
       referrerPolicy="no-referrer"
-      onError={() => {
-        if (!useFallback) setUseFallback(true);
-      }}
+      loaderVariant="gemini"
       className="object-cover"
+      fallbackElement={
+        <div className="absolute inset-0 flex items-center justify-center bg-surface-container text-on-surface-variant">
+          <ImageIcon className="w-6 h-6 opacity-50" />
+        </div>
+      }
     />
   );
 }
@@ -989,21 +992,16 @@ export function DriveExplorerView({
           </DialogHeader>
           <div className="relative w-full h-[68vh] rounded-lg overflow-hidden bg-black flex items-center justify-center">
             {previewItem?.mimeType.startsWith('image/') && previewImgSrc ? (
-              <Image
+              <CampusImage
                 src={previewImgSrc}
+                fallbackSrc={getDriveMediaStreamUrl(previewItem.id)}
                 alt={previewItem.name}
                 fill
                 sizes="90vw"
                 unoptimized
                 referrerPolicy="no-referrer"
-                onError={() => {
-                  const streamUrl = getDriveMediaStreamUrl(previewItem.id);
-                  if (previewImgSrc !== streamUrl) {
-                    setPreviewImgSrc(streamUrl);
-                  } else {
-                    setPreviewImgSrc(null);
-                  }
-                }}
+                loaderVariant="gemini"
+                onImageError={() => setPreviewImgSrc(null)}
                 className="object-contain"
               />
             ) : previewItem ? (

@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Image from 'next/image'
+import { GeminiImagePlaceholder } from '@/components/shared/CampusImage'
 import { getInitials } from '@/lib/utils'
 
 export { getInitials }
@@ -28,6 +29,12 @@ export function UserAvatar({
   className = '',
 }: UserAvatarProps) {
   const [imageError, setImageError] = useState(false)
+  const [imageLoaded, setImageLoaded] = useState(false)
+
+  useEffect(() => {
+    setImageError(false)
+    setImageLoaded(false)
+  }, [avatarUrl])
 
   const sizeClasses = {
     xs: 'w-6 h-6 text-[10px]',
@@ -38,28 +45,32 @@ export function UserAvatar({
   }[size]
 
   const pixelSize = AVATAR_SIZE_PIXELS[size]
-
-  if (avatarUrl && !imageError) {
-    return (
-      <Image
-        src={avatarUrl}
-        alt={name || 'Avatar'}
-        width={pixelSize}
-        height={pixelSize}
-        unoptimized
-        onError={() => setImageError(true)}
-        className={`${sizeClasses} rounded-full object-cover ring-2 ring-primary/20 shrink-0 ${className}`}
-      />
-    )
-  }
+  const showImage = Boolean(avatarUrl && !imageError)
 
   return (
     <div
-      className={`${sizeClasses} rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center font-sans ring-2 ring-primary/20 shrink-0 select-none ${className}`}
+      className={`relative ${sizeClasses} rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center font-sans ring-2 ring-primary/20 shrink-0 select-none overflow-hidden ${className}`}
       title={name}
       aria-label={name}
     >
-      {getInitials(name)}
+      {showImage && !imageLoaded && <GeminiImagePlaceholder variant="subtle" />}
+      <span className="relative z-10" aria-hidden={showImage && imageLoaded}>
+        {getInitials(name)}
+      </span>
+      {showImage && avatarUrl && (
+        <Image
+          src={avatarUrl}
+          alt={name || 'Avatar'}
+          width={pixelSize}
+          height={pixelSize}
+          unoptimized
+          onLoad={() => setImageLoaded(true)}
+          onError={() => setImageError(true)}
+          className={`absolute inset-0 z-20 w-full h-full object-cover transition-opacity duration-300 ${
+            imageLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
     </div>
   )
 }

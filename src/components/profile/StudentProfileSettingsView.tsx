@@ -20,6 +20,7 @@ import { AvatarCropDialog } from '@/components/modals/AvatarCropDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
 import { useAuth } from '@/context/AuthContext';
 import { useCampus } from '@/components/dashboard/CampusDataContext';
+import { useTrackPageBusy } from '@/hooks/useTrackPageBusy';
 import { createClient } from '@/lib/supabase/client';
 import { logClientAction } from '@/lib/auditLogger';
 import {
@@ -165,6 +166,8 @@ export function StudentProfileSettingsView() {
     saveSchema,
     resetToDefaultSchema,
   } = useAutofillSchema();
+
+  useTrackPageBusy(isLoadingSchema);
 
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [cropTargetFile, setCropTargetFile] = useState<File | null>(null);

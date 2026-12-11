@@ -49,6 +49,13 @@ export default function RootLayout({
                 } else if (prefersDark) {
                   document.documentElement.classList.add('dark');
                 }
+                var spotlightRaw = localStorage.getItem('campus_spotlight_user_prefs_v1');
+                if (spotlightRaw) {
+                  var spotlightPrefs = JSON.parse(spotlightRaw);
+                  if (spotlightPrefs && spotlightPrefs.enabled === false) {
+                    document.documentElement.dataset.spotlightOff = '1';
+                  }
+                }
               } catch (e) {}
             })();`,
           }}

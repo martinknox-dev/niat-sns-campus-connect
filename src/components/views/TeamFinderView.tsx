@@ -8,6 +8,7 @@ import { SortDropdown } from '@/components/ui/sort-dropdown';
 import { FacetSelect } from '@/components/shared/FacetSelect';
 import { ReportIssueDialog } from '@/components/modals/ReportIssueDialog';
 import { ConfirmDeleteDialog } from '@/components/modals/ConfirmDeleteDialog';
+import { useTrackPageBusy } from '@/hooks/useTrackPageBusy';
 import {
   TEAM_SORT_OPTIONS,
   type TeamSortOption,
@@ -153,6 +154,8 @@ export function TeamFinderView() {
     handleConfirmDelete,
     handleConfirmDeleteAll,
   } = useTeamFinder();
+
+  useTrackPageBusy(isLoading);
 
   const canModifyPost = (post: TeamPost) =>
     Boolean(user && (user.id === post.author_id || isAdminModerator));

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import Image from 'next/image';
+import { CampusImage } from '@/components/shared/CampusImage';
 import {
   UploadCloud,
   FileText,
@@ -241,13 +241,15 @@ export function SupabaseFileDropzone({
                 )}
               >
                 {safePreviewUrl ? (
-                  <Image
+                  <CampusImage
                     src={safePreviewUrl}
                     alt="Uploaded preview"
                     fill
                     sizes="80px"
                     unoptimized
+                    loaderVariant="subtle"
                     className="object-cover"
+                    fallbackElement={<ImageIcon className="w-5 h-5 text-on-surface-variant" />}
                   />
                 ) : (
                   <ImageIcon className="w-5 h-5 text-on-surface-variant" />

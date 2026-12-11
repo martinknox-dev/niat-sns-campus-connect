@@ -367,3 +367,166 @@ body,
 [data-sonner-toast][data-expanded='true'] > * {
   opacity: 1 !important;
 }
+
+@keyframes spotlight-countdown-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes spotlight-progress-sweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  50% {
+    transform: translateX(35%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.animate-spotlight-progress {
+  width: 42%;
+  animation: spotlight-progress-sweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.spotlight-glow-bar {
+  background: linear-gradient(90deg, #38bdf8 0%, #3b82f6 52%, #818cf8 100%);
+  box-shadow:
+    0 0 10px rgba(56, 189, 248, 0.65),
+    0 0 22px rgba(59, 130, 246, 0.42),
+    0 0 38px rgba(129, 140, 248, 0.22);
+}
+
+.dark .spotlight-glow-bar {
+  background: linear-gradient(90deg, #38bdf8 0%, #60a5fa 50%, #a78bfa 100%);
+  box-shadow:
+    0 0 12px rgba(56, 189, 248, 0.78),
+    0 0 26px rgba(96, 165, 250, 0.52),
+    0 0 44px rgba(167, 139, 250, 0.3);
+}
+
+.spotlight-countdown-bar {
+  transform-origin: left center;
+  animation-name: spotlight-countdown-fill;
+  animation-duration: var(--spotlight-duration, 1750ms);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+.spotlight-countdown-bar[data-paused='true'] {
+  animation-play-state: paused;
+}
+
+@keyframes obsidian-lyric-wave {
+  0%,
+  55%,
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 0.78;
+    text-shadow: none;
+  }
+  22% {
+    transform: translateY(-1px) scale(1.035);
+    opacity: 1;
+    text-shadow:
+      0 0 10px rgba(96, 165, 250, 0.5),
+      0 0 22px rgba(56, 189, 248, 0.26);
+  }
+}
+
+.spotlight-lyric-char {
+  display: inline-block;
+  animation: obsidian-lyric-wave 2.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation-delay: calc(var(--char-index, 0) * 32ms);
+  will-change: transform, opacity;
+}
+
+html[data-spotlight-off='1'] [data-spotlight-quote] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-lyric-char {
+    animation: none;
+    opacity: 1;
+  }
+  .spotlight-countdown-bar {
+    animation: none;
+  }
+  .animate-spotlight-progress {
+    animation: none;
+    width: 100%;
+  }
+  .gemini-image-aura,
+  .gemini-image-sheen {
+    animation: none;
+  }
+}
+
+/* Gemini-inspired iridescent image generation loading animation */
+@keyframes gemini-aura-drift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+    transform: scale(1.02);
+  }
+  50% {
+    background-position: 100% 50%;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes gemini-glass-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+.gemini-image-aura {
+  background-image:
+    radial-gradient(circle at 22% 28%, rgba(56, 189, 248, 0.2), transparent 58%),
+    radial-gradient(circle at 78% 28%, rgba(168, 85, 247, 0.17), transparent 60%),
+    radial-gradient(circle at 50% 82%, rgba(59, 130, 246, 0.18), transparent 62%),
+    linear-gradient(125deg, rgba(14, 165, 233, 0.09), rgba(99, 102, 241, 0.13), rgba(168, 85, 247, 0.1));
+  background-size: 200% 200%;
+  animation: gemini-aura-drift 4.2s ease-in-out infinite;
+  will-change: background-position, transform;
+}
+
+.dark .gemini-image-aura {
+  background-image:
+    radial-gradient(circle at 22% 28%, rgba(56, 189, 248, 0.16), transparent 58%),
+    radial-gradient(circle at 78% 28%, rgba(168, 85, 247, 0.15), transparent 60%),
+    radial-gradient(circle at 50% 82%, rgba(59, 130, 246, 0.16), transparent 62%),
+    linear-gradient(125deg, rgba(14, 165, 233, 0.08), rgba(99, 102, 241, 0.12), rgba(168, 85, 247, 0.09));
+}
+
+.gemini-image-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 100%
+  );
+  animation: gemini-glass-sweep 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.dark .gemini-image-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.09) 50%,
+    transparent 100%
+  );
+}

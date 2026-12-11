@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+import { CampusImage } from '@/components/shared/CampusImage';
 import {
   ArrowLeft,
   CalendarClock,
@@ -253,13 +253,14 @@ export function MediaUploadTab({
                     <div>
                       <div className="relative h-36 bg-surface-container/60 border-b border-outline-variant/40 overflow-hidden">
                         {evt.bannerUrl ? (
-                          <Image
+                          <CampusImage
                             src={evt.bannerUrl}
                             alt={evt.title}
                             fill
                             sizes="(max-width: 768px) 100vw, 33vw"
                             unoptimized
-                            className="object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                            loaderVariant="gemini"
+                            className="object-cover group-hover:scale-[1.02]"
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-surface-container to-surface-container-high text-on-surface-variant/40">
@@ -454,12 +455,13 @@ export function MediaUploadTab({
           <div className="rounded-xl bg-surface-container-lowest border border-outline-variant/60 overflow-hidden">
             {selectedUploadEvent.bannerUrl && (
               <div className="relative h-44 sm:h-52 w-full bg-surface-container border-b border-outline-variant/50 overflow-hidden">
-                <Image
+                <CampusImage
                   src={selectedUploadEvent.bannerUrl}
                   alt={selectedUploadEvent.title}
                   fill
                   sizes="100vw"
                   unoptimized
+                  loaderVariant="gemini"
                   className="object-cover"
                 />
               </div>
@@ -579,12 +581,13 @@ export function MediaUploadTab({
                         className="relative rounded-lg overflow-hidden aspect-video bg-surface-container border border-outline-variant/40"
                       >
                         {f.mediaType === 'image' ? (
-                          <Image
+                          <CampusImage
                             src={f.previewUrl}
                             alt="Preview"
                             fill
                             sizes="200px"
                             unoptimized
+                            loaderVariant="subtle"
                             className="object-cover"
                           />
                         ) : (

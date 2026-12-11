@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+import { CampusImage } from '@/components/shared/CampusImage';
 import {
   ChevronLeft,
   ChevronRight,
@@ -89,12 +89,13 @@ export function MediaLightboxDialog({
                   className="max-h-full max-w-full rounded-lg"
                 />
               ) : (
-                <Image
+                <CampusImage
                   src={activeItem.fullResUrl}
                   alt={activeItem.title}
                   fill
                   sizes="90vw"
                   unoptimized
+                  loaderVariant="gemini"
                   className="object-contain rounded-lg"
                 />
               )
@@ -106,14 +107,15 @@ export function MediaLightboxDialog({
                 className="w-full h-full rounded-lg border-0 bg-black"
               />
             ) : (
-              <Image
+              <CampusImage
                 src={lightboxImgSrc || activeItem.thumbnailUrl}
                 alt={activeItem.title}
                 fill
                 sizes="90vw"
                 unoptimized
                 referrerPolicy="no-referrer"
-                onError={onImageError}
+                loaderVariant="gemini"
+                onImageError={onImageError}
                 className="object-contain rounded-lg select-none"
               />
             )}
@@ -155,13 +157,14 @@ export function MediaLightboxDialog({
                       : 'border-transparent opacity-55 hover:opacity-90'
                   )}
                 >
-                  <Image
+                  <CampusImage
                     src={thumb.thumbnailUrl}
                     alt={thumb.title}
                     fill
                     sizes="56px"
                     unoptimized
                     referrerPolicy="no-referrer"
+                    loaderVariant="subtle"
                     className="object-cover"
                   />
                 </button>

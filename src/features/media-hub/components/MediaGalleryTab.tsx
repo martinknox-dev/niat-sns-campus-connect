@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
-import Image from 'next/image';
+import React from 'react';
 import {
   AlertCircle,
   Camera,
@@ -28,7 +27,9 @@ import {
 } from '@/components/ui/select';
 import { PostViewBadge } from '@/components/modals/PostViewersDialog';
 import type { PostViewStat } from '@/hooks/usePostViews';
+import { useTrackPageBusy } from '@/hooks/useTrackPageBusy';
 import { extractDriveFileId, getDriveMediaStreamUrl } from '@/lib/storage';
+import { CampusImage } from '@/components/shared/CampusImage';
 import { cn, isValidUuid } from '@/lib/utils';
 import {
   isDirectVideoStreamUrl,
@@ -36,36 +37,6 @@ import {
   type MediaItem,
   type MediaType,
 } from '../types';
-
-function MediaCardThumb({
-  src,
-  alt,
-  driveFileId,
-}: {
-  src: string;
-  alt: string;
-  driveFileId: string | null;
-}) {
-  const [useFallback, setUseFallback] = useState(false);
-  const resolvedSrc = useFallback && driveFileId ? getDriveMediaStreamUrl(driveFileId) : src;
-
-  return (
-    <Image
-      src={resolvedSrc}
-      alt={alt}
-      fill
-      sizes="(max-width: 768px) 100vw, 33vw"
-      unoptimized
-      referrerPolicy="no-referrer"
-      onError={() => {
-        if (driveFileId && !useFallback) {
-          setUseFallback(true);
-        }
-      }}
-      className="object-cover group-hover:scale-[1.02] transition-transform duration-200"
-    />
-  );
-}
 
 interface MediaGalleryTabProps {
   isLoadingMedia: boolean;
@@ -132,6 +103,8 @@ export function MediaGalleryTab({
   onDeleteItem,
   onReportItem,
 }: MediaGalleryTabProps) {
+  useTrackPageBusy(isLoadingMedia);
+
   const renderMediaCard = (item: MediaItem, flatIndex: number) => {
     const isVideo = item.mediaType === 'video';
     const realDriveId =
@@ -158,7 +131,23 @@ export function MediaGalleryTab({
               className="w-full h-full object-cover"
             />
           ) : (
-            <MediaCardThumb src={item.thumbnailUrl} alt={item.title} driveFileId={realDriveId} />
+            <CampusImage
+              src={item.thumbnailUrl}
+              fallbackSrc={realDriveId ? getDriveMediaStreamUrl(realDriveId) : null}
+              alt={item.title}
+              fill
+              sizes="(max-width: 768px) 100vw, 33vw"
+              unoptimized
+              referrerPolicy="no-referrer"
+              loaderVariant="gemini"
+              className="object-cover group-hover:scale-[1.02]"
+              fallbackElement={
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-surface-container text-on-surface-variant">
+                  <Camera className="w-6 h-6 opacity-50" />
+                  <span className="text-[11px] font-medium">Preview unavailable</span>
+                </div>
+              }
+            />
           )}
 
           {isVideo && (

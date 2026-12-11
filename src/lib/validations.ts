@@ -806,6 +806,57 @@ export const passwordChangeSchema = z
     path: ['confirmPassword'],
   })
 
+// ---------------------------------------------------------------------------
+// 16. Loading Spotlight & Feed Config Schemas
+// ---------------------------------------------------------------------------
+export const LOADING_HIGHLIGHT_PRESET_CATEGORIES = [
+  'Quote',
+  'Tip',
+  'Advice',
+  'Tech Tip',
+  'News',
+] as const
+
+export const LOADING_NEWS_TOPICS = ['tech', 'sports', 'world', 'science'] as const
+
+export const loadingHighlightSchema = z
+  .object({
+    categoryMode: z.string().trim().min(1, 'Please select a category.'),
+    customCategory: z.string().trim().optional().default(''),
+    content: z
+      .string()
+      .trim()
+      .min(4, 'Message must be at least 4 characters.')
+      .max(140, 'Keep spotlight messages concise (max 140 characters).'),
+    authorSource: z
+      .string()
+      .trim()
+      .max(80, 'Attribution / source cannot exceed 80 characters.')
+      .optional()
+      .default(''),
+    isActive: z.boolean().default(true),
+  })
+  .refine(
+    (data) => data.categoryMode !== 'Custom' || data.customCategory.trim().length >= 1,
+    {
+      message: 'Please enter a custom category label.',
+      path: ['customCategory'],
+    }
+  )
+  .refine(
+    (data) => data.categoryMode !== 'Custom' || data.customCategory.trim().length <= 32,
+    {
+      message: 'Custom category cannot exceed 32 characters.',
+      path: ['customCategory'],
+    }
+  )
+
+export const loadingFeedConfigSchema = z.object({
+  enableWorldNews: z.boolean(),
+  newsTopics: z.array(z.enum(LOADING_NEWS_TOPICS)).default([]),
+})
+
+
 
 
 

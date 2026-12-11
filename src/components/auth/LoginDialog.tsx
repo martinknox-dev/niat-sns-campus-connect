@@ -9,6 +9,9 @@ import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/context/AuthContext'
 import { logClientAction } from '@/lib/auditLogger'
 import { signInAction } from '@/app/actions/auth'
+import { CampusSpotlightLoader } from '@/components/feedback/CampusSpotlightLoader'
+import { useSpotlightHold } from '@/hooks/useSpotlightHold'
+import { syncSpotlightDeck } from '@/lib/loadingSpotlight'
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
 
@@ -47,16 +50,38 @@ export function LoginDialog() {
     }
   }, [])
 
-  // Redirect to dashboard if user is already authenticated
-  const isBusy = loading || googleLoading || isRedirecting || (!authLoading && Boolean(user || authUser))
+  // Clear button spinners if user returns via browser back/forward cache (e.g. from Google OAuth)
+  useEffect(() => {
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        setLoading(false)
+        setGoogleLoading(false)
+      }
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
+  }, [])
+
+  const isAuthReadyForRedirect = !authLoading && Boolean(user || authUser)
+  const isAuthPending = loading || googleLoading || (isRedirecting && !isAuthReadyForRedirect)
+  const showOverlay = isAuthPending || isRedirecting || isAuthReadyForRedirect
+
+  // Hand off the active quote cleanly into CampusAppShell on `/` so post-login only shows one quote
+  const loginSpotlight = useSpotlightHold({
+    active: isAuthPending,
+    allowHold: false,
+    preserveInFlightOnClose: isRedirecting || isAuthReadyForRedirect,
+  })
 
   useEffect(() => {
-    if (!authLoading && (user || authUser)) {
+    if (isAuthReadyForRedirect) {
       setErrorMessage(null)
+      setLoading(false)
+      setGoogleLoading(false)
       setIsRedirecting(true)
       router.replace('/')
     }
-  }, [user, authUser, authLoading, router])
+  }, [isAuthReadyForRedirect, router])
 
   const handleForgotPassword = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -97,7 +122,7 @@ export function LoginDialog() {
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (isBusy) return
+    if (showOverlay) return
     setErrorMessage(null)
 
     const trimmedIdentifier = identifier.trim()
@@ -128,6 +153,8 @@ export function LoginDialog() {
       if (res.user) {
         setErrorMessage(null)
         setIsRedirecting(true)
+        setLoading(false)
+        void syncSpotlightDeck(true)
         logClientAction(supabase, {
           actionType: 'auth.login',
           category: 'auth',
@@ -140,7 +167,6 @@ export function LoginDialog() {
         })
 
         await refreshProfile()
-        router.replace('/')
       } else {
         setErrorMessage('Could not complete sign-in. Please try again.')
         setLoading(false)
@@ -158,29 +184,40 @@ export function LoginDialog() {
 
   return (
     <div className="relative w-full max-w-md bg-surface-container-lowest text-on-surface rounded-2xl border border-surface-container shadow-xl p-6 sm:p-8 transition-all overflow-hidden">
-      {isBusy && (
+      {(showOverlay || loginSpotlight.shouldRender) && (
         <div
           role="status"
           aria-live="polite"
-          className="absolute inset-0 z-20 bg-surface-container-lowest/92 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-6 text-center animate-in fade-in duration-150"
+          className={`absolute inset-0 z-20 bg-surface-container-lowest/95 backdrop-blur-xs flex flex-col items-center justify-center p-6 transition-all duration-300 ease-out ${
+            showOverlay || loginSpotlight.isVisible
+              ? 'opacity-100 scale-100'
+              : 'opacity-0 scale-[0.985] pointer-events-none'
+          }`}
         >
-          <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center shadow-sm">
-            <Loader2 className="w-6 h-6 text-primary animate-spin" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-on-surface">
-              {googleLoading
+          <CampusSpotlightLoader
+            mode="overlay"
+            item={loginSpotlight.item}
+            showQuote={loginSpotlight.showQuote}
+            isPaused={loginSpotlight.isPaused}
+            hoverToPause={loginSpotlight.hoverToPause}
+            durationMs={loginSpotlight.durationMs}
+            cycleKey={loginSpotlight.cycleKey}
+            onHoverChange={loginSpotlight.setHoverPaused}
+            statusText={
+              googleLoading
                 ? 'Redirecting to Google...'
                 : isRedirecting
-                  ? 'Opening campus portal...'
-                  : 'Signing in...'}
-            </p>
-            <p className="text-xs text-on-surface-variant">
-              {isRedirecting
-                ? 'Loading your workspace and permissions'
-                : 'Verifying your credentials'}
-            </p>
-          </div>
+                  ? isAuthReadyForRedirect
+                    ? 'Portal ready'
+                    : 'Opening campus portal...'
+                  : 'Verifying your credentials...'
+            }
+            canContinue={loginSpotlight.canContinue && isAuthReadyForRedirect}
+            onContinue={() => {
+              loginSpotlight.dismissNow()
+              router.replace('/')
+            }}
+          />
         </div>
       )}
 
@@ -211,7 +248,7 @@ export function LoginDialog() {
       )}
 
       {/* Error Alert Banner */}
-      {errorMessage && !isBusy && (
+      {errorMessage && !showOverlay && (
         <div className="mb-5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-3 text-rose-700 dark:text-rose-400 text-sm animate-in fade-in duration-200">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="leading-snug">{errorMessage}</div>

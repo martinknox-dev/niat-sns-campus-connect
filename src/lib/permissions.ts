@@ -39,7 +39,8 @@ type ActionPermissionKey =
   | 'action.reports.manage'
   | 'action.reviews.moderate'
   | 'action.classes.manage'
-  | 'action.accounts.manage';
+  | 'action.accounts.manage'
+  | 'action.loading_tips.manage';
 
 export type PermissionKey = PagePermissionKey | ActionPermissionKey;
 
@@ -187,6 +188,14 @@ export const MODULE_ACCESS_CATALOG: ModuleAccessDefinition[] = [
     pageKey: 'page.access_control',
     readSummary: 'Manage roles & permissions strictly below own tier',
     writeSummary: 'Manage roles & permissions strictly below own tier',
+  },
+  {
+    id: 'loading_highlights',
+    label: 'Loading Spotlight',
+    group: 'Governance',
+    actionKey: 'action.loading_tips.manage',
+    readSummary: 'View loading spotlight quotes, tips & news',
+    writeSummary: 'Add, edit, bulk-upload & manage loading feed items',
   },
 ];
 
@@ -523,6 +532,13 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     category: 'actions',
     module: 'Accounts',
   },
+  {
+    key: 'action.loading_tips.manage',
+    label: 'Manage Loading Spotlight',
+    description: 'Add, edit, bulk-upload, and toggle loading screen quotes, tips, custom categories, and world news settings.',
+    category: 'actions',
+    module: 'Loading Spotlight',
+  },
 ];
 
 const FULL_PERMISSIONS: RolePermissionsMap = {
@@ -553,6 +569,7 @@ const FULL_PERMISSIONS: RolePermissionsMap = {
   'action.reviews.moderate': true,
   'action.classes.manage': true,
   'action.accounts.manage': true,
+  'action.loading_tips.manage': true,
 };
 
 export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
@@ -584,6 +601,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reviews.moderate': false,
     'action.classes.manage': false,
     'action.accounts.manage': false,
+    'action.loading_tips.manage': false,
   },
   class_rep: {
     'page.feed': true,
@@ -613,6 +631,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reviews.moderate': false,
     'action.classes.manage': false,
     'action.accounts.manage': false,
+    'action.loading_tips.manage': false,
   },
   vice_president: {
     'page.feed': true,
@@ -642,6 +661,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reviews.moderate': true,
     'action.classes.manage': false,
     'action.accounts.manage': false,
+    'action.loading_tips.manage': false,
   },
   president: {
     'page.feed': true,
@@ -671,6 +691,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMatrix = {
     'action.reviews.moderate': true,
     'action.classes.manage': false,
     'action.accounts.manage': false,
+    'action.loading_tips.manage': false,
   },
   faculty: {
     ...FULL_PERMISSIONS,

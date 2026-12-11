@@ -1,5 +1,5 @@
 import React from 'react';
-import Image from 'next/image';
+import { CampusImage } from '@/components/shared/CampusImage';
 import { NoticeKitStatus } from '@/types';
 
 interface TechnicalPosterProps {
@@ -19,13 +19,14 @@ export function TechnicalPoster({
 }: TechnicalPosterProps) {
   return (
     <div className="w-full bg-surface-container-low rounded-xl overflow-hidden shadow-sm flex flex-col md:flex-row border border-outline-variant/30">
-      <div className="md:w-5/12 h-48 md:h-auto md:min-h-[160px] shrink-0 relative bg-surface-container">
-        <Image
+      <div className="md:w-5/12 h-48 md:h-auto md:min-h-[160px] shrink-0 relative bg-surface-container overflow-hidden">
+        <CampusImage
           src={imageUrl}
           alt="Technical schematic diagram"
           fill
           sizes="(max-width: 768px) 100vw, 42vw"
           unoptimized
+          loaderVariant="gemini"
           className="object-cover"
         />
         <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-primary text-on-primary font-mono text-label-code-sm font-semibold">

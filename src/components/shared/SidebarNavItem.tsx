@@ -28,10 +28,10 @@ export function SidebarNavItem({
       onMouseEnter={onMouseEnter}
       onClick={onClick}
       className={cn(
-        'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-150',
+        'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-sans text-sm transition-colors duration-150',
         active
           ? 'bg-primary text-on-primary font-semibold shadow-xs'
-          : 'font-sans text-sm text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+          : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
       )}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1 mr-2">

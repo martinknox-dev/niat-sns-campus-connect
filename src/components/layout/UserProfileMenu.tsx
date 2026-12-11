@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, LogOut, FileText, UserCog } from 'lucide-react';
+import { ChevronDown, LogOut, FileText, Settings } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -189,8 +189,8 @@ export function UserProfileMenu({ student }: UserProfileMenuProps) {
             className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-surface-container transition-colors cursor-pointer text-on-surface focus:bg-surface-container whitespace-nowrap"
           >
             <div className="flex items-center gap-2.5 shrink-0">
-              <UserCog className="w-4 h-4 text-secondary shrink-0" />
-              <span className="font-medium">Account Settings</span>
+              <Settings className="w-4 h-4 text-secondary shrink-0" />
+              <span className="font-medium">Settings</span>
             </div>
             {activeDevicesCount > 1 && (
               <span className="font-mono text-label-code-sm px-2 py-0.5 rounded-full bg-surface-container text-secondary font-semibold shrink-0">

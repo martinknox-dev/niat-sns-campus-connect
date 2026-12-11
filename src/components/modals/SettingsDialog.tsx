@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import {
   Sliders,
   Bell,
@@ -35,8 +36,10 @@ import {
   Users,
   Flag,
   Archive,
+  Sparkles,
 } from 'lucide-react';
 import { AccountSettingsTab } from './AccountSettingsTab';
+import { LoadingFeedSettingsTab } from './LoadingFeedSettingsTab';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import {
@@ -64,8 +67,15 @@ import {
   type PushPreferencesMap,
 } from '@/lib/fcmClient';
 import { sendTestPushNotification } from '@/app/actions/notifications';
+import {
+  SPOTLIGHT_DECK_UPDATED_EVENT,
+  getAvailableSpotlightCategories,
+  getSpotlightUserPreferences,
+  saveSpotlightUserPreferences,
+  type SpotlightUserPreferences,
+} from '@/lib/loadingSpotlight';
 
-export type SettingsTab = 'account' | 'general' | 'notifications' | 'devices';
+export type SettingsTab = 'account' | 'general' | 'notifications' | 'devices' | 'loading-feed';
 
 interface SettingsDialogProps {
   isOpen: boolean;
@@ -80,8 +90,10 @@ export function SettingsDialog({
   initialTab = 'general',
   onDevicesCountChange,
 }: SettingsDialogProps) {
-  const { user, authUser } = useAuth();
+  const { user, authUser, isDeveloper, hasPermission } = useAuth();
   const userId = user?.id || authUser?.id || '';
+  const canManageLoadingFeed =
+    isDeveloper || hasPermission('action.loading_tips.manage');
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
 
@@ -96,12 +108,82 @@ export function SettingsDialog({
   // TAB 1: GENERAL & THEME PREFERENCES
   // --------------------------------------------------------------------------
   const [currentTheme, setCurrentTheme] = useState<ThemeMode>('system');
+  const [spotlightPrefs, setSpotlightPrefs] = useState<SpotlightUserPreferences>({
+    enabled: true,
+    hoverToPause: true,
+    disabledCategories: [],
+  });
+  const [spotlightCategories, setSpotlightCategories] = useState<string[]>([]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const storedTheme = (localStorage.getItem('theme') as ThemeMode) || 'system';
     setCurrentTheme(storedTheme);
+    setSpotlightPrefs(getSpotlightUserPreferences());
+    setSpotlightCategories(getAvailableSpotlightCategories());
+
+    const handleDeckUpdate = () => {
+      setSpotlightCategories(getAvailableSpotlightCategories());
+    };
+    window.addEventListener(SPOTLIGHT_DECK_UPDATED_EVENT, handleDeckUpdate);
+    return () => window.removeEventListener(SPOTLIGHT_DECK_UPDATED_EVENT, handleDeckUpdate);
   }, [isOpen]);
+
+  const handleToggleSpotlightEnabled = (enabled: boolean) => {
+    const next: SpotlightUserPreferences = {
+      ...spotlightPrefs,
+      enabled,
+    };
+    setSpotlightPrefs(next);
+    saveSpotlightUserPreferences(next);
+    toast.success(enabled ? 'Loading quotes & tips enabled' : 'Loading quotes & tips hidden');
+  };
+
+  const handleToggleHoverToPause = (hoverToPause: boolean) => {
+    const next: SpotlightUserPreferences = {
+      ...spotlightPrefs,
+      hoverToPause,
+    };
+    setSpotlightPrefs(next);
+    saveSpotlightUserPreferences(next);
+    toast.success(hoverToPause ? 'Hover to pause enabled' : 'Hover to pause disabled');
+  };
+
+  const handleToggleSpotlightCategory = (category: string) => {
+    const key = category.trim().toLowerCase();
+    const disabledSet = new Set(spotlightPrefs.disabledCategories);
+    const isCurrentlyEnabled = !disabledSet.has(key);
+
+    if (isCurrentlyEnabled) {
+      const enabledCount = spotlightCategories.filter(
+        (cat) => !disabledSet.has(cat.trim().toLowerCase())
+      ).length;
+      if (enabledCount <= 1) {
+        toast.info('Keep at least one category selected, or turn off the toggle above.');
+        return;
+      }
+      disabledSet.add(key);
+    } else {
+      disabledSet.delete(key);
+    }
+
+    const next: SpotlightUserPreferences = {
+      ...spotlightPrefs,
+      disabledCategories: Array.from(disabledSet),
+    };
+    setSpotlightPrefs(next);
+    saveSpotlightUserPreferences(next);
+  };
+
+  const handleEnableAllSpotlightCategories = () => {
+    const next: SpotlightUserPreferences = {
+      ...spotlightPrefs,
+      disabledCategories: [],
+    };
+    setSpotlightPrefs(next);
+    saveSpotlightUserPreferences(next);
+    toast.success('All loading quote categories enabled');
+  };
 
   const handleSetTheme = (theme: ThemeMode) => {
     setCurrentTheme(theme);
@@ -312,10 +394,10 @@ export function SettingsDialog({
   }, [userId, onDevicesCountChange]);
 
   useEffect(() => {
-    if (isOpen && activeTab === 'devices') {
+    if (isOpen) {
       loadDevices();
     }
-  }, [isOpen, activeTab, loadDevices]);
+  }, [isOpen, loadDevices]);
 
   const handleConfirmRevoke = async () => {
     if (!revokingDevice || revokingDevice.id === currentDeviceId) return;
@@ -433,16 +515,33 @@ export function SettingsDialog({
                   <Smartphone className="w-4 h-4 shrink-0" />
                   <span className="truncate">Linked Devices</span>
                 </div>
-                <span
-                  className={`font-mono text-xs px-2 py-0.5 rounded-full font-semibold ${
-                    activeTab === 'devices'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-surface-container text-secondary'
+                {devices.length > 1 && (
+                  <span
+                    className={`font-mono text-xs px-2 py-0.5 rounded-full font-semibold ${
+                      activeTab === 'devices'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-surface-container text-secondary'
+                    }`}
+                  >
+                    {devices.length}
+                  </span>
+                )}
+              </button>
+
+              {canManageLoadingFeed && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('loading-feed')}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-sans text-sm font-medium transition-colors shrink-0 ${
+                    activeTab === 'loading-feed'
+                      ? 'bg-primary text-on-primary shadow-xs'
+                      : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
                   }`}
                 >
-                  {devices.length || 1}
-                </span>
-              </button>
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>Loading Spotlight</span>
+                </button>
+              )}
             </div>
 
             {/* Tab Content Panel */}
@@ -450,6 +549,11 @@ export function SettingsDialog({
               {/* TAB 0: ACCOUNT SETTINGS */}
               {activeTab === 'account' && (
                 <AccountSettingsTab onCloseDialog={onClose} />
+              )}
+
+              {/* TAB: LOADING SPOTLIGHT (AUTHORIZED ROLES) */}
+              {activeTab === 'loading-feed' && canManageLoadingFeed && (
+                <LoadingFeedSettingsTab />
               )}
 
               {/* TAB 1: GENERAL & THEME */}
@@ -502,6 +606,88 @@ export function SettingsDialog({
                         <span className="text-xs font-semibold">Dark</span>
                         <span className="text-[10px] text-on-surface-variant/80 mt-0.5">Night Mode</span>
                       </button>
+                    </div>
+                  </div>
+
+                  {/* Loading Quotes & Tips (Personal User Preferences) */}
+                  <div className="space-y-3 pt-4 border-t border-surface-container">
+                    <label className="block font-sans text-sm font-bold text-on-surface uppercase tracking-wider text-[11px]">
+                      Loading Quotes &amp; Tips
+                    </label>
+                    <div className="p-4 rounded-2xl bg-surface-container-low border border-surface-container space-y-3.5">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <span className="text-xs font-semibold text-on-surface block">
+                            Show quotes &amp; tips while loading
+                          </span>
+                          <span className="text-[11px] text-on-surface-variant block mt-0.5">
+                            Display curated quotes, tech tips, advice, or news during initial loads and sign-in.
+                          </span>
+                        </div>
+                        <Switch
+                          checked={spotlightPrefs.enabled}
+                          onCheckedChange={handleToggleSpotlightEnabled}
+                          aria-label="Toggle loading quotes and tips"
+                        />
+                      </div>
+
+                      {spotlightPrefs.enabled && (
+                        <>
+                          <div className="pt-3 border-t border-surface-container-high/70 flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                              <span className="text-xs font-semibold text-on-surface block">
+                                Hover quote to pause
+                              </span>
+                              <span className="text-[11px] text-on-surface-variant block mt-0.5">
+                                Pause page loading and hide the progress bar while hovering over a quote.
+                              </span>
+                            </div>
+                            <Switch
+                              checked={spotlightPrefs.hoverToPause}
+                              onCheckedChange={handleToggleHoverToPause}
+                              aria-label="Toggle hover quote to pause"
+                            />
+                          </div>
+
+                          {spotlightCategories.length > 0 && (
+                            <div className="pt-3 border-t border-surface-container-high/70 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-on-surface-variant">
+                                  Choose what to show
+                                </span>
+                                {spotlightPrefs.disabledCategories.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={handleEnableAllSpotlightCategories}
+                                    className="text-[11px] font-semibold text-primary hover:underline"
+                                  >
+                                    Select all
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {spotlightCategories.map((cat) => {
+                                  const checked = !spotlightPrefs.disabledCategories.includes(
+                                    cat.trim().toLowerCase()
+                                  );
+                                  return (
+                                    <label
+                                      key={cat}
+                                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/60 text-xs text-on-surface cursor-pointer select-none hover:border-primary/40 transition-colors"
+                                    >
+                                      <Checkbox
+                                        checked={checked}
+                                        onCheckedChange={() => handleToggleSpotlightCategory(cat)}
+                                      />
+                                      <span>{cat}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
 

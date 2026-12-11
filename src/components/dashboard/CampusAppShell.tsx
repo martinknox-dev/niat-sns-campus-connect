@@ -1,18 +1,21 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { useAuth } from '@/context/AuthContext';
-import { AppShellLoadingSkeleton } from '@/components/skeletons/CampusSkeletons';
 import { CampusStatusScreen } from '@/components/feedback/CampusStatusScreen';
+import { CampusSpotlightLoader } from '@/components/feedback/CampusSpotlightLoader';
+import { useSpotlightHold } from '@/hooks/useSpotlightHold';
+import { useIsAnyPageBusy } from '@/hooks/useTrackPageBusy';
+import { syncSpotlightDeck } from '@/lib/loadingSpotlight';
 import type { StudentProfile, Section } from '@/types';
 import {
   parseUserAgent,
   registerCurrentDevice,
 } from '@/lib/deviceTracker';
 import { createClient } from '@/lib/supabase/client';
-import { formatFallbackInstitutionalEmail } from '@/lib/utils';
+import { cn, formatFallbackInstitutionalEmail } from '@/lib/utils';
 
 interface CampusAppShellProps {
   children?: React.ReactNode;
@@ -24,6 +27,18 @@ export function CampusAppShell({ children }: CampusAppShellProps) {
   const { user, authUser, isLoading, isDeveloper, canAccessReports, canAccessView, signOut } =
     useAuth();
   const [isSessionTerminated, setIsSessionTerminated] = useState(false);
+  const [hasInitialDataReady, setHasInitialDataReady] = useState(false);
+  const [hasCompletedInitialBoot, setHasCompletedInitialBoot] = useState(false);
+  const handleInitialDataReady = useCallback(() => {
+    setHasInitialDataReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isLoading && !authUser && !user) {
+      setHasInitialDataReady(false);
+      setHasCompletedInitialBoot(false);
+    }
+  }, [isLoading, authUser, user]);
   const canAccessClasses = isDeveloper || canAccessView('classes');
   const canAccessReviews = isDeveloper || canAccessView('reviews');
   const canAccessAccounts = isDeveloper || canAccessView('dev-accounts');
@@ -277,6 +292,69 @@ export function CampusAppShell({ children }: CampusAppShellProps) {
     [user, authUser]
   );
 
+  // Sync spotlight deck once authenticated and keep fresh via Realtime
+  useEffect(() => {
+    const activeUserId = user?.id || authUser?.id;
+    if (!activeUserId) return;
+
+    void syncSpotlightDeck();
+
+    const supabase = createClient();
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleSync = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void syncSpotlightDeck(true);
+      }, 350);
+    };
+
+    const channel = supabase
+      .channel('realtime:loading_spotlight_sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'loading_highlights' },
+        scheduleSync
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'loading_feed_config' },
+        scheduleSync
+      )
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id, authUser?.id]);
+
+  const isStartupBlocked =
+    !isLoginPage &&
+    !isSessionTerminated &&
+    ((isLoading && !authUser && !user) ||
+      (!authUser && !user) ||
+      (isAccountsRoute && !canAccessAccounts) ||
+      (isDevRoute && !isDeveloper) ||
+      (isReportsRoute && !canAccessReports) ||
+      (isClassesRoute && !canAccessClasses) ||
+      (isReviewsRoute && !canAccessReviews));
+
+  const isBootPending = !isLoginPage && !isSessionTerminated && !hasCompletedInitialBoot;
+  const isBootSkeletonBusy = useIsAnyPageBusy(isBootPending);
+  const isBootBusy = isStartupBlocked || (isBootPending && (!hasInitialDataReady || isBootSkeletonBusy));
+
+  const startupSpotlight = useSpotlightHold({
+    active: isBootBusy,
+    allowHold: !isLoginPage && !isSessionTerminated,
+    inheritInFlight: true,
+  });
+
+  useEffect(() => {
+    if (isBootPending && !isBootBusy) {
+      setHasCompletedInitialBoot(true);
+    }
+  }, [isBootPending, isBootBusy]);
+
   // Login page bypasses the campus app shell completely
   if (isLoginPage) {
     return <>{children}</>;
@@ -292,38 +370,43 @@ export function CampusAppShell({ children }: CampusAppShellProps) {
     );
   }
 
-  // Only show credential verification skeleton if neither authUser nor user profile is known yet
-  if (isLoading && !authUser && !user) {
-    return <AppShellLoadingSkeleton />;
-  }
-
-  if (!authUser && !user) {
-    return <AppShellLoadingSkeleton />;
-  }
-
-  if (isAccountsRoute && !canAccessAccounts) {
-    return <AppShellLoadingSkeleton />;
-  }
-
-  if (isDevRoute && !isDeveloper) {
-    return <AppShellLoadingSkeleton />;
-  }
-
-  if (isReportsRoute && !canAccessReports) {
-    return <AppShellLoadingSkeleton />;
-  }
-
-  if (isClassesRoute && !canAccessClasses) {
-    return <AppShellLoadingSkeleton />;
-  }
-
-  if (isReviewsRoute && !canAccessReviews) {
-    return <AppShellLoadingSkeleton />;
-  }
-
   return (
-    <DashboardShell student={activeStudent}>
-      {children}
-    </DashboardShell>
+    <>
+      {!isStartupBlocked && (
+        <DashboardShell student={activeStudent} onInitialDataReady={handleInitialDataReady}>
+          {children}
+        </DashboardShell>
+      )}
+
+      {startupSpotlight.shouldRender && (
+        <div
+          aria-hidden={!startupSpotlight.isVisible}
+          className={cn(
+            'fixed inset-0 z-[60] bg-surface transition-all duration-300 ease-out',
+            startupSpotlight.isVisible
+              ? 'opacity-100 scale-100'
+              : 'opacity-0 scale-[0.985] pointer-events-none'
+          )}
+        >
+          <CampusSpotlightLoader
+            mode="fullscreen"
+            item={startupSpotlight.item}
+            showQuote={startupSpotlight.showQuote}
+            isPaused={startupSpotlight.isPaused}
+            hoverToPause={startupSpotlight.hoverToPause}
+            durationMs={startupSpotlight.durationMs}
+            cycleKey={startupSpotlight.cycleKey}
+            onHoverChange={startupSpotlight.setHoverPaused}
+            statusText={
+              startupSpotlight.isUnderlyingBusy
+                ? 'Verifying session and workspace...'
+                : 'Workspace ready'
+            }
+            canContinue={startupSpotlight.canContinue}
+            onContinue={startupSpotlight.dismissNow}
+          />
+        </div>
+      )}
+    </>
   );
 }

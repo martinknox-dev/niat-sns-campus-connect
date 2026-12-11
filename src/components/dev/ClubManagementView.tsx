@@ -48,6 +48,40 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { FormErrorAlert } from '@/components/shared/FormErrorAlert'
 import { SortDropdown, SortOption } from '@/components/ui/sort-dropdown'
 import { StudentSelectDropdown, type StudentOption } from '@/components/ui/student-select-dropdown'
+import { GeminiImagePlaceholder } from '@/components/shared/CampusImage'
+
+function ClubLogoAvatar({ logoUrl, name, initials }: { logoUrl?: string | null; name: string; initials: string }) {
+  const [imageError, setImageError] = useState(false)
+  const [imageLoaded, setImageLoaded] = useState(false)
+
+  useEffect(() => {
+    setImageError(false)
+    setImageLoaded(false)
+  }, [logoUrl])
+
+  const showImage = Boolean(logoUrl && !imageError)
+
+  return (
+    <div className="relative w-12 h-12 rounded-xl bg-gradient-to-br from-primary/80 to-primary text-on-primary font-bold font-sans text-sm flex items-center justify-center shrink-0 shadow-xs tracking-wider overflow-hidden ring-1 ring-outline-variant">
+      {showImage && !imageLoaded && <GeminiImagePlaceholder variant="subtle" />}
+      <span className="relative z-10" aria-hidden={showImage && imageLoaded}>{initials}</span>
+      {showImage && logoUrl && (
+        <Image
+          src={logoUrl}
+          alt={name}
+          width={48}
+          height={48}
+          unoptimized
+          onLoad={() => setImageLoaded(true)}
+          onError={() => setImageError(true)}
+          className={`absolute inset-0 z-20 w-full h-full object-cover transition-opacity duration-300 ${
+            imageLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
+    </div>
+  )
+}
 import { SupabaseFileDropzone } from '@/components/ui/supabase-file-dropzone'
 
 export type ClubDevSortOption = 'name-asc' | 'name-desc' | 'newest' | 'oldest';
@@ -603,23 +637,7 @@ export function ClubManagementView() {
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-3">
                     {/* Club Logo / Fallback Letter Avatar */}
-                    {club.logo_url ? (
-                      <Image
-                        src={club.logo_url}
-                        alt={club.name}
-                        width={48}
-                        height={48}
-                        unoptimized
-                        className="w-12 h-12 rounded-xl object-cover ring-1 ring-outline-variant shrink-0"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none'
-                        }}
-                      />
-                    ) : (
-                      <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/80 to-primary text-on-primary font-bold font-sans text-sm flex items-center justify-center shrink-0 shadow-xs tracking-wider">
-                        {initials}
-                      </div>
-                    )}
+                    <ClubLogoAvatar logoUrl={club.logo_url} name={club.name} initials={initials} />
 
                     <div className="flex items-center gap-1">
                       <Button
